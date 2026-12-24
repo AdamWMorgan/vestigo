@@ -1,0 +1,102 @@
+package game;
+
+import com.jme3.app.Application;
+import com.jme3.app.state.BaseAppState;
+import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
+import com.jme3.input.MouseInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
+import com.jme3.input.controls.MouseButtonTrigger;
+
+/** Who has the mouse: the meadow, the journal, or the desktop. */
+public final class ModeState extends BaseAppState implements ActionListener {
+    public enum Mode {
+        PLAYING, PAUSED, JOURNAL
+    }
+
+    private static final String ESCAPE = "mode.escape";
+    private static final String JOURNAL = "mode.journal";
+    private static final String QUIT = "mode.quit";
+    private static final String CLICK = "mode.click";
+
+    private Mode mode = Mode.PLAYING;
+    private float sinceChange;
+
+    @Override
+    protected void initialize(Application app) {
+        InputManager in = app.getInputManager();
+        in.addMapping(ESCAPE, new KeyTrigger(KeyInput.KEY_ESCAPE));
+        in.addMapping(JOURNAL, new KeyTrigger(KeyInput.KEY_TAB), new KeyTrigger(KeyInput.KEY_J));
+        in.addMapping(QUIT, new KeyTrigger(KeyInput.KEY_Q));
+        in.addMapping(CLICK, new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
+        in.addListener(this, ESCAPE, JOURNAL, QUIT, CLICK);
+        set(Mode.PLAYING);
+    }
+
+    @Override
+    public void onAction(String name, boolean pressed, float tpf) {
+        if (!pressed) {
+            return;
+        }
+        switch (name) {
+            case ESCAPE -> set(mode == Mode.PLAYING ? Mode.PAUSED : Mode.PLAYING);
+            case JOURNAL -> set(mode == Mode.JOURNAL ? Mode.PLAYING : Mode.JOURNAL);
+            case QUIT -> {
+                if (mode == Mode.PAUSED) {
+                    getApplication().stop();
+                }
+            }
+            case CLICK -> {
+                if (mode == Mode.PAUSED) {
+                    set(Mode.PLAYING);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    public void pause() {
+        if (mode == Mode.PLAYING) {
+            set(Mode.PAUSED);
+        }
+    }
+
+    private void set(Mode next) {
+        mode = next;
+        sinceChange = 0;
+        getApplication().getInputManager().setCursorVisible(next != Mode.PLAYING);
+    }
+
+    public Mode mode() {
+        return mode;
+    }
+
+    public boolean isPlaying() {
+        return mode == Mode.PLAYING;
+    }
+
+    /** True once play has settled, so the click that resumes the game does not also dig. */
+    public boolean acceptsActions() {
+        return isPlaying() && sinceChange > 0.12f;
+    }
+
+    @Override
+    public void update(float tpf) {
+        sinceChange += tpf;
+    }
+
+    @Override
+    protected void cleanup(Application app) {
+        app.getInputManager().removeListener(this);
+    }
+
+    @Override
+    protected void onEnable() {
+    }
+
+    @Override
+    protected void onDisable() {
+    }
+}

@@ -1,0 +1,71 @@
+package game;
+
+import com.jme3.app.Application;
+import com.jme3.app.SimpleApplication;
+import com.jme3.app.state.BaseAppState;
+import com.jme3.app.state.AppStateManager;
+import game.audio.AudioState;
+import game.player.DetectorState;
+import game.player.ExcavationState;
+import game.player.PlayerState;
+import game.ui.HudState;
+import game.ui.JournalState;
+import game.ui.PaintedPanel;
+import game.ui.Style;
+import game.world.WorldState;
+
+/** Shows a title card for the moment it takes to raise the valley, then starts everything else. */
+final class LoadingState extends BaseAppState {
+    private final long seed;
+    private PaintedPanel card;
+    private int frames;
+
+    LoadingState(long seed) {
+        this.seed = seed;
+    }
+
+    @Override
+    protected void initialize(Application app) {
+        int w = app.getCamera().getWidth();
+        int h = app.getCamera().getHeight();
+        card = new PaintedPanel("Title", app.getAssetManager());
+        card.paint(w, h, 1, g -> Style.titleCard(g, w, h));
+        ((SimpleApplication) app).getGuiNode().attachChild(card);
+    }
+
+    @Override
+    public void update(float tpf) {
+        frames++;
+        if (frames == 3) { // the card is definitely on screen by now
+            AppStateManager states = getStateManager();
+            // Order matters: each state may use the ones before it while initialising.
+            states.attach(new ModeState());
+            states.attach(new WorldState());
+            states.attach(new AudioState());
+            states.attach(new GameSession(seed));
+            states.attach(new PlayerState());
+            states.attach(new DetectorState());
+            states.attach(new ExcavationState());
+            states.attach(new HudState());
+            states.attach(new JournalState());
+        } else if (frames > 8) {
+            card.setOpacity(card.getOpacity() - Math.min(tpf, 0.05f) * 0.9f);
+            if (card.getOpacity() <= 0) {
+                getStateManager().detach(this);
+            }
+        }
+    }
+
+    @Override
+    protected void cleanup(Application app) {
+        card.removeFromParent();
+    }
+
+    @Override
+    protected void onEnable() {
+    }
+
+    @Override
+    protected void onDisable() {
+    }
+}

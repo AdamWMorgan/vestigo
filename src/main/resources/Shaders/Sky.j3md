@@ -1,0 +1,26 @@
+MaterialDef Sky {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Sky.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Sky.frag
+        WorldParameters {
+            ViewMatrix
+            ProjectionMatrix
+            Time
+        }
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+        RenderState {
+            DepthWrite Off
+            DepthFunc LessOrEqual
+            FaceCull Off
+        }
+    }
+}

@@ -1,0 +1,27 @@
+MaterialDef Haze {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Int NumSamples
+        Int NumSamplesDepth
+        Texture2D Texture
+        Texture2D DepthTexture
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+        Matrix4 ViewProjectionInverse
+        Vector3 Eye
+        Float Density
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Haze.frag
+        WorldParameters {
+        }
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+            RESOLVE_MS : NumSamples
+            RESOLVE_DEPTH_MS : NumSamplesDepth
+        }
+    }
+}

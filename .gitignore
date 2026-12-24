@@ -1,0 +1,12 @@
+.gradle/
+.lwjgl/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+hs_err_pid*.log

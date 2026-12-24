@@ -1,0 +1,105 @@
+package game;
+
+import com.jme3.app.LostFocusBehavior;
+import com.jme3.app.SimpleApplication;
+import com.jme3.audio.AudioListenerState;
+import com.jme3.material.TechniqueDef;
+import com.jme3.math.ColorRGBA;
+import com.jme3.system.AppSettings;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWVidMode;
+
+import java.util.Arrays;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * Vestigo: a cosy metal-detecting afternoon beside a Roman earthwork.
+ *
+ * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen},
+ * {@code --seed=1234} to bury the same finds every time.
+ */
+public class Main extends SimpleApplication {
+    private static final Logger ENGINE_LOG = Logger.getLogger("com.jme3");
+    private static final Logger ASSET_CONFIG_LOG = Logger.getLogger("com.jme3.asset.AssetConfig");
+
+    private final long seed;
+
+    public Main(long seed) {
+        super(new AudioListenerState());
+        this.seed = seed;
+    }
+
+    public static void main(String[] args) {
+        // Java2D only paints UI images in memory, so AWT never needs a display of its own.
+        System.setProperty("java.awt.headless", "true");
+        ENGINE_LOG.setLevel(Level.WARNING);
+        ASSET_CONFIG_LOG.setLevel(Level.SEVERE); // would mention the OGG loader we have no use for
+
+        Main app = new Main(seedFrom(args));
+        app.setSettings(windowSettings(Arrays.asList(args).contains("--fullscreen")));
+        app.setShowSettings(false);
+        app.start();
+    }
+
+    private static long seedFrom(String[] args) {
+        for (String arg : args) {
+            if (arg.startsWith("--seed=")) {
+                try {
+                    return Long.parseLong(arg.substring("--seed=".length()));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("--seed needs a whole number, got: " + arg);
+                }
+            }
+        }
+        return System.nanoTime();
+    }
+
+    private static AppSettings windowSettings(boolean fullscreen) {
+        AppSettings s = new AppSettings(true);
+        s.setTitle("Vestigo");
+        s.setRenderer(AppSettings.LWJGL_OPENGL32);
+        s.setVSync(true);
+        s.setGammaCorrection(true);
+        s.setResizable(true);
+        s.setUseJoysticks(false);
+        int width = 1600;
+        int height = 900;
+        if (GLFW.glfwInit()) {
+            GLFWVidMode screen = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
+            if (screen != null) {
+                if (fullscreen) {
+                    width = screen.width();
+                    height = screen.height();
+                    s.setFrequency(screen.refreshRate());
+                } else {
+                    height = Math.min(1080, Math.round(screen.height() * 0.80f));
+                    width = Math.min(Math.round(height * 16 / 9f), Math.round(screen.width() * 0.92f));
+                }
+            }
+        }
+        s.setResolution(width, height);
+        s.setWindowSize(width, height);
+        s.setFullscreen(fullscreen);
+        return s;
+    }
+
+    @Override
+    public void simpleInitApp() {
+        inputManager.deleteMapping(INPUT_MAPPING_EXIT); // Esc frees the cursor instead
+        setLostFocusBehavior(LostFocusBehavior.Disabled);
+        renderManager.setPreferredLightMode(TechniqueDef.LightMode.SinglePass);
+        renderManager.setSinglePassLightBatchSize(4);
+        viewPort.setBackgroundColor(ColorRGBA.Black);
+        stateManager.attach(new LoadingState(seed));
+    }
+
+    @Override
+    public void loseFocus() {
+        super.loseFocus();
+        ModeState mode = stateManager.getState(ModeState.class);
+        if (mode != null && mode.isInitialized()) {
+            mode.pause();
+        }
+    }
+}

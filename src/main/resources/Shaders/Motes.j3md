@@ -1,0 +1,27 @@
+MaterialDef Motes {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Motes.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Motes.frag
+        WorldParameters {
+            ViewMatrix
+            ViewProjectionMatrix
+            CameraPosition
+            Time
+        }
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+        RenderState {
+            Blend AlphaAdditive
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

@@ -1,0 +1,63 @@
+MaterialDef Painterly {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+
+        Boolean Terrain
+        Boolean Hills
+        Boolean Moss
+        Boolean Foliage
+        Boolean Grass
+        Texture2D DigMap
+        Vector4 DigBounds
+        Vector3 Push
+    }
+
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Painterly.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Painterly.frag
+
+        WorldParameters {
+            WorldMatrix
+            ViewProjectionMatrix
+            CameraPosition
+            Time
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+            TERRAIN : Terrain
+            HILLS : Hills
+            MOSS : Moss
+            FOLIAGE : Foliage
+            GRASS : Grass
+        }
+    }
+
+    Technique PreShadow {
+        VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Shadow/PreShadow.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Shadow/PreShadow.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldViewMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+
+        ForcedRenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+            PolyOffset 5 3
+            ColorWrite Off
+        }
+    }
+}

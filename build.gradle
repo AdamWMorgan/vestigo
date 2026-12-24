@@ -1,0 +1,54 @@
+plugins {
+    id 'application'
+}
+
+group = 'game'
+version = '0.1.0'
+
+def jmeVersion = '3.9.0-stable'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation "org.jmonkeyengine:jme3-core:$jmeVersion"
+    implementation "org.jmonkeyengine:jme3-effects:$jmeVersion"
+    implementation "org.jmonkeyengine:jme3-desktop:$jmeVersion"
+    implementation "org.jmonkeyengine:jme3-lwjgl3:$jmeVersion"
+    // glTF/.glb import, used by AssetRegistry when real models are dropped into assets/models
+    runtimeOnly "org.jmonkeyengine:jme3-plugins:$jmeVersion"
+}
+
+application {
+    mainClass = 'game.Main'
+
+    def jvm = ['-Xms512m', '-Xmx2g', '--enable-native-access=ALL-UNNAMED']
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+        jvm << '-XstartOnFirstThread' // GLFW must own the first thread on macOS
+    }
+    applicationDefaultJvmArgs = jvm
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:deprecation,unchecked'
+}
+
+tasks.named('run') {
+    workingDir = projectDir // so assets/models resolves
+}
+
+distributions {
+    main {
+        contents {
+            from('assets') { into 'assets' }
+        }
+    }
+}

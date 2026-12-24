@@ -1,0 +1,26 @@
+MaterialDef Water {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Water.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Water.frag
+        WorldParameters {
+            WorldMatrix
+            ViewProjectionMatrix
+            CameraPosition
+            Time
+        }
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+        RenderState {
+            Blend Alpha
+            FaceCull Off
+        }
+    }
+}

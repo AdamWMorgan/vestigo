@@ -1,0 +1,57 @@
+// Shared golden-hour light, haze and noise. Every world shader imports this so the
+// ground, props, water, sky and distance haze all agree about the weather.
+
+uniform vec3 m_SunDir;       // unit vector pointing towards the sun
+uniform vec4 m_SunColor;
+uniform vec4 m_SkyAmbient;
+uniform vec4 m_GroundAmbient;
+
+float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float fbm2(vec2 p) {
+    float sum = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < 4; i++) {
+        sum += amp * noise2(p);
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3;
+        amp *= 0.5;
+    }
+    return sum / 0.9375;
+}
+
+// Colour of far-away air when looking along dir: pale blue-cream, gold towards the sun.
+vec3 hazeTint(vec3 dir) {
+    vec2 a = normalize(dir.xz + vec2(1e-4));
+    vec2 b = normalize(m_SunDir.xz + vec2(1e-4));
+    float s = max(dot(a, b) * 0.5 + 0.5, 0.0);
+    return mix(vec3(0.60, 0.72, 0.78), vec3(1.16, 0.88, 0.54), pow(s, 2.6));
+}
+
+vec3 skyGradient(vec3 dir) {
+    float up = clamp(dir.y, 0.0, 1.0);
+    vec3 zenith = vec3(0.16, 0.33, 0.60);
+    vec3 middle = vec3(0.40, 0.60, 0.74);
+    vec3 col = mix(hazeTint(dir), middle, smoothstep(0.0, 0.30, up));
+    return mix(col, zenith, smoothstep(0.22, 0.95, up));
+}
+
+// Wrapped sun + hemisphere fill. translucency lets leaves and grass glow when backlit.
+vec3 daylight(vec3 albedo, vec3 n, vec3 toEye, float wrap, float translucency) {
+    float ndl = clamp((dot(n, m_SunDir) + wrap) / (1.0 + wrap), 0.0, 1.0);
+    vec3 fill = mix(m_GroundAmbient.rgb, m_SkyAmbient.rgb, n.y * 0.5 + 0.5);
+    float back = pow(max(dot(-toEye, m_SunDir), 0.0), 3.0) * translucency;
+    float rim = pow(1.0 - max(dot(n, toEye), 0.0), 4.0) * 0.10;
+    return albedo * (m_SunColor.rgb * (ndl + back) + fill) + rim * fill * albedo;
+}

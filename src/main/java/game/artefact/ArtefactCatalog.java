@@ -1,0 +1,157 @@
+package game.artefact;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+import static game.artefact.FindSpot.BOUNDARY;
+import static game.artefact.FindSpot.EARTHWORK;
+import static game.artefact.FindSpot.FORD;
+import static game.artefact.FindSpot.MEADOW;
+import static game.artefact.FindSpot.OLD_WALL;
+import static game.artefact.MaterialClass.BRONZE;
+import static game.artefact.MaterialClass.GOLD;
+import static game.artefact.MaterialClass.IRON;
+import static game.artefact.MaterialClass.LEAD;
+import static game.artefact.MaterialClass.SILVER;
+import static game.artefact.Rarity.COMMON;
+import static game.artefact.Rarity.RARE;
+import static game.artefact.Rarity.TREASURE;
+import static game.artefact.Rarity.UNCOMMON;
+
+/** The pool of losses for a river meadow below a legionary fortress much like Isca (Caerleon). */
+public final class ArtefactCatalog {
+    private final List<ArtefactDefinition> all = new ArrayList<>();
+
+    public ArtefactCatalog() {
+        // Roman
+        add("hobnail", "Hobnail from a Soldier's Boot", "Rusty Stud?", Era.ROMAN, IRON, 14, COMMON, 2,
+                "Army boots were studded with dozens of these. They worked loose on every march, "
+                        + "and a scatter of them can trace a vanished road.",
+                "hobnail", 0.10f, EARTHWORK, OLD_WALL);
+        add("roman_nail", "Hand-forged Roman Nail", "Bent Iron Spike?", Era.ROMAN, IRON, 11, COMMON, 1,
+                "Square-shanked and hammered out by hand. Timber barracks swallowed them by the thousand.",
+                "nail", 0.17f, EARTHWORK);
+        add("claudian_as", "Copper As of Claudius", "Encrusted Coin?", Era.ROMAN, BRONZE, 66, COMMON, 18,
+                "Small change for bread, wine or a trip to the baths. Many in Britain are local copies, "
+                        + "struck when official coin ran short.",
+                "coin", 0.13f, EARTHWORK, OLD_WALL, FORD);
+        add("sestertius", "Sestertius of Hadrian", "Heavy Green Disc?", Era.ROMAN, BRONZE, 74, UNCOMMON, 60,
+                "A big, handsome brass coin. Hadrian came to Britain in AD 122 and ordered his famous Wall.",
+                "coin", 0.16f, EARTHWORK, MEADOW);
+        add("radiate", "Radiate of the Gallic Empire", "Tiny Crusty Coin?", Era.ROMAN, BRONZE, 58, COMMON, 9,
+                "From the troubled 270s, when Britain answered to breakaway emperors in Gaul "
+                        + "and the silver in the coins had all but vanished.",
+                "coin", 0.10f, EARTHWORK, OLD_WALL, MEADOW);
+        add("trumpet_brooch", "Trumpet Brooch", "Curved Bronze Pin?", Era.ROMAN, BRONZE, 63, UNCOMMON, 85,
+                "A cloak fastener with a flared, trumpet-shaped head. The style was a favourite in "
+                        + "Wales and the north.",
+                "brooch", 0.18f, EARTHWORK, OLD_WALL);
+        add("armour_hinge", "Armour Strap Fitting", "Bent Bronze Strap?", Era.ROMAN, BRONZE, 61, UNCOMMON, 45,
+                "Part of a legionary's plate armour. These thin fittings snapped so often that "
+                        + "broken ones turn up on nearly every army site.",
+                "strap", 0.17f, EARTHWORK);
+        add("samian_rivet", "Mended Samian Sherd", "Red Pottery, Grey Lump?", Era.ROMAN, LEAD, 55, UNCOMMON, 20,
+                "Glossy red tableware from Gaul. Pottery is silent to a detector, but somebody loved "
+                        + "this bowl enough to mend it with a lead rivet.",
+                "potsherd", 0.18f, EARTHWORK, OLD_WALL);
+        add("ring_key", "Bronze Ring-key", "Odd Knobbly Ring?", Era.ROMAN, BRONZE, 68, UNCOMMON, 70,
+                "Togas had no pockets, so the key to a strongbox was worn on the finger.",
+                "key", 0.15f, EARTHWORK, OLD_WALL);
+        add("cochlear", "Roman Spoon", "Thin Bronze Handle?", Era.ROMAN, BRONZE, 64, UNCOMMON, 55,
+                "A cochlear. The pointed end was handy for winkling out shellfish, a soldier's treat.",
+                "spoon", 0.22f, EARTHWORK, FORD);
+        add("spearhead", "Iron Spearhead", "Long Rusty Blade?", Era.ROMAN, IRON, 22, RARE, 120,
+                "Leaf-shaped, with a socket for an ash shaft. Lost on exercise, perhaps, "
+                        + "and dearly paid for out of somebody's wages.",
+                "spearhead", 0.32f, EARTHWORK, FORD);
+        add("denarius", "Denarius of Vespasian", "Bright Grey Disc?", Era.ROMAN, SILVER, 86, RARE, 140,
+                "About a day's pay. The Second Augustan Legion built its fortress at Caerleon "
+                        + "in Vespasian's reign, around AD 74.",
+                "coin", 0.12f, EARTHWORK, FORD);
+        add("aureus", "Gold Aureus of Vespasian", "Something Golden?", Era.ROMAN, GOLD, 72, TREASURE, 6500,
+                "Almost a month's pay in a single coin. Dropped at the crossing, or given to the river "
+                        + "on purpose in hope of a safe journey?",
+                "coin", 0.13f, FORD);
+        add("intaglio_ring", "Gold Ring with Engraved Gem", "Heavy Yellow Ring?", Era.ROMAN, GOLD, 52, TREASURE, 4800,
+                "The gem was pressed into wax as a signature. Dozens of loose ones were found in the "
+                        + "drain of Caerleon's fortress baths, where steam had softened the glue.",
+                "gem_ring", 0.13f, FORD);
+        add("eagle_mount", "Silver Eagle Mount", "Winged Silver Lump?", Era.ROMAN, SILVER, 91, TREASURE, 3200,
+                "The eagle was Jupiter's bird and the pride of every legion. This little one "
+                        + "probably decorated an officer's box or harness.",
+                "eagle", 0.18f, EARTHWORK);
+
+        // Medieval
+        add("cut_penny", "Long Cross Penny of Henry III", "Thin Silver Disc?", Era.MEDIEVAL, SILVER, 83, UNCOMMON, 40,
+                "The cross on the back doubled as a guide for cutting: snip along the arms "
+                        + "and you had halfpennies and farthings.",
+                "coin", 0.11f, OLD_WALL, FORD, MEADOW);
+        add("med_buckle", "Medieval Belt Buckle", "Lopsided Metal Loop?", Era.MEDIEVAL, BRONZE, 62, COMMON, 25,
+                "Cast in copper alloy, once gilded. Belts carried purse, knife and keys, "
+                        + "so a broken buckle could ruin your day.",
+                "buckle", 0.15f, OLD_WALL, MEADOW, FORD);
+        add("spindle_whorl", "Lead Spindle Whorl", "Holed Grey Weight?", Era.MEDIEVAL, LEAD, 59, COMMON, 15,
+                "A flywheel for spinning wool by hand, done while walking or minding the flock.",
+                "whorl", 0.13f, OLD_WALL, MEADOW);
+
+        // Post-medieval
+        add("musket_ball", "Lead Musket Ball", "Heavy Grey Marble?", Era.POST_MEDIEVAL, LEAD, 60, COMMON, 6,
+                "Never fired, by the look of it. More likely lost from a pouch than shot in anger.",
+                "ball", 0.10f, MEADOW, FORD, BOUNDARY);
+        add("crotal_bell", "Crotal Bell", "Rattling Bronze Ball?", Era.POST_MEDIEVAL, BRONZE, 70, UNCOMMON, 50,
+                "It jingled on a horse's harness to warn others in narrow lanes. Give it a shake: "
+                        + "the iron pea is often still inside.",
+                "bell", 0.14f, MEADOW, BOUNDARY);
+        add("thimble", "Brass Thimble", "Dimpled Little Cup?", Era.POST_MEDIEVAL, BRONZE, 65, COMMON, 8,
+                "Sewing in the sunshine beat sewing by candlelight, so thimbles went missing out of doors.",
+                "thimble", 0.11f, MEADOW, BOUNDARY, OLD_WALL);
+
+        // Modern
+        add("horseshoe", "Worn Horseshoe", "Big Curved Iron?", Era.MODERN, IRON, 24, COMMON, 5,
+                "Cast by a plough horse not so long ago. Hang it points-up, so the luck stays in.",
+                "horseshoe", 0.26f, BOUNDARY, MEADOW);
+        add("fence_nail", "Fencing Nail", "Rusty Nail?", Era.MODERN, IRON, 9, COMMON, 0,
+                "Straight off the fence. Every detectorist has a jar of these in the shed.",
+                "nail", 0.13f, BOUNDARY);
+        add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", Era.MODERN, IRON, 18, COMMON, 0,
+                "Some farmer spent a whole afternoon looking for this.",
+                "linchpin", 0.18f, BOUNDARY);
+        add("ring_pull", "Ring-pull", "Shiny Little Loop?", Era.MODERN, BRONZE, 48, COMMON, 0,
+                "Aluminium, vintage 1978. Somebody had a nice picnic.",
+                "ringpull", 0.11f, BOUNDARY, FORD);
+        add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", Era.MODERN, BRONZE, 78, COMMON, 4,
+                "Named for the young Queen's hair, tied up in a bun. Struck from 1860 to 1894.",
+                "coin", 0.15f, BOUNDARY, MEADOW, OLD_WALL);
+    }
+
+    private void add(String id, String name, String provisional, Era era, MaterialClass material, int vdi,
+                     Rarity rarity, int value, String note, String meshKey, float size, FindSpot... spots) {
+        all.add(new ArtefactDefinition(id, name, provisional, era, material, vdi, rarity, value, note,
+                meshKey, size, Set.of(spots)));
+    }
+
+    public List<ArtefactDefinition> all() {
+        return List.copyOf(all);
+    }
+
+    public ArtefactDefinition byId(String id) {
+        return all.stream().filter(d -> d.id().equals(id)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No artefact called " + id));
+    }
+
+    /** Draws something plausible for this spot, weighted by rarity. */
+    public ArtefactDefinition draw(FindSpot spot, Random rnd) {
+        List<ArtefactDefinition> pool = all.stream().filter(d -> d.spots().contains(spot)).toList();
+        int total = pool.stream().mapToInt(d -> d.rarity().weight).sum();
+        int pick = rnd.nextInt(total);
+        for (ArtefactDefinition d : pool) {
+            pick -= d.rarity().weight;
+            if (pick < 0) {
+                return d;
+            }
+        }
+        throw new IllegalStateException("Nothing can be lost at " + spot);
+    }
+}
