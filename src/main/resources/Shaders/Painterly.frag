@@ -13,6 +13,15 @@ uniform vec4 m_Glow; // x, z, radius, intensity
 uniform vec4 m_GlowTint;
 #endif
 
+#ifdef LAMP
+uniform vec4 m_Lamp; // position, reach
+uniform vec4 m_LampColor;
+#endif
+
+#ifdef TIMBER
+uniform vec3 m_Grain; // unit direction the fibres run
+#endif
+
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec4 vColor;
@@ -87,6 +96,31 @@ void main() {
     albedo = mix(albedo, vec3(0.62, 0.55, 0.28), lichen * 0.45);
 #endif
 
+#ifdef TIMBER
+    float along = dot(vWorld, m_Grain);
+    vec3 side = vWorld - m_Grain * along;
+    vec3 level = normalize(cross(m_Grain, vec3(0.0, 1.0, 0.0)) + vec3(0.0, 1e-4, 0.0));
+    float across = dot(side, level);
+#ifdef CLOTH
+    // Sun-bleached canvas: a visible weave up close, old stains everywhere.
+    float down = across + vWorld.y;
+    float near = clamp(1.7 - distance(vWorld, g_CameraPosition) * 1.3, 0.0, 1.0);
+    albedo *= 1.0 + near * 0.13 * sin(along * 2300.0) * sin(down * 2300.0);
+    albedo *= 0.86 + 0.24 * fbm2(vec2(along, down) * 5.0);
+    float stain = smoothstep(0.56, 0.74, fbm2(vec2(along, down) * 3.1 + 11.0));
+    albedo = mix(albedo, albedo * vec3(0.78, 0.62, 0.44), stain * 0.55);
+    wrap = 0.35;
+#else
+    across += side.y;
+    float streak = noise2(vec2(along * 2.1, across * 46.0));
+    float fibre = noise2(vec2(along * 9.0, across * 210.0));
+    float crack = 1.0 - smoothstep(0.04, 0.16, noise2(vec2(along * 1.3 + 7.0, across * 74.0)));
+    albedo *= (0.70 + 0.38 * streak + 0.20 * fibre) * (1.0 - 0.55 * crack);
+    float bleached = max(n.y, 0.0) * smoothstep(0.30, 0.75, fbm2(vec2(along * 2.0, across * 9.0)));
+    albedo = mix(albedo, vec3(dot(albedo, vec3(0.36, 0.48, 0.16))) * vec3(1.12, 1.04, 0.92), bleached * 0.45);
+#endif
+#endif
+
 #ifdef FOLIAGE
     wrap = 0.45;
     translucency = 0.55;
@@ -97,6 +131,12 @@ void main() {
 #endif
 
     vec3 lit = daylight(albedo, n, toEye, wrap, translucency);
+#ifdef LAMP
+    vec3 toLamp = m_Lamp.xyz - vWorld;
+    float far = length(toLamp);
+    float reach = clamp(1.0 - far / m_Lamp.w, 0.0, 1.0);
+    lit += albedo * m_LampColor.rgb * reach * reach * clamp((dot(n, toLamp / far) + 0.25) / 1.25, 0.0, 1.0);
+#endif
 #ifdef COIL_GLOW
     float r = distance(vWorld.xz, m_Glow.xy) / m_Glow.z;
     if (r < 2.2) {

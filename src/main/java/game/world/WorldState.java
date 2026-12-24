@@ -17,6 +17,9 @@ import com.jme3.shadow.EdgeFilteringMode;
 
 /** Raises the valley: terrain, flora, props, sky, sunlight and atmosphere. */
 public final class WorldState extends BaseAppState {
+    private static final float SHADOW_RANGE = 95;
+    private static final int SHADOW_SOFTNESS = 7;
+
     private final Valley valley = new Valley();
     private final Obstacles obstacles = new Obstacles();
     private final Node world = new Node("World");
@@ -26,7 +29,10 @@ public final class WorldState extends BaseAppState {
     private GrassBuilder grass;
     private Excavations excavations;
     private CoilGlow coilGlow;
+    private Workbench workbench;
     private EnvironmentProbeControl skyProbe;
+    private DirectionalLightShadowFilter shadows;
+    private boolean closeUp;
     private FilterPostProcessor atmosphere;
 
     @Override
@@ -46,6 +52,8 @@ public final class WorldState extends BaseAppState {
         excavations = new Excavations(am, ground, digs);
         world.attachChild(excavations.node());
         coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
+        workbench = new Workbench(am, ground, obstacles, terrain.turf(), grass.material());
+        world.attachChild(workbench.node());
 
         Geometry sky = SkyAndWater.sky(am);
         world.attachChild(sky);
@@ -60,14 +68,15 @@ public final class WorldState extends BaseAppState {
 
         atmosphere = new FilterPostProcessor(am);
         atmosphere.setNumSamples(4);
-        DirectionalLightShadowFilter shadows = new DirectionalLightShadowFilter(am, 2048, 3);
+        shadows = new DirectionalLightShadowFilter(am, 2048, 3);
         shadows.setLight(sun);
         shadows.setLambda(0.72f);
         shadows.setShadowIntensity(0.52f);
-        shadows.setShadowZExtend(95);
+        shadows.setShadowZExtend(SHADOW_RANGE);
         shadows.setShadowZFadeLength(25);
         shadows.setEdgeFilteringMode(EdgeFilteringMode.PCF8);
-        shadows.setEdgesThickness(7);
+        shadows.setEdgesThickness(SHADOW_SOFTNESS);
+        shadows.setRenderBackFacesShadows(false); // surfaces facing away are dark already; testing them only adds speckle
         atmosphere.addFilter(shadows);
         atmosphere.addFilter(new HazeFilter());
         BloomFilter bloom = new BloomFilter(BloomFilter.GlowMode.Scene);
@@ -84,6 +93,7 @@ public final class WorldState extends BaseAppState {
     @Override
     public void update(float tpf) {
         grass.update(getApplication().getCamera().getLocation(), coil);
+        workbench.update(tpf);
     }
 
     public Valley valley() {
@@ -102,6 +112,10 @@ public final class WorldState extends BaseAppState {
         return excavations;
     }
 
+    public Workbench workbench() {
+        return workbench;
+    }
+
     public CoilGlow coilGlow() {
         return coilGlow;
     }
@@ -109,6 +123,18 @@ public final class WorldState extends BaseAppState {
     /** Baked image of the sky, shared with any other scene that wants matching reflections. */
     public LightProbe skyProbe() {
         return skyProbe;
+    }
+
+    /** Spends all the shadow detail within arm's reach, for looking closely at small things. */
+    public void setCloseUp(boolean closeUp) {
+        if (closeUp != this.closeUp) {
+            this.closeUp = closeUp;
+            shadows.setShadowZExtend(closeUp ? 2.4f : SHADOW_RANGE);
+            shadows.setShadowZFadeLength(closeUp ? 0.6f : 25);
+            shadows.setEdgesThickness(closeUp ? 5 : SHADOW_SOFTNESS);
+            // Stabilising rounds the shadow map up to 20 m across: fine for a field, far too coarse for a coin.
+            shadows.setEnabledStabilization(!closeUp);
+        }
     }
 
     /** The grass parts around this point. */

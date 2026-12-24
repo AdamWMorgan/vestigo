@@ -30,6 +30,10 @@ public final class Valley {
 
     public static final Vector2f START = new Vector2f(-7, 49);
 
+    /** The restoration bench: a level spot beside the path, in plain sight of the gate. */
+    public static final Vector2f BENCH = new Vector2f(-10.6f, 39.8f);
+    public static final float BENCH_YAW = 0.32f;
+
     /** Ancient field wall, broken by a gap wide enough to stroll through. */
     public static final Vector2f[][] WALL = {
         {v(-80, -49), v(-58, -46), v(-38, -50), v(-20, -48)},
@@ -223,7 +227,8 @@ public final class Valley {
         if (Math.abs(z) > INNER - 4) {
             shore = 0;
         }
-        return Math.max(path * 0.86f, shore);
+        float worn = 1 - smooth(0.7f, 1.9f, FastMath.sqrt(sq(x - BENCH.x - 0.2f) + sq(z - BENCH.y - 0.6f))); // where people stand
+        return Math.max(Math.max(path * 0.86f, shore), worn * 0.62f);
     }
 
     /** Typical blade height in metres; sheep keep the earthwork short, the margins run wild. */

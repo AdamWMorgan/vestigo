@@ -19,7 +19,7 @@ import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
 
 /** Quick bursts of dark crumbs, torn grass and a breath of dust. Sprites are painted in code. */
-final class DirtSpray {
+public final class DirtSpray {
     private static final int CELL = 64;
 
     private final ParticleEmitter soil;
@@ -56,6 +56,37 @@ final class DirtSpray {
         dust.setLowLife(0.6f);
         dust.setHighLife(1.1f);
         dust.setRotateSpeed(0.6f);
+    }
+
+    /** The same earth at bench scale: dry flecks and little breaths of dust, no turf. */
+    public static DirtSpray fine(AssetManager am, Node parent) {
+        DirtSpray s = new DirtSpray(am, parent);
+        s.soil.setStartColor(new ColorRGBA(0.30f, 0.19f, 0.105f, 1));
+        s.soil.setEndColor(new ColorRGBA(0.24f, 0.15f, 0.08f, 0.8f));
+        s.soil.setStartSize(0.0030f);
+        s.soil.setEndSize(0.0018f);
+        s.soil.setGravity(0, 1.5f, 0);
+        s.soil.setLowLife(0.30f);
+        s.soil.setHighLife(0.60f);
+        s.soil.setShape(new EmitterSphereShape(Vector3f.ZERO, 0.012f));
+        s.dust.setStartColor(new ColorRGBA(0.62f, 0.48f, 0.32f, 0.16f));
+        s.dust.setStartSize(0.010f);
+        s.dust.setEndSize(0.040f);
+        s.dust.setGravity(0, -0.03f, 0);
+        s.dust.setShape(new EmitterSphereShape(Vector3f.ZERO, 0.010f));
+        return s;
+    }
+
+    /** Dust and flecks coming away under a brush. */
+    public void brushed(Vector3f at, int flecks) {
+        burst(soil, at, flecks, 0.30f);
+        burst(dust, at, 1 + flecks / 5, 0.06f);
+    }
+
+    /** A whole crumb lets go. */
+    public void pop(Vector3f at) {
+        burst(soil, at, 12, 0.45f);
+        burst(dust, at, 3, 0.09f);
     }
 
     /** A spadeful leaves the ground: crumbs every time, turf mostly on the first cut. */

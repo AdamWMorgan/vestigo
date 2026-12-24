@@ -22,10 +22,12 @@ import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import game.world.Materials;
 
 /** A slowly turning 3D portrait of one artefact, rendered off-screen for use inside a panel. */
 final class ItemPreview {
     private static final int SIZE = 768;
+    private static final Vector3f KEY_LIGHT = new Vector3f(-0.6f, -0.9f, -0.75f).normalizeLocal();
 
     private final RenderManager renderer;
     private final ViewPort viewPort;
@@ -58,7 +60,7 @@ final class ItemPreview {
         viewPort.setEnabled(false);
 
         scene.attachChild(turntable);
-        scene.addLight(new DirectionalLight(new Vector3f(-0.6f, -0.9f, -0.75f).normalizeLocal(), new ColorRGBA(1.45f, 1.25f, 0.95f, 1)));
+        scene.addLight(new DirectionalLight(KEY_LIGHT, new ColorRGBA(1.45f, 1.25f, 0.95f, 1)));
         scene.addLight(new DirectionalLight(new Vector3f(0.9f, 0.1f, -0.35f).normalizeLocal(), new ColorRGBA(0.25f, 0.32f, 0.45f, 1)));
         scene.addLight(skyProbe);
 
@@ -77,9 +79,11 @@ final class ItemPreview {
     }
 
     void show(Spatial model) {
+        Materials.relight(model, KEY_LIGHT.negate(), new ColorRGBA(1.9f, 1.55f, 1.1f, 1));
         turntable.detachAllChildren();
         turntable.attachChild(model);
         angle = -0.5f;
+        scene.updateGeometricState();
         setVisible(true);
     }
 

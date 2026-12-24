@@ -87,6 +87,9 @@ public final class BurialField {
         if (Math.abs(p.x) > 80 || p.y < -78 || p.y > valley.southLimit(p.x) - 1.5f) {
             return false;
         }
+        if (p.distance(Valley.BENCH) < 3) { // E means "use the bench" here, never "dig"
+            return false;
+        }
         if (valley.streamDistance(p.x, p.y) < valley.streamHalfWidth(p.y) + 1.4f || obstacles.blocks(p.x, p.y, 0.8f)) {
             return false;
         }

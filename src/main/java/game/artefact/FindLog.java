@@ -5,10 +5,66 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Everything recovered so far, in order of discovery. */
+/**
+ * Everything recovered so far, in order of discovery. Finds arrive caked in soil; what they
+ * really are stays under wraps until {@link #clean} is called at the bench.
+ */
 public final class FindLog {
-    /** One journal entry. {@code tidy} marks a neat, well-pinpointed recovery. */
-    public record Entry(ArtefactDefinition definition, FindSpot spot, int depthCm, boolean tidy) {
+    /** One find in the satchel or, once cleaned, one full journal entry. */
+    public static final class Entry {
+        private final ArtefactDefinition definition;
+        private final FindSpot spot;
+        private final int depthCm;
+        private final boolean tidy;
+        private boolean cleaned;
+
+        /** @param tidy marks a neat, well-pinpointed recovery */
+        public Entry(ArtefactDefinition definition, FindSpot spot, int depthCm, boolean tidy) {
+            this.definition = definition;
+            this.spot = spot;
+            this.depthCm = depthCm;
+            this.tidy = tidy;
+        }
+
+        public ArtefactDefinition definition() {
+            return definition;
+        }
+
+        public FindSpot spot() {
+            return spot;
+        }
+
+        public int depthCm() {
+            return depthCm;
+        }
+
+        public boolean tidy() {
+            return tidy;
+        }
+
+        public boolean isCleaned() {
+            return cleaned;
+        }
+
+        /** The true name once cleaned, a hopeful guess before. */
+        public String title() {
+            return cleaned ? definition.name() : definition.provisionalName();
+        }
+
+        /** e.g. "Soil-encrusted bronze disc". */
+        public String firstImpression() {
+            return "Soil-encrusted " + definition.material().guess + " " + definition.shape();
+        }
+
+        /** Weighed in the palm, mud and all. */
+        public String roughWeight() {
+            int g = definition.grams();
+            if (g < 5) {
+                return "a few grams";
+            }
+            int step = g < 60 ? 5 : 50;
+            return "about " + Math.max(step, Math.round(g * 1.15f / step) * step) + " g";
+        }
     }
 
     private final List<Entry> entries = new ArrayList<>();
@@ -28,15 +84,26 @@ public final class FindLog {
         listeners.forEach(l -> l.accept(entry));
     }
 
+    /** The soil is off: name, era, value and story are known from here on. */
+    public void clean(Entry entry) {
+        entry.cleaned = true;
+    }
+
     public List<Entry> entries() {
         return Collections.unmodifiableList(entries);
+    }
+
+    /** Still waiting for the bench, oldest first. */
+    public List<Entry> uncleaned() {
+        return entries.stream().filter(e -> !e.cleaned).toList();
     }
 
     public int total() {
         return total;
     }
 
+    /** Only what has been cleaned can be valued. */
     public int value() {
-        return entries.stream().mapToInt(e -> e.definition().valuePounds()).sum();
+        return entries.stream().filter(Entry::isCleaned).mapToInt(e -> e.definition().valuePounds()).sum();
     }
 }

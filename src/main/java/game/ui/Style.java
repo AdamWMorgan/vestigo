@@ -115,6 +115,12 @@ public final class Style {
         return cut.stripTrailing() + "\u2026";
     }
 
+    /** The same font, or a little smaller if that lets the whole line into its space. */
+    static Font snug(Graphics2D g, String s, Font f, float max) {
+        float w = width(g, s, f);
+        return w <= max ? f : f.deriveFont(f.getSize2D() * Math.max(0.78f, max / w * 0.99f));
+    }
+
     /** Draws wrapped text and returns the baseline after the last line. */
     static float paragraph(Graphics2D g, String s, float x, float y, float width, float leading, Font f, Color c) {
         for (String line : wrap(g, s, f, width)) {
@@ -138,6 +144,19 @@ public final class Style {
         }
         lines.add(line.toString());
         return lines;
+    }
+
+    static String pounds(int value) {
+        return value == 0 ? "Sentimental" : "\u00a3" + String.format("%,d", value);
+    }
+
+    /** One line of advice on a soft dark ribbon, centred in a panel 62 units high. */
+    static void ribbon(Graphics2D g, String line, int panelWidth) {
+        Font f = font(Font.ITALIC, 21);
+        float w = width(g, line, f) + 56;
+        g.setColor(new Color(43, 29, 16, 150));
+        g.fill(new RoundRectangle2D.Float((panelWidth - w) / 2, 10, w, 42, 42, 42));
+        centred(g, line, panelWidth / 2f, 38, f, CREAM);
     }
 
     static void stars(Graphics2D g, Rarity rarity, float x, float y, float size) {

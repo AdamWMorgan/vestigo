@@ -16,6 +16,10 @@ MaterialDef Painterly {
         Vector3 Push
         Vector4 Glow
         Color GlowTint
+        Vector4 Lamp
+        Color LampColor
+        Vector3 Grain
+        Boolean Cloth
     }
 
     Technique {
@@ -37,6 +41,9 @@ MaterialDef Painterly {
             FOLIAGE : Foliage
             GRASS : Grass
             COIL_GLOW : Glow
+            LAMP : Lamp
+            TIMBER : Grain
+            CLOTH : Cloth
         }
     }
 

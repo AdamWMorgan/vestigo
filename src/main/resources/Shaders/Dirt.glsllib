@@ -1,0 +1,36 @@
+// How much soil still clings at a point of a find, in the find's own unit space.
+#ifdef MASK
+uniform sampler3D m_Mask;
+uniform float m_MaskSpan;
+#endif
+
+float hash31(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 a = vec4(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)));
+    i.z += 1.0;
+    vec4 b = vec4(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)));
+    vec4 c = mix(a, b, f.z);
+    vec2 d = mix(c.xz, c.yw, f.x);
+    return mix(d.x, d.y, f.y);
+}
+
+float soil(vec3 p) {
+#ifdef MASK
+    return texture3D(m_Mask, p / m_MaskSpan + 0.5).r;
+#else
+    return 1.0;
+#endif
+}
+
+// Lumpy surface: big clots, small crumbs.
+float relief(vec3 p) {
+    return 0.62 * noise3(p * 11.0 + 3.0) + 0.28 * noise3(p * 27.0) + 0.10 * noise3(p * 71.0);
+}

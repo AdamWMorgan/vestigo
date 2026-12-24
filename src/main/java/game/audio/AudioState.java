@@ -39,13 +39,18 @@ public final class AudioState extends BaseAppState {
     private static final float DIGGING = 0.75f;
     private static final float PATTING = 0.60f;
     private static final float DETECTOR = 1.0f;
+    private static final float BRUSHING = 0.42f;
+    private static final float CRUMBLE = 0.32f;
+    private static final float CHIMES = 0.62f;
 
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
     private final AudioNode[] pats = new AudioNode[3];
+    private final AudioNode[] crumbs = new AudioNode[3];
     private final Map<Surface, AudioNode[]> steps = new EnumMap<>(Surface.class);
     private final AudioNode[] birds = new AudioNode[4];
     private AudioNode hum;
+    private AudioNode bristles;
     private AudioNode chime;
     private AudioNode grandChime;
     private AudioNode page;
@@ -54,6 +59,7 @@ public final class AudioState extends BaseAppState {
     private AudioNode stream;
     private boolean audible;
     private float humLevel;
+    private float brushDrift;
     private float nextBird = 4;
     private float weather;
 
@@ -69,6 +75,7 @@ public final class AudioState extends BaseAppState {
         voices.put(MaterialClass.Voice.MID, node("bronze", synth.bronzeChime()));
         voices.put(MaterialClass.Voice.HIGH, node("silver", synth.silverPing()));
         hum = loop("pinpoint", synth.pinpointHum());
+        bristles = loop("bristles", synth.bristles());
         chime = node("find", synth.discovery(false));
         grandChime = node("treasure", synth.discovery(true));
         page = node("page", synth.pageTurn());
@@ -81,6 +88,7 @@ public final class AudioState extends BaseAppState {
         for (int i = 0; i < 3; i++) {
             crunches[i] = node("dig" + i, synth.digCrunch(i));
             pats[i] = node("pat" + i, synth.turfPat(i));
+            crumbs[i] = node("crumb" + i, synth.crumble(i));
             steps.get(Surface.TURF)[i] = node("turf" + i, synth.turfStep(i));
             steps.get(Surface.WATER)[i] = node("splash" + i, synth.splashStep(i));
             steps.get(Surface.STONE)[i] = node("stone" + i, synth.stoneStep(i));
@@ -170,10 +178,42 @@ public final class AudioState extends BaseAppState {
         any(steps.get(surface), FastMath.nextRandomInt(0, 2), volume * (0.55f + 0.45f * effort));
     }
 
-    public void discovery(Rarity rarity) {
+    /** Something muddy goes into the satchel. Gives nothing away about what it is. */
+    public void pickup() {
         if (audible) {
-            shot(rarity.stars >= Rarity.RARE.stars ? grandChime : chime, 0.62f, 1);
+            shot(chime, CHIMES * 0.7f, 0.94f);
         }
+    }
+
+    /** The last of the soil falls away; the grander the find, the longer the chime. */
+    public void reveal(Rarity rarity) {
+        if (audible) {
+            shot(rarity.stars >= Rarity.RARE.stars ? grandChime : chime, CHIMES, 1);
+        }
+    }
+
+    /** Bristles on dry soil; 0 fades them out. Call every frame. */
+    public void brush(float level, float tpf) {
+        if (!audible) {
+            return;
+        }
+        boolean playing = bristles.getStatus() == AudioSource.Status.Playing;
+        if (level < 0.02f) {
+            if (playing) {
+                bristles.stop();
+            }
+            return;
+        }
+        brushDrift += tpf;
+        bristles.setVolume(BRUSHING * level);
+        bristles.setPitch(1 + 0.07f * FastMath.sin(brushDrift * 3.1f) + 0.04f * FastMath.sin(brushDrift * 7.7f));
+        if (!playing) {
+            bristles.play();
+        }
+    }
+
+    public void crumble() {
+        any(crumbs, FastMath.nextRandomInt(0, 2), CRUMBLE);
     }
 
     public void page() {
@@ -230,6 +270,7 @@ public final class AudioState extends BaseAppState {
     protected void cleanup(Application app) {
         if (audible) {
             hum.stop();
+            bristles.stop();
             breeze.stop();
             stream.stop();
         }

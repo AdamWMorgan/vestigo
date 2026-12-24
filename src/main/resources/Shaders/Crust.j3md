@@ -1,0 +1,57 @@
+MaterialDef Crust {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Vector3 SunDir
+        Color SunColor
+        Color SkyAmbient
+        Color GroundAmbient
+        Vector4 Lamp
+        Color LampColor
+
+        Float Thickness
+        Float Glint : 0.865
+        Texture3D Mask
+        Float MaskSpan
+    }
+
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL120 : Shaders/Crust.vert
+        FragmentShader GLSL300 GLSL150 GLSL120 : Shaders/Crust.frag
+
+        WorldParameters {
+            WorldMatrix
+            ViewProjectionMatrix
+            CameraPosition
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+            LAMP : Lamp
+            MASK : Mask
+        }
+    }
+
+    Technique PreShadow {
+        VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Shadow/PreShadow.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Shadow/PreShadow.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldViewMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+
+        ForcedRenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+            PolyOffset 5 3
+            ColorWrite Off
+        }
+    }
+}

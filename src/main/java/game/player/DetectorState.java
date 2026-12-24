@@ -12,6 +12,7 @@ import com.jme3.input.controls.MouseButtonTrigger;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Spatial;
 import game.GameSession;
 import game.ModeState;
 import game.artefact.BuriedArtefact;
@@ -302,8 +303,13 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         return isPinpointing() && distance(b) < 0.24f;
     }
 
-    /** Swings the machine aside while both hands are on the spade. */
-    void setStowed(boolean stowed) {
+    /** Leaves the machine out of view altogether, e.g. while sitting at the bench. */
+    public void setOutOfSight(boolean hidden) {
+        rig.node.setCullHint(hidden ? Spatial.CullHint.Always : Spatial.CullHint.Inherit);
+    }
+
+    /** Swings the machine aside while both hands are busy. */
+    public void setStowed(boolean stowed) {
         this.stowed = stowed;
         if (stowed) {
             readingHold = 0;

@@ -11,6 +11,7 @@ import game.ModeState;
 import game.artefact.ArtefactDefinition;
 import game.artefact.FindLog;
 import game.artefact.MaterialClass;
+import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
@@ -32,7 +33,7 @@ public final class HudState extends BaseAppState {
     private static final int CARD_H = 214;
     private static final int HINT_W = 860;
     private static final int HINT_H = 62;
-    private static final int PROMPT_W = 190;
+    private static final int PROMPT_W = 380;
     private static final int PROMPT_H = 44;
     private static final float CARD_SECONDS = 6.5f;
     private static final String WELCOME = "WASD to walk   \u00b7   mouse to look   \u00b7   follow the beeps, then press E or click to dig";
@@ -56,6 +57,7 @@ public final class HudState extends BaseAppState {
     private float scale;
     private String platePainted = "";
     private String hintPainted = "";
+    private String promptPainted = "";
     private String hintText = WELCOME;
     private float hintTime = 14;
     private float cardAge = 99;
@@ -77,7 +79,7 @@ public final class HudState extends BaseAppState {
         hint = add(new PaintedPanel("Hint", am));
         card = add(new PaintedPanel("Find card", am));
         pause = add(new PaintedPanel("Pause", am));
-        prompt = add(new PaintedPanel("Refill prompt", am));
+        prompt = add(new PaintedPanel("Prompt", am));
         prompt.setOpacity(0);
         hint.setOpacity(0);
         card.setOpacity(0);
@@ -96,7 +98,7 @@ public final class HudState extends BaseAppState {
     /** Shows a short line of advice for a few seconds. */
     public void hint(String text) {
         hintText = text;
-        hintTime = 3.6f;
+        hintTime = 4.5f;
     }
 
     private void present(FindLog.Entry entry) {
@@ -130,12 +132,7 @@ public final class HudState extends BaseAppState {
             g.setColor(Style.CREAM);
             g.draw(new Ellipse2D.Float(6, 6, 208, 208));
         });
-        prompt.paint(PROMPT_W, PROMPT_H, scale, g -> {
-            g.setColor(new Color(43, 29, 16, 140));
-            g.fill(new RoundRectangle2D.Float(4, 4, PROMPT_W - 8, PROMPT_H - 8, 34, 34));
-            Style.centred(g, "[R] Refill turf", PROMPT_W / 2f, 28, Style.font(Font.PLAIN, 19), Style.CREAM);
-        });
-        prompt.at((width - prompt.pixelWidth()) / 2f, height / 2f - 92 * scale, 2);
+        promptPainted = "";
         pause.paint(520, 250, scale, g -> {
             Style.card(g, 520, 250, 0.96f);
             Style.centred(g, "Resting on the wall", 260, 78, Style.font(Font.PLAIN, 38), Style.INK);
@@ -156,7 +153,7 @@ public final class HudState extends BaseAppState {
         if (cam.getWidth() != width || cam.getHeight() != height) {
             layout(cam);
         }
-        boolean journal = mode.mode() == ModeState.Mode.JOURNAL;
+        boolean journal = mode.mode() == ModeState.Mode.JOURNAL || mode.mode() == ModeState.Mode.BENCH; // out of the field
         boolean paused = mode.mode() == ModeState.Mode.PAUSED;
         boolean busy = getState(ExcavationState.class).isBusy();
         pause.setOpacity(paused ? 1 : 0);
@@ -166,8 +163,7 @@ public final class HudState extends BaseAppState {
 
         updateRing(tpf, busy);
         updatePlate();
-        boolean refill = mode.isPlaying() && getState(ExcavationState.class).refillable() != null;
-        prompt.setOpacity(prompt.getOpacity() + ((refill ? 1 : 0) - prompt.getOpacity()) * Math.min(1, tpf * 10));
+        updatePrompt(tpf);
         updateHint(tpf, journal, busy);
         updateCard(tpf, journal);
         portrait.update(tpf);
@@ -179,6 +175,43 @@ public final class HudState extends BaseAppState {
         float size = 1 - 0.78f * detector.signal(); // closes in like an iris as the coil centres
         ring.setLocalScale(size);
         ring.at((width - ring.pixelWidth() * size) / 2f, (height - ring.pixelHeight() * size) / 2f, 1);
+    }
+
+    /** What the thing being looked at up close can be used for. */
+    private void updatePrompt(float tpf) {
+        String text = "";
+        int waiting = 0;
+        if (getState(BenchState.class).isWithinReach()) {
+            text = "[E] Use Restoration Bench";
+            waiting = session.finds().uncleaned().size();
+        } else if (mode.isPlaying() && getState(ExcavationState.class).refillable() != null) {
+            text = "[R] Refill turf";
+        }
+        String state = text + "/" + waiting;
+        if (!text.isEmpty() && !state.equals(promptPainted)) {
+            promptPainted = state;
+            String line = text;
+            int badge = waiting;
+            prompt.paint(PROMPT_W, PROMPT_H, scale, g -> paintPrompt(g, line, badge));
+            prompt.at((width - prompt.pixelWidth()) / 2f, height / 2f - 92 * scale, 2);
+        }
+        prompt.setOpacity(prompt.getOpacity() + ((text.isEmpty() ? 0 : 1) - prompt.getOpacity()) * Math.min(1, tpf * 10));
+    }
+
+    private static void paintPrompt(Graphics2D g, String line, int badge) {
+        Font f = Style.font(Font.PLAIN, 19);
+        float tail = badge > 0 ? 34 : 0;
+        float w = Style.width(g, line, f) + 44 + tail;
+        float x = (PROMPT_W - w) / 2;
+        g.setColor(new Color(43, 29, 16, 150));
+        g.fill(new RoundRectangle2D.Float(x, 4, w, PROMPT_H - 8, 34, 34));
+        Style.text(g, line, x + 22, 28, f, Style.CREAM);
+        if (badge > 0) {
+            float cx = x + w - 27;
+            g.setColor(Style.BRASS);
+            g.fill(new Ellipse2D.Float(cx - 13, PROMPT_H / 2f - 13, 26, 26));
+            Style.centred(g, String.valueOf(badge), cx, 28, Style.font(Font.BOLD, 16), Style.CREAM);
+        }
     }
 
     // --- detector plate ----------------------------------------------------------------
@@ -274,7 +307,7 @@ public final class HudState extends BaseAppState {
             hintTime -= tpf;
         }
         String text = hintTime > 0 ? hintText : "";
-        boolean canDig = detector.diggable() != null && !busy;
+        boolean canDig = detector.diggable() != null && !busy && !getState(BenchState.class).isWithinReach();
         if (canDig) {
             text = detector.isPinpointing() || taughtPinpoint
                     ? "Press E or click to dig"
@@ -292,13 +325,7 @@ public final class HudState extends BaseAppState {
         if (!text.isEmpty() && !text.equals(hintPainted)) {
             String line = text;
             hintPainted = line;
-            hint.paint(HINT_W, HINT_H, scale, g -> {
-                Font f = Style.font(Font.ITALIC, 21);
-                float w = Style.width(g, line, f) + 56;
-                g.setColor(new Color(43, 29, 16, 150));
-                g.fill(new RoundRectangle2D.Float((HINT_W - w) / 2, 10, w, 42, 42, 42));
-                Style.centred(g, line, HINT_W / 2f, 38, f, Style.CREAM);
-            });
+            hint.paint(HINT_W, HINT_H, scale, g -> Style.ribbon(g, line, HINT_W));
             hint.at((width - hint.pixelWidth()) / 2f, height - hint.pixelHeight() - 26 * scale, 2); // the coil owns the bottom of the view
         }
         float goal = text.isEmpty() ? 0 : 1;
@@ -315,17 +342,18 @@ public final class HudState extends BaseAppState {
             g.setColor(new Color(110, 78, 40, 34));
             g.fill(new Ellipse2D.Float(28, 30, 144, 144));
             float x = 194;
-            Style.text(g, "You found", x, 48, Style.font(Font.ITALIC, 18), Style.FADED);
-            Font title = Style.font(Font.BOLD, 26);
-            Style.text(g, Style.fit(g, d.provisionalName(), title, CARD_W - x - 26), x, 78, title, Style.INK);
-            Style.text(g, d.era().label, x, 108, Style.font(Font.PLAIN, 20), Style.INK);
+            Style.text(g, "Into the satchel", x, 46, Style.font(Font.ITALIC, 18), Style.FADED);
+            Font title = Style.snug(g, cardEntry.title(), Style.font(Font.BOLD, 26), CARD_W - x - 26);
+            Style.text(g, Style.fit(g, cardEntry.title(), title, CARD_W - x - 26), x, 76, title, Style.INK);
+            Font line = Style.font(Font.PLAIN, 18);
+            Font looks = Style.snug(g, cardEntry.firstImpression(), line, CARD_W - x - 24);
+            Style.text(g, Style.fit(g, cardEntry.firstImpression(), looks, CARD_W - x - 24), x, 102, looks, Style.INK);
             g.setColor(new Color(d.material().accent));
-            g.fill(new Ellipse2D.Float(x, 121, 13, 13));
-            Style.text(g, d.material().label, x + 21, 134, Style.font(Font.PLAIN, 20), Style.INK);
-            Style.stars(g, d.rarity(), x, 156, 16);
-            Style.text(g, d.rarity().label, x + 90, 162, Style.font(Font.PLAIN, 17), Style.FADED);
-            Style.text(g, (cardEntry.tidy() ? "A neat recovery" : "Pocketed") + "  \u00b7  " + count + " / " + session.finds().total(),
-                    x, 186, Style.font(Font.ITALIC, 17), Style.FADED);
+            g.fill(new Ellipse2D.Float(x, 114, 13, 13));
+            Style.text(g, "Probably " + d.material().guess + ", " + cardEntry.roughWeight(), x + 21, 127, line, Style.INK);
+            Style.text(g, "Needs cleaning at the bench", x, 157, Style.font(Font.ITALIC, 18), Style.RUST);
+            Style.text(g, (cardEntry.tidy() ? "A neat recovery" : "Dug up") + "  \u00b7  " + count + " / " + session.finds().total(),
+                    x, 184, Style.font(Font.ITALIC, 17), Style.FADED);
         });
     }
 
@@ -342,7 +370,7 @@ public final class HudState extends BaseAppState {
                 portrait.setVisible(false);
                 if (!taughtJournal) {
                     taughtJournal = true;
-                    hint("Press Tab to read about it in your field journal");
+                    hint("Take it to the lantern-lit bench by the path to see what it is");
                 }
             }
             return;

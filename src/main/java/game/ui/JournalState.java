@@ -17,6 +17,7 @@ import com.jme3.scene.Node;
 import game.GameSession;
 import game.ModeState;
 import game.artefact.ArtefactDefinition;
+import game.artefact.AssetRegistry;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.world.WorldState;
@@ -165,8 +166,9 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         if (finds.entries().isEmpty()) {
             portrait.setVisible(false);
         } else {
-            ArtefactDefinition d = finds.entries().get(selected).definition();
-            portrait.show(getState(GameSession.class).registry().encrusted(d, 1));
+            FindLog.Entry entry = finds.entries().get(selected);
+            AssetRegistry registry = getState(GameSession.class).registry();
+            portrait.show(entry.isCleaned() ? registry.model(entry.definition(), 1) : registry.encrusted(entry.definition(), 1));
         }
     }
 
@@ -196,7 +198,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.text(g, "Field Journal", LIST_X + 6, 82, Style.font(Font.PLAIN, 46), Style.INK);
         Style.text(g, "River meadow, by the old fortress", LIST_X + 8, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.right(g, entries.size() + " / " + finds.total(), LIST_X + LIST_W, 82, Style.font(Font.BOLD, 34), Style.INK);
-        Style.right(g, "recovered", LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
+        int waiting = finds.uncleaned().size();
+        Style.right(g, waiting == 0 ? "recovered" : "recovered, " + waiting + " to clean", LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, LIST_X, LIST_X + LIST_W, 134);
 
         if (entries.isEmpty()) {
@@ -206,11 +209,16 @@ public final class JournalState extends BaseAppState implements ActionListener, 
                     RIGHT_X, 200, RIGHT_W - 20, 32, Style.font(Font.ITALIC, 22), Style.FADED);
         } else {
             paintList(g, entries);
-            paintStory(g, entries.get(selected));
+            FindLog.Entry entry = entries.get(selected);
+            if (entry.isCleaned()) {
+                paintStory(g, entry);
+            } else {
+                paintMystery(g, entry);
+            }
         }
 
         Style.rule(g, LIST_X, LIST_X + LIST_W, 706);
-        Style.text(g, "Estimated value", LIST_X + 8, 738, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.text(g, "Estimated value of cleaned finds", LIST_X + 8, 738, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.right(g, "\u00a3" + String.format("%,d", finds.value()), LIST_X + LIST_W, 740, Style.font(Font.BOLD, 26), Style.INK);
         Style.right(g, "Click or use the arrow keys to browse   \u00b7   Tab to close", RIGHT_X + RIGHT_W, 740, Style.font(Font.ITALIC, 18), Style.FADED);
     }
@@ -220,7 +228,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Font meta = Style.font(Font.ITALIC, 17);
         for (int row = 0; row < VISIBLE && scroll + row < entries.size(); row++) {
             int index = scroll + row;
-            ArtefactDefinition d = entries.get(index).definition();
+            FindLog.Entry entry = entries.get(index);
+            ArtefactDefinition d = entry.definition();
             float y = LIST_TOP + row * ROW;
             if (index == selected) {
                 g.setColor(new Color(185, 138, 60, 62));
@@ -231,9 +240,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             g.setStroke(new BasicStroke(1.2f));
             g.setColor(new Color(60, 40, 20, 110));
             g.draw(new Ellipse2D.Float(LIST_X + 14, y + 11, 16, 16));
-            Style.text(g, Style.fit(g, d.name(), name, 292), LIST_X + 44, y + 27, name, Style.INK);
-            Style.text(g, d.era().label, LIST_X + 348, y + 26, meta, Style.FADED);
-            Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
+            Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name, entry.isCleaned() ? Style.INK : Style.FADED);
+            if (entry.isCleaned()) {
+                Style.text(g, d.era().label, LIST_X + 348, y + 26, meta, Style.FADED);
+                Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
+            } else {
+                Style.right(g, "needs cleaning", LIST_X + LIST_W - 14, y + 26, meta, Style.RUST);
+            }
         }
         if (entries.size() > VISIBLE) {
             float track = VISIBLE * ROW - 8;
@@ -244,6 +257,36 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             g.setColor(new Color(120, 90, 50, 150));
             g.fill(new RoundRectangle2D.Float(LIST_X + LIST_W + 8, LIST_TOP + at, 6, thumb, 6, 6));
         }
+    }
+
+    /** Before cleaning: only what eyes, hands and the detector could tell in the field. */
+    private void paintMystery(Graphics2D g, FindLog.Entry entry) {
+        ArtefactDefinition d = entry.definition();
+        float cx = RIGHT_X + RIGHT_W / 2f;
+        g.setColor(new Color(110, 78, 40, 30));
+        g.fill(new Ellipse2D.Float(cx - 142, 98, 284, 284));
+        Style.text(g, "First impressions", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
+        Font title = Style.font(Font.BOLD, 30);
+        Style.centred(g, Style.fit(g, entry.title(), title, RIGHT_W), cx, 436, title, Style.INK);
+        Style.centred(g, entry.firstImpression(), cx, 466, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
+        Style.paragraph(g, "Needs cleaning at the bench. Until the soil is off there is no telling its name, its age or what it is worth.",
+                RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
+        facts(g, new String[] {"Material", "Reading", "Depth", "Weight"},
+                new String[] {"Maybe " + d.material().guess, "VDI " + d.vdi(), entry.depthCm() + " cm", entry.roughWeight()});
+        foundLine(g, entry);
+    }
+
+    private static void facts(Graphics2D g, String[] labels, String[] values) {
+        float[] col = {RIGHT_X, RIGHT_X + 140, RIGHT_X + 262, RIGHT_X + 384};
+        for (int i = 0; i < 4; i++) {
+            Style.text(g, labels[i], col[i], 652, Style.font(Font.ITALIC, 17), Style.FADED);
+            Style.text(g, values[i], col[i], 677, Style.font(Font.PLAIN, 20), Style.INK);
+        }
+    }
+
+    private static void foundLine(Graphics2D g, FindLog.Entry entry) {
+        Style.text(g, "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 707, Style.font(Font.ITALIC, 17), Style.FADED);
     }
 
     private void paintStory(Graphics2D g, FindLog.Entry entry) {
@@ -259,16 +302,9 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
         Style.paragraph(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
 
-        Font label = Style.font(Font.ITALIC, 17);
-        Font value = Style.font(Font.PLAIN, 20);
-        float[] col = {RIGHT_X, RIGHT_X + 140, RIGHT_X + 262, RIGHT_X + 384};
-        String[] labels = {"Material", "Reading", "Depth", "Value"};
-        String[] values = {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", d.valuePounds() == 0 ? "Sentimental" : "\u00a3" + String.format("%,d", d.valuePounds())};
-        for (int i = 0; i < 4; i++) {
-            Style.text(g, labels[i], col[i], 652, label, Style.FADED);
-            Style.text(g, values[i], col[i], 677, value, Style.INK);
-        }
-        Style.text(g, "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 707, label, Style.FADED);
+        facts(g, new String[] {"Material", "Reading", "Depth", "Value"},
+                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", Style.pounds(d.valuePounds())});
+        foundLine(g, entry);
     }
 
     @Override

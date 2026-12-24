@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen, dig, and fill your field journal with 40 finds.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. There are 40 finds.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -31,7 +31,21 @@ Options go through `--args`:
 | `R` | Refill the open hole you are looking at |
 | `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal |
+| `E` at the bench | Sit down to clean your finds |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
+
+At the restoration bench:
+
+| Input | Action |
+| --- | --- |
+| Left mouse (hold and drag) | Brush the soil away |
+| Right mouse (drag), or hold `Q` or `E` | Turn the find over |
+| Mouse wheel | Look closer or further away |
+| Click a row in the satchel | Put that find on the mat |
+| `Space` or `Enter` | Next find, once this one is clean |
+| `Esc` or `Tab` | Back to the field |
+
+Finds come out of the ground caked in soil, and the journal only holds a first impression. At 90% clean the last of the soil drops off, and the journal gains the find's name, era, value and history. You can leave a find half cleaned and come back to it.
 
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
 
@@ -41,23 +55,26 @@ The ring on the ground under the coil brightens with the signal and takes the me
 
 | What | Where |
 | --- | --- |
-| Volumes: master, breeze, stream, birds, footsteps, digging, detector | Constants at the top of `game.audio.AudioState` |
+| Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, chimes | Constants at the top of `game.audio.AudioState` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
+| Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
+| Where the bench stands | `BENCH` and `BENCH_YAW` in `game.world.Valley` |
 
 ## Adding real 3D models
 
-Drop a file into `assets/models/`, named after its mesh key. No code changes are needed. See [assets/models/README.md](assets/models/README.md) for the keys.
+Drop a file into `assets/models/`, named after its mesh key. No code changes are needed: the soil coat and the cleaning view fit themselves to whatever model is there. See [assets/models/README.md](assets/models/README.md) for the keys.
 
 ## Code map
 
 | Package | What lives there |
 | --- | --- |
 | `game` | Entry point, start-up order, pause and journal modes, the current session |
-| `game.world` | `Valley` (the shape of the land), terrain, grass, trees, props, water, sky, light, craters |
+| `game.world` | `Valley` (the shape of the land), terrain, grass, trees, props, the workbench, water, sky, light, craters |
 | `game.player` | Walking, the detector rig and its signal model, digging |
 | `game.artefact` | Artefact definitions and catalogue, burial clusters, find log, `AssetRegistry` |
+| `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
-| `game.ui` | HUD, find cards, field journal |
+| `game.ui` | HUD, find cards, field journal, bench panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

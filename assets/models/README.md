@@ -4,6 +4,8 @@ Put real models here to replace the built-in stand-ins. Name each file after its
 
 Scale and origin don't matter: models are centred and resized automatically. Flat objects such as coins should face +Z, and tall ones should stand along +Y.
 
+The soil on an uncleaned find is grown over the model itself, so new models need no extra textures or UVs for the restoration bench.
+
 If a file can't be loaded, the game logs a warning and uses the stand-in.
 
 | Mesh key | Used for |

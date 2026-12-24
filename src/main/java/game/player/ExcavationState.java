@@ -18,6 +18,7 @@ import game.ModeState;
 import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
+import game.bench.BenchState;
 import game.ui.HudState;
 import game.world.Excavations;
 import game.world.Shapes;
@@ -79,6 +80,9 @@ public final class ExcavationState extends BaseAppState implements ActionListene
                 refill(open);
             }
             return;
+        }
+        if (getState(BenchState.class).isWithinReach()) {
+            return; // E belongs to the bench here
         }
         BuriedArtefact found = detector.diggable();
         if (found == null) {
@@ -198,7 +202,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         lifted = session.registry().encrusted(target.definition, target.definition.displaySize());
         lifted.setLocalTranslation(mouth.add(0, -0.15f, 0));
         root.attachChild(lifted);
-        audio.discovery(target.definition.rarity());
+        audio.pickup();
         session.finds().add(new FindLog.Entry(target.definition, target.spot, Math.round(target.depth * 100), tidy));
     }
 
@@ -224,6 +228,11 @@ public final class ExcavationState extends BaseAppState implements ActionListene
             lifted = null;
             phase = Phase.IDLE;
         }
+    }
+
+    /** Nothing being dug, admired or refilled. */
+    public boolean isIdle() {
+        return phase == Phase.IDLE;
     }
 
     public boolean isBusy() {

@@ -5,6 +5,7 @@ import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.app.state.AppStateManager;
 import game.audio.AudioState;
+import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
@@ -48,6 +49,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new PlayerState(headBob));
             states.attach(new DetectorState());
             states.attach(new ExcavationState());
+            states.attach(new BenchState()); // after the player: it takes over the camera
             states.attach(new HudState());
             states.attach(new JournalState());
         } else if (frames > 8) {

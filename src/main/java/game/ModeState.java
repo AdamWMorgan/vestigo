@@ -9,10 +9,10 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 
-/** Who has the mouse: the meadow, the journal, or the desktop. */
+/** Who has the mouse: the meadow, the journal, the restoration bench, or the desktop. */
 public final class ModeState extends BaseAppState implements ActionListener {
     public enum Mode {
-        PLAYING, PAUSED, JOURNAL
+        PLAYING, PAUSED, JOURNAL, BENCH
     }
 
     private static final String ESCAPE = "mode.escape";
@@ -41,7 +41,7 @@ public final class ModeState extends BaseAppState implements ActionListener {
         }
         switch (name) {
             case ESCAPE -> set(mode == Mode.PLAYING ? Mode.PAUSED : Mode.PLAYING);
-            case JOURNAL -> set(mode == Mode.JOURNAL ? Mode.PLAYING : Mode.JOURNAL);
+            case JOURNAL -> set(mode == Mode.JOURNAL || mode == Mode.BENCH ? Mode.PLAYING : Mode.JOURNAL);
             case QUIT -> {
                 if (mode == Mode.PAUSED) {
                     getApplication().stop();
@@ -60,6 +60,18 @@ public final class ModeState extends BaseAppState implements ActionListener {
     public void pause() {
         if (mode == Mode.PLAYING) {
             set(Mode.PAUSED);
+        }
+    }
+
+    public void enterBench() {
+        if (mode == Mode.PLAYING) {
+            set(Mode.BENCH);
+        }
+    }
+
+    public void leaveBench() {
+        if (mode == Mode.BENCH) {
+            set(Mode.PLAYING);
         }
     }
 

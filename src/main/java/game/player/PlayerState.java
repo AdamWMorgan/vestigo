@@ -25,6 +25,8 @@ import java.util.Set;
 
 /** First-person stroll: smooth walking, slope following, wading and gentle head movement. */
 public final class PlayerState extends BaseAppState implements ActionListener, AnalogListener {
+    /** Vertical field of view on foot, in degrees. */
+    public static final float FOV = 64;
     private static final float EYE = 1.66f;
     private static final float WALK = 3.3f;
     private static final float STRIDE = 5.4f;
@@ -61,7 +63,7 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     @Override
     protected void initialize(Application app) {
         camera = app.getCamera();
-        camera.setFrustumPerspective(64, camera.getWidth() / (float) camera.getHeight(), 0.07f, 1500);
+        setLens(FOV);
         world = getState(WorldState.class);
         audio = getState(AudioState.class);
         ground = world.ground();
@@ -198,6 +200,10 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
 
     public boolean hasMoved() {
         return hasMoved;
+    }
+
+    public void setLens(float degrees) {
+        camera.setFrustumPerspective(degrees, camera.getWidth() / (float) camera.getHeight(), 0.07f, 1500);
     }
 
     /** Kneeling to dig: no walking, lower eyes. */

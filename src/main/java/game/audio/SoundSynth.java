@@ -94,6 +94,31 @@ final class SoundSynth {
         return finish(soften(out), 0.6f);
     }
 
+    /** Seamless loop of soft bristles: airy noise combed into quick little strokes. */
+    float[] bristles() {
+        int n = (int) (RATE * 1.6);
+        float[] air = noise(n + RATE / 4);
+        float[] body = lowPass(air.clone(), 620);
+        air = lowPass(air, 3600);
+        for (int i = 0; i < air.length; i++) {
+            double strokes = 0.5 - 0.5 * Math.cos(TAU * 9 * i / n);
+            double comb = 0.82 + 0.18 * Math.sin(TAU * 176 * i / n);
+            air[i] = (float) ((air[i] - 0.75 * body[i]) * (0.35 + 0.65 * strokes) * comb);
+        }
+        return finish(crossfadeLoop(air, RATE / 4), 0.5f);
+    }
+
+    /** A crumb of dry soil letting go and pattering onto canvas. */
+    float[] crumble(int variant) {
+        float[] out = seconds(0.26);
+        for (int g = 0; g < 26; g++) {
+            double late = rnd.nextDouble();
+            grain(out, 0.002 + 0.17 * late * late, 900 + 1900 * rnd.nextDouble() + variant * 120, (1 - 0.7 * late) * (0.2 + 0.5 * rnd.nextDouble()));
+        }
+        partial(out, 170 + 20 * variant, 0.35, 0.020);
+        return finish(soften(lowPass(out, 4200)), 0.45f);
+    }
+
     /** Warm rising arpeggio; the grander the find, the longer it climbs. */
     float[] discovery(boolean grand) {
         double[] notes = grand

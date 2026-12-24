@@ -3,6 +3,8 @@ package game.artefact;
 import com.jme3.asset.AssetManager;
 import com.jme3.asset.plugins.FileLocator;
 import com.jme3.bounding.BoundingBox;
+import com.jme3.material.Material;
+import com.jme3.material.RenderState;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
@@ -12,6 +14,7 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.util.BufferUtils;
+import game.world.Daylight;
 import game.world.Materials;
 import game.world.MeshBuilder;
 import game.world.Shapes;
@@ -20,6 +23,7 @@ import game.world.Tint;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +48,7 @@ public final class AssetRegistry {
     private final Path root;
     private final ProceduralModels fallback;
     private final Map<String, Spatial> prototypes = new HashMap<>();
+    private final Map<String, Mesh> coats = new HashMap<>();
     private final Geometry clod;
 
     public AssetRegistry(AssetManager assets) {
@@ -57,15 +62,13 @@ public final class AssetRegistry {
         MeshBuilder mb = new MeshBuilder();
         Shapes.rock(mb, Vector3f.ZERO, new Vector3f(1, 0.8f, 0.9f), Quaternion.IDENTITY, 0.9f, 0.13f, 5, 7, Tint.hex(0xFFFFFF));
         clod = new Geometry("Mud", mb.build());
-        clod.setMaterial(Materials.pbr(assets, Tint.linear(0x5A4028), 0, 0.92f));
+
     }
 
     /** The clean object, longest side = {@code size}. */
     public Spatial model(ArtefactDefinition definition, float size) {
         String key = definition.meshKey();
-        // Imported models carry their own look; stand-ins are tinted by material class.
-        String cacheKey = key + "/" + definition.material();
-        Spatial prototype = prototypes.computeIfAbsent(cacheKey, k -> {
+        Spatial prototype = prototypes.computeIfAbsent(cacheKey(definition), k -> {
             Spatial real = loadExternal(key);
             return normalise(real != null ? real : fallback.build(key, definition.material()));
         });
@@ -76,8 +79,23 @@ public final class AssetRegistry {
         return holder;
     }
 
-    /** The object as it leaves the ground: same model, half hidden under clinging mud. */
+    /** Imported models carry their own look; stand-ins are tinted by material class. */
+    private static String cacheKey(ArtefactDefinition definition) {
+        return definition.meshKey() + "/" + definition.material();
+    }
+
+    /** The object as it leaves the ground: same model, hidden under clinging soil. */
     public Spatial encrusted(ArtefactDefinition definition, float size) {
+        Node node = crusted(definition).node();
+        node.setLocalScale(size);
+        return node;
+    }
+
+    /**
+     * The same, taken apart so the bench can brush it clean. Works on whatever {@link #model}
+     * returns, so a real scan is cleaned exactly like a stand-in.
+     */
+    public CrustedModel crusted(ArtefactDefinition definition) {
         Node holder = (Node) model(definition, 1);
         holder.updateGeometricState();
         BoundingBox box = (BoundingBox) holder.getWorldBound();
@@ -87,22 +105,37 @@ public final class AssetRegistry {
         float[] sides = {half.x, half.y, half.z};
         Arrays.sort(sides);
         float slimness = Math.max(0.32f, Math.min(1, sides[1] * 2.2f)); // a nail gets crumbs, not boulders
+
+        Geometry coat = new Geometry("Soil", coats.computeIfAbsent(cacheKey(definition), k -> CoatMesh.bake(parts)));
+        coat.setMaterial(soil(0.012f + 0.016f * slimness));
+        coat.getMaterial().getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
+        Material lumps = soil(0.22f);
+        lumps.setFloat("Glint", 2); // solid all through
+        List<Geometry> clods = new ArrayList<>();
         Vector3f spot = new Vector3f();
         Vector3f outward = new Vector3f();
         for (int i = 0; i < 16; i++) {
             pickSurfacePoint(parts, rnd, spot, outward);
             float s = slimness * (0.07f + 0.11f * rnd.nextFloat() * rnd.nextFloat());
-            Geometry mud = clod.clone();
+            Geometry mud = clod.clone(false);
+            mud.setMaterial(lumps);
             mud.setLocalTranslation(spot);
-            mud.setLocalScale(s * (0.8f + 0.7f * rnd.nextFloat()), s, s * 0.42f);
+            mud.setLocalScale(s * (0.8f + 0.4f * rnd.nextFloat()), s, s * 0.46f);
             Quaternion lie = new Quaternion();
             lie.lookAt(outward, Shapes.randomUnit(rnd));
             mud.setLocalRotation(lie);
             holder.attachChild(mud);
+            clods.add(mud);
         }
-        holder.setLocalScale(size);
+        holder.attachChild(coat);
         holder.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
-        return holder;
+        return new CrustedModel(holder, coat, clods, List.of(coat.getMaterial(), lumps));
+    }
+
+    private Material soil(float thickness) {
+        Material m = Daylight.light(new Material(assets, "Shaders/Crust.j3md"));
+        m.setFloat("Thickness", thickness);
+        return m;
     }
 
     /** Any vertex of the model will do: mud then touches the real surface whatever its shape. */
