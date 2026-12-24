@@ -10,6 +10,7 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -17,17 +18,19 @@ import java.util.logging.Logger;
  * Vestigo: a cosy metal-detecting afternoon beside a Roman earthwork.
  *
  * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen},
- * {@code --seed=1234} to bury the same finds every time.
+ * {@code --seed=1234} to bury the same finds every time, {@code --no-headbob} to start with a steady view.
  */
 public class Main extends SimpleApplication {
     private static final Logger ENGINE_LOG = Logger.getLogger("com.jme3");
     private static final Logger ASSET_CONFIG_LOG = Logger.getLogger("com.jme3.asset.AssetConfig");
 
     private final long seed;
+    private final boolean headBob;
 
-    public Main(long seed) {
+    public Main(long seed, boolean headBob) {
         super(new AudioListenerState());
         this.seed = seed;
+        this.headBob = headBob;
     }
 
     public static void main(String[] args) {
@@ -36,8 +39,9 @@ public class Main extends SimpleApplication {
         ENGINE_LOG.setLevel(Level.WARNING);
         ASSET_CONFIG_LOG.setLevel(Level.SEVERE); // would mention the OGG loader we have no use for
 
-        Main app = new Main(seedFrom(args));
-        app.setSettings(windowSettings(Arrays.asList(args).contains("--fullscreen")));
+        List<String> options = Arrays.asList(args);
+        Main app = new Main(seedFrom(args), !options.contains("--no-headbob"));
+        app.setSettings(windowSettings(options.contains("--fullscreen")));
         app.setShowSettings(false);
         app.start();
     }
@@ -91,7 +95,7 @@ public class Main extends SimpleApplication {
         renderManager.setPreferredLightMode(TechniqueDef.LightMode.SinglePass);
         renderManager.setSinglePassLightBatchSize(4);
         viewPort.setBackgroundColor(ColorRGBA.Black);
-        stateManager.attach(new LoadingState(seed));
+        stateManager.attach(new LoadingState(seed, headBob));
     }
 
     @Override

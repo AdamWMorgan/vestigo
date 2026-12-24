@@ -60,25 +60,38 @@ final class SoundSynth {
         return finish(out, 0.5f);
     }
 
-    /** One spade-stroke: the bite, the tearing roots, the crumble. */
+    /** One spade-stroke: boot on steel, gritty tearing, then crumbs pattering back. */
     float[] digCrunch(int variant) {
-        float[] out = seconds(0.55);
-        float[] grit = noise(out.length);
-        float[] body = lowPass(noise(out.length), 260 + variant * 60);
-        float[] mid = lowPass(grit.clone(), 2200);
-        double grain = 0;
+        float[] out = seconds(0.74);
+        float[] thump = lowPass(noise(out.length), 240 + variant * 50);
+        float[] soil = lowPass(noise(out.length), 1500);
         for (int i = 0; i < out.length; i++) {
             double t = i / (double) RATE;
-            if (i % 260 == 0) {
-                grain = rnd.nextDouble() < 0.55 ? rnd.nextDouble() : 0.05;
-            }
-            double bite = Math.exp(-t / 0.045);
-            double tear = Math.exp(-Math.pow((t - 0.17 - variant * 0.02) / 0.10, 2));
-            double crumble = Math.exp(-Math.pow((t - 0.36) / 0.11, 2));
-            out[i] = (float) (body[i] * 5.0 * bite + mid[i] * 0.9 * tear * grain + mid[i] * 0.45 * crumble * grain * grain
-                    + Math.sin(TAU * (92 - 60 * t) * t) * 0.7 * Math.exp(-t / 0.06));
+            double tear = Math.exp(-Math.pow((t - 0.16 - variant * 0.02) / 0.10, 2));
+            out[i] = (float) (thump[i] * 4.5 * Math.exp(-t / 0.05) + soil[i] * 1.2 * tear
+                    + Math.sin(TAU * (88 - 50 * t) * t) * 0.6 * Math.exp(-t / 0.055));
         }
-        return finish(soften(out), 0.8f);
+        for (int g = 0; g < 190; g++) { // the crunch: hundreds of tiny grains, thinning as the crumbs settle
+            boolean crumb = g > 135;
+            double at = crumb ? 0.30 + 0.36 * rnd.nextDouble() : 0.05 + 0.24 * rnd.nextDouble() + variant * 0.01;
+            double loud = Math.pow(rnd.nextDouble(), 3);
+            grain(out, at, 700 + 2600 * Math.pow(rnd.nextDouble(), 2), (crumb ? 0.05 : 0.12) + (crumb ? 0.22 : 0.55) * loud);
+        }
+        return finish(soften(lowPass(out, 5200)), 0.8f);
+    }
+
+    /** A flat palm on turf: soft, round and close. */
+    float[] turfPat(int variant) {
+        float[] out = seconds(0.30);
+        float[] body = lowPass(noise(out.length), 260 + variant * 30);
+        float[] brush = lowPass(noise(out.length), 1300);
+        for (int i = 0; i < out.length; i++) {
+            double t = i / (double) RATE;
+            out[i] = (float) (Math.sin(TAU * (84 + variant * 5 - 70 * t) * t) * 0.9 * Math.exp(-t / 0.060)
+                    + body[i] * 3.4 * Math.exp(-t / 0.045)
+                    + brush[i] * 0.30 * Math.exp(-Math.pow((t - 0.05) / 0.045, 2)));
+        }
+        return finish(soften(out), 0.6f);
     }
 
     /** Warm rising arpeggio; the grander the find, the longer it climbs. */
@@ -122,41 +135,63 @@ final class SoundSynth {
         return finish(soften(out), 0.45f);
     }
 
-    float[] grassStep(int variant) {
-        float[] out = seconds(0.26);
-        float[] n = lowPass(noise(out.length), 2600 + variant * 400);
-        float[] low = lowPass(noise(out.length), 180);
+    /** Meadow turf: mostly a low, cushioned thud, with a breath of grass around it. */
+    float[] turfStep(int variant) {
+        float[] out = seconds(0.28);
+        float[] brush = lowPass(noise(out.length), 1500 + variant * 250);
+        float[] low = lowPass(noise(out.length), 170);
         for (int i = 0; i < out.length; i++) {
             double t = i / (double) RATE;
-            double brush = Math.exp(-Math.pow((t - 0.07 - variant * 0.008) / 0.048, 2));
-            out[i] = (float) (n[i] * brush * 0.5 + low[i] * 3.2 * Math.exp(-t / 0.035));
+            out[i] = (float) (Math.sin(TAU * (72 + variant * 5 - 60 * t) * t) * 0.55 * Math.exp(-t / 0.050)
+                    + low[i] * 3.4 * Math.exp(-t / 0.050)
+                    + brush[i] * 0.34 * Math.exp(-Math.pow((t - 0.085 - variant * 0.010) / 0.050, 2)));
         }
         return finish(soften(out), 0.42f);
     }
 
+    /** Shallows: a gentle patter of drops rather than a stomp. */
     float[] splashStep(int variant) {
-        float[] out = seconds(0.46);
-        float[] n = lowPass(noise(out.length), 3400);
-        float[] low = lowPass(n.clone(), 500);
+        float[] out = seconds(0.60);
+        float[] n = lowPass(noise(out.length), 2700);
+        float[] low = lowPass(n.clone(), 520);
         for (int i = 0; i < out.length; i++) {
             double t = i / (double) RATE;
-            out[i] = (float) ((n[i] - low[i]) * Math.exp(-Math.pow((t - 0.06) / 0.07, 2)) * 0.8);
+            out[i] = (float) ((n[i] - low[i]) * 0.55 * Math.exp(-Math.pow((t - 0.07) / 0.065, 2)));
         }
-        for (int b = 0; b < 9; b++) {
-            bubble(out, 0.05 + rnd.nextDouble() * 0.26, 420 + rnd.nextDouble() * 900 + variant * 60, 0.25);
+        for (int b = 0; b < 16; b++) {
+            double late = rnd.nextDouble();
+            bubble(out, 0.03 + 0.46 * late * late, 480 + rnd.nextDouble() * 1000 + variant * 70, 0.24 * (1 - 0.6 * late));
         }
-        return finish(soften(out), 0.5f);
+        return finish(soften(out), 0.42f);
     }
 
-    /** Eight-second wind loop, soft and slow. */
-    float[] wind() {
-        float[] n = lowPass(lowPass(noise(RATE * 9), 420), 520);
-        float[] out = crossfadeLoop(n, RATE);
-        for (int i = 0; i < out.length; i++) {
-            double p = i / (double) out.length;
-            out[i] *= (float) (0.62 + 0.25 * Math.sin(TAU * p) + 0.13 * Math.sin(TAU * 3 * p + 1));
+    /** Cobbles and rubble: a crisp heel tap and a little loose grit. */
+    float[] stoneStep(int variant) {
+        float[] out = seconds(0.22);
+        double pitch = 1 + 0.09 * variant;
+        partial(out, 240 * pitch, 0.55, 0.018);
+        partial(out, 1180 * pitch, 0.42, 0.011);
+        partial(out, 1930 * pitch, 0.26, 0.007);
+        for (int g = 0; g < 26; g++) {
+            double late = rnd.nextDouble();
+            grain(out, 0.004 + 0.13 * late * late, 1300 + 2600 * rnd.nextDouble(), 0.30 * (1 - 0.75 * late) * rnd.nextDouble());
         }
-        return finish(out, 0.6f);
+        return finish(soften(lowPass(out, 6500)), 0.40f);
+    }
+
+    /** Sixteen-second meadow breeze: filtered pink noise that swells and sinks like slow breath. */
+    float[] breeze() {
+        float[] pink = pinkNoise(RATE * 18);
+        float[] leaves = lowPass(pink.clone(), 1500);
+        float[] out = lowPass(pink, 360);
+        float[] deep = lowPass(out.clone(), 70);
+        for (int i = 0; i < out.length; i++) {
+            // The leafy top only arrives with the stronger gusts. All swells repeat every 16 s, so the loop is seamless.
+            double p = i / (16.0 * RATE);
+            double gust = 0.5 + 0.34 * Math.sin(TAU * p) + 0.16 * Math.sin(TAU * 3 * p + 1.1);
+            out[i] = (float) ((out[i] - deep[i]) * (0.45 + 0.55 * gust) + (leaves[i] - out[i]) * 0.16 * gust * gust);
+        }
+        return finish(crossfadeLoop(out, RATE * 2), 0.6f);
     }
 
     /** Six-second babble: a hiss of shallow water full of little rising bubbles. */
@@ -172,34 +207,19 @@ final class SoundSynth {
         return finish(crossfadeLoop(n, RATE), 0.6f);
     }
 
-    /** A few birds with different manners: thrush, wren, chiffchaff, pigeon. */
-    float[] birdsong(int species) {
-        float[] out = seconds(2.4);
-        switch (species) {
-            case 0 -> {
-                double[][] phrase = {{0.0, 2300, 2900}, {0.24, 3100, 2500}, {0.80, 2300, 2900}, {1.04, 3100, 2500}, {1.6, 2700, 3500}};
-                for (double[] c : phrase) {
-                    whistle(out, c[0], 0.17, c[1], c[2], 0.8, 9);
-                }
-            }
-            case 1 -> {
-                for (int i = 0; i < 24; i++) {
-                    whistle(out, i * 0.062, 0.045, 4300 - (i % 3) * 420, 3900 + (i % 4) * 260, 0.55, 0);
-                }
-            }
-            case 2 -> {
-                for (int i = 0; i < 7; i++) {
-                    whistle(out, i * 0.30, 0.10, i % 2 == 0 ? 4400 : 3700, i % 2 == 0 ? 3900 : 3300, 0.6, 0);
-                }
-            }
-            default -> {
-                double[][] coo = {{0, 0.22, 470}, {0.32, 0.46, 520}, {0.86, 0.36, 480}, {1.36, 0.20, 460}, {1.64, 0.32, 470}};
-                for (double[] c : coo) {
-                    whistle(out, c[0], c[1], c[2], c[2] * 0.95, 0.9, 5);
-                }
-            }
+    /** Two notes from across the valley: falling, rising, cuckoo-low, or a quick pair. */
+    float[] birdCall(int kind) {
+        float[] out = seconds(1.7);
+        double[][] pair = switch (kind) {
+            case 0 -> new double[][] {{0, 0.22, 2960, 2900}, {0.29, 0.34, 2440, 2360}};
+            case 1 -> new double[][] {{0, 0.16, 2150, 2230}, {0.24, 0.28, 2680, 2860}};
+            case 2 -> new double[][] {{0, 0.24, 700, 690}, {0.42, 0.36, 556, 548}};
+            default -> new double[][] {{0, 0.10, 3300, 3050}, {0.15, 0.13, 2780, 2600}};
+        };
+        for (double[] note : pair) {
+            whistle(out, note[0], note[1], note[2], note[3], 0.8, 0);
         }
-        return finish(echo(out), 0.5f);
+        return finish(echo(lowPass(out, 3600)), 0.5f); // distance takes the edge off
     }
 
     // --- building blocks ---------------------------------------------------------------
@@ -236,6 +256,33 @@ final class SoundSynth {
             phase += TAU * hz * (1 + 0.55 * u) / RATE;
             out[start + i] += (float) (Math.sin(phase) * amp * Math.sin(Math.PI * u) * (1 - u));
         }
+    }
+
+    /** One grain of grit: a click a few milliseconds long. */
+    private void grain(float[] out, double at, double hz, double amp) {
+        int start = (int) (at * RATE);
+        double length = 0.0012 + 0.0022 * rnd.nextDouble();
+        for (int i = 0; i < length * 6 * RATE && start + i < out.length; i++) {
+            double t = i / (double) RATE;
+            out[start + i] += (float) ((Math.sin(TAU * hz * t) + 0.5 * (rnd.nextDouble() - 0.5)) * amp
+                    * Math.min(1, t / 0.0003) * Math.exp(-t / length));
+        }
+    }
+
+    /** Equal energy per octave (Paul Kellet's filter): softer and more natural than white noise. */
+    private float[] pinkNoise(int n) {
+        float[] out = noise(n);
+        double b0 = 0;
+        double b1 = 0;
+        double b2 = 0;
+        for (int i = 0; i < n; i++) {
+            double white = out[i];
+            b0 = 0.99765 * b0 + white * 0.0990460;
+            b1 = 0.96300 * b1 + white * 0.2965164;
+            b2 = 0.57000 * b2 + white * 1.0526913;
+            out[i] = (float) ((b0 + b1 + b2 + white * 0.1848) * 0.2);
+        }
+        return out;
     }
 
     private float[] noise(int n) {

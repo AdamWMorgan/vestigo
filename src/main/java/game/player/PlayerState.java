@@ -15,6 +15,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import game.ModeState;
 import game.audio.AudioState;
+import game.ui.HudState;
 import game.world.Heightfield;
 import game.world.Valley;
 import game.world.WorldState;
@@ -28,6 +29,9 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     private static final float WALK = 3.3f;
     private static final float STRIDE = 5.4f;
     private static final float LOOK_SPEED = 1.7f;
+    /** Head-bob in metres of rise per step; the sideways sway follows it. Toggled in play with B. */
+    private static final float HEAD_BOB = 0.032f;
+    private static final String BOB = "headbob.toggle";
     private static final String[] KEYS = {"walk.forward", "walk.back", "walk.left", "walk.right", "walk.brisk"};
     private static final String[] LOOK = {"look.left", "look.right", "look.up", "look.down"};
 
@@ -43,10 +47,16 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     private float eyeHeight;
     private float stride;
     private float bob;
+    private boolean bobbing;
+    private float dip;
     private float speedFactor = 1;
     private float crouch;
     private boolean rooted;
     private boolean hasMoved;
+
+    public PlayerState(boolean headBob) {
+        this.bobbing = headBob;
+    }
 
     @Override
     protected void initialize(Application app) {
@@ -67,6 +77,8 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
         in.addMapping(LOOK[1], new MouseAxisTrigger(MouseInput.AXIS_X, false));
         in.addMapping(LOOK[2], new MouseAxisTrigger(MouseInput.AXIS_Y, false));
         in.addMapping(LOOK[3], new MouseAxisTrigger(MouseInput.AXIS_Y, true));
+        in.addMapping(BOB, new KeyTrigger(KeyInput.KEY_B));
+        in.addListener(this, BOB);
         in.addListener(this, KEYS);
         in.addListener(this, LOOK);
         applyCamera();
@@ -74,7 +86,12 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
 
     @Override
     public void onAction(String name, boolean pressed, float tpf) {
-        if (pressed) {
+        if (name.equals(BOB)) {
+            if (pressed && getState(ModeState.class).isPlaying()) {
+                bobbing = !bobbing;
+                getState(HudState.class).hint(bobbing ? "Head-bob on" : "Head-bob off");
+            }
+        } else if (pressed) {
             held.add(name);
         } else {
             held.remove(name);
@@ -128,22 +145,23 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
 
         float speed = speed();
         float before = stride;
-        stride += speed * dt / 0.78f;
+        stride += speed * dt / (0.75f + 0.20f * speed); // longer paces when brisk, so the feet never patter
         if ((int) stride != (int) before && speed > 0.6f) {
-            audio.step(feet.y < Valley.WATER_LEVEL - 0.02f);
+            audio.step(world.valley().surface(feet), Math.min(1, speed / STRIDE));
         }
-        bob = FastMath.interpolateLinear(1 - FastMath.exp(-8 * dt), bob, Math.min(1, speed / WALK));
+        bob = FastMath.interpolateLinear(1 - FastMath.exp(-8 * dt), bob, bobbing ? Math.min(1, speed / WALK) : 0);
+        dip *= FastMath.exp(-9 * dt);
         crouch = FastMath.interpolateLinear(1 - FastMath.exp(-5 * dt), crouch, rooted ? 0.34f : 0);
         eyeHeight = FastMath.interpolateLinear(1 - FastMath.exp(-13 * dt), eyeHeight, feet.y + EYE);
         applyCamera();
     }
 
     private void applyCamera() {
-        // Each stride is one footfall, so the bob dips on every step and rolls once per pair.
-        float rise = FastMath.abs(FastMath.sin(stride * FastMath.PI)) * 0.045f * bob;
-        float roll = FastMath.sin(stride * FastMath.PI) * 0.016f * bob;
+        // One stride is one footfall: the head is lowest exactly as the step sounds, and sways once per pair.
+        float rise = -0.5f * FastMath.cos(stride * FastMath.TWO_PI) * HEAD_BOB * bob;
+        float roll = FastMath.sin(stride * FastMath.PI) * HEAD_BOB * 0.40f * bob;
         Vector3f side = right().multLocal(roll);
-        camera.setLocation(new Vector3f(feet.x + side.x, eyeHeight + rise - 0.02f * bob - crouch, feet.z + side.z));
+        camera.setLocation(new Vector3f(feet.x + side.x, eyeHeight + rise - crouch - dip, feet.z + side.z));
         camera.setRotation(new Quaternion().fromAngleAxis(yaw + FastMath.PI, Vector3f.UNIT_Y)
                 .mult(new Quaternion().fromAngleAxis(-pitch, Vector3f.UNIT_X)));
     }
@@ -173,10 +191,6 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
         return pitch;
     }
 
-    /** Strides taken so far; the detector swings in time with the walk. */
-    public float stride() {
-        return stride;
-    }
 
     public float speed() {
         return FastMath.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
@@ -189,6 +203,11 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     /** Kneeling to dig: no walking, lower eyes. */
     public void setRooted(boolean rooted) {
         this.rooted = rooted;
+    }
+
+    /** A small nod of effort, in metres, that eases straight back out. */
+    public void nod(float metres) {
+        dip = Math.min(dip + metres, 0.12f);
     }
 
     public void setSpeedFactor(float factor) {

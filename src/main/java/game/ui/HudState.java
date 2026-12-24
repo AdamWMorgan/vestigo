@@ -32,6 +32,8 @@ public final class HudState extends BaseAppState {
     private static final int CARD_H = 214;
     private static final int HINT_W = 860;
     private static final int HINT_H = 62;
+    private static final int PROMPT_W = 190;
+    private static final int PROMPT_H = 44;
     private static final float CARD_SECONDS = 6.5f;
     private static final String WELCOME = "WASD to walk   \u00b7   mouse to look   \u00b7   follow the beeps, then press E or click to dig";
 
@@ -41,6 +43,7 @@ public final class HudState extends BaseAppState {
     private PaintedPanel dot;
     private PaintedPanel ring;
     private PaintedPanel hint;
+    private PaintedPanel prompt;
     private PaintedPanel card;
     private PaintedPanel pause;
     private ItemPreview portrait;
@@ -74,6 +77,8 @@ public final class HudState extends BaseAppState {
         hint = add(new PaintedPanel("Hint", am));
         card = add(new PaintedPanel("Find card", am));
         pause = add(new PaintedPanel("Pause", am));
+        prompt = add(new PaintedPanel("Refill prompt", am));
+        prompt.setOpacity(0);
         hint.setOpacity(0);
         card.setOpacity(0);
         portrait = new ItemPreview("Find portrait", app, getState(WorldState.class).skyProbe());
@@ -125,6 +130,12 @@ public final class HudState extends BaseAppState {
             g.setColor(Style.CREAM);
             g.draw(new Ellipse2D.Float(6, 6, 208, 208));
         });
+        prompt.paint(PROMPT_W, PROMPT_H, scale, g -> {
+            g.setColor(new Color(43, 29, 16, 140));
+            g.fill(new RoundRectangle2D.Float(4, 4, PROMPT_W - 8, PROMPT_H - 8, 34, 34));
+            Style.centred(g, "[R] Refill turf", PROMPT_W / 2f, 28, Style.font(Font.PLAIN, 19), Style.CREAM);
+        });
+        prompt.at((width - prompt.pixelWidth()) / 2f, height / 2f - 92 * scale, 2);
         pause.paint(520, 250, scale, g -> {
             Style.card(g, 520, 250, 0.96f);
             Style.centred(g, "Resting on the wall", 260, 78, Style.font(Font.PLAIN, 38), Style.INK);
@@ -155,6 +166,8 @@ public final class HudState extends BaseAppState {
 
         updateRing(tpf, busy);
         updatePlate();
+        boolean refill = mode.isPlaying() && getState(ExcavationState.class).refillable() != null;
+        prompt.setOpacity(prompt.getOpacity() + ((refill ? 1 : 0) - prompt.getOpacity()) * Math.min(1, tpf * 10));
         updateHint(tpf, journal, busy);
         updateCard(tpf, journal);
         portrait.update(tpf);

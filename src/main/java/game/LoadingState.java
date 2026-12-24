@@ -17,11 +17,13 @@ import game.world.WorldState;
 /** Shows a title card for the moment it takes to raise the valley, then starts everything else. */
 final class LoadingState extends BaseAppState {
     private final long seed;
+    private final boolean headBob;
     private PaintedPanel card;
     private int frames;
 
-    LoadingState(long seed) {
+    LoadingState(long seed, boolean headBob) {
         this.seed = seed;
+        this.headBob = headBob;
     }
 
     @Override
@@ -43,7 +45,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new WorldState());
             states.attach(new AudioState());
             states.attach(new GameSession(seed));
-            states.attach(new PlayerState());
+            states.attach(new PlayerState(headBob));
             states.attach(new DetectorState());
             states.attach(new ExcavationState());
             states.attach(new HudState());

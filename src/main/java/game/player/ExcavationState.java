@@ -23,13 +23,19 @@ import game.world.Excavations;
 import game.world.Shapes;
 import game.world.WorldState;
 
-/** Three spadefuls, a crater, and something muddy rising into the light. */
+/** Three spadefuls, a crater, something muddy rising into the light, and the turf put back after. */
 public final class ExcavationState extends BaseAppState implements ActionListener {
     private static final String DIG = "excavate.dig";
+    private static final String REFILL = "excavate.refill";
     private static final int STROKES = 3;
+    private static final int SCOOPS = 2;
+    private static final int PATS = 3;
+    private static final float SCOOP_TIME = 0.38f;
+    private static final float PAT_TIME = 0.27f;
+    private static final float REFILL_REACH = 2.5f;
 
     private enum Phase {
-        IDLE, DIGGING, LIFTING
+        IDLE, DIGGING, LIFTING, REFILLING
     }
 
     private Phase phase = Phase.IDLE;
@@ -58,12 +64,20 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         root = ((SimpleApplication) app).getRootNode();
         InputManager in = app.getInputManager();
         in.addMapping(DIG, new MouseButtonTrigger(MouseInput.BUTTON_LEFT), new KeyTrigger(KeyInput.KEY_E));
-        in.addListener(this, DIG);
+        in.addMapping(REFILL, new KeyTrigger(KeyInput.KEY_R));
+        in.addListener(this, DIG, REFILL);
     }
 
     @Override
     public void onAction(String name, boolean pressed, float tpf) {
         if (!pressed || phase != Phase.IDLE || !getState(ModeState.class).acceptsActions()) {
+            return;
+        }
+        if (name.equals(REFILL)) {
+            Excavations.Pit open = refillable();
+            if (open != null) {
+                refill(open);
+            }
             return;
         }
         BuriedArtefact found = detector.diggable();
@@ -89,6 +103,69 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         detector.setStowed(true);
     }
 
+    /** The open hole the player is looking closely at and could refill right now, or null. */
+    public Excavations.Pit refillable() {
+        if (phase != Phase.IDLE) {
+            return null;
+        }
+        Vector3f eye = getApplication().getCamera().getLocation();
+        Vector3f gaze = getApplication().getCamera().getDirection();
+        float drop = eye.y - player.feet().y;
+        if (gaze.y > -0.2f) {
+            return null;
+        }
+        float reach = 0;
+        for (int i = 0; i < 4; i++) { // walk the line of sight down onto the sloping ground
+            reach = drop / -gaze.y;
+            drop = eye.y - world.ground().height(eye.x + gaze.x * reach, eye.z + gaze.z * reach);
+        }
+        float x = eye.x + gaze.x * reach;
+        float z = eye.z + gaze.z * reach;
+        if (FastMath.sqr(x - player.feet().x) + FastMath.sqr(z - player.feet().z) > REFILL_REACH * REFILL_REACH) {
+            return null;
+        }
+        return world.excavations().openPitAt(x, z);
+    }
+
+    private void refill(Excavations.Pit open) {
+        pit = open;
+        mouth = open.mouth();
+        phase = Phase.REFILLING;
+        clock = 0;
+        stroke = 0;
+        player.setRooted(true);
+        detector.setStowed(true);
+    }
+
+    /** Two scoops of spoil, the turf laid back on top, then three pats to say sorry to the farmer. */
+    private void putBack() {
+        float scooping = SCOOPS * SCOOP_TIME;
+        if (stroke < SCOOPS && clock >= stroke * SCOOP_TIME + 0.10f) {
+            audio.scoop(stroke);
+            player.nod(0.03f);
+            stroke++;
+        }
+        if (stroke <= SCOOPS) {
+            float filled = FastMath.clamp((clock - 0.10f) / scooping, 0, 1);
+            pit.fill(filled * filled * (3 - 2 * filled));
+        }
+        if (stroke >= SCOOPS && stroke < SCOOPS + PATS
+                && clock >= scooping + 0.16f + (stroke - SCOOPS) * PAT_TIME) {
+            if (stroke == SCOOPS) {
+                pit.close();
+            }
+            audio.pat(stroke);
+            player.nod(0.045f);
+            world.excavations().puff(mouth);
+            stroke++;
+        }
+        if (clock > scooping + 0.16f + PATS * PAT_TIME + 0.15f) {
+            player.setRooted(false);
+            detector.setStowed(false);
+            phase = Phase.IDLE;
+        }
+    }
+
     @Override
     public void update(float tpf) {
         if (phase == Phase.IDLE || !getState(ModeState.class).isPlaying()) {
@@ -100,14 +177,17 @@ public final class ExcavationState extends BaseAppState implements ActionListene
             if (stroke < STROKES && clock >= stroke * strokeTime + 0.12f) {
                 stroke++;
                 pit.deepen(stroke / (float) STROKES);
-                world.excavations().burst(target.x, target.z);
+                world.excavations().burst(target.x, target.z, stroke == 1);
                 audio.dig(stroke);
             }
             if (clock > STROKES * strokeTime + 0.25f) {
                 unearth();
             }
-        } else {
+        } else if (phase == Phase.LIFTING) {
             lift(tpf);
+        } else {
+            player.glanceAt(mouth, 1 - FastMath.exp(-6 * tpf));
+            putBack();
         }
     }
 
@@ -147,7 +227,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
     }
 
     public boolean isBusy() {
-        return phase == Phase.DIGGING || (phase == Phase.LIFTING && clock < 1.15f);
+        return phase == Phase.DIGGING || phase == Phase.REFILLING || (phase == Phase.LIFTING && clock < 1.15f);
     }
 
     @Override

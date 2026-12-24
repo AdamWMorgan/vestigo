@@ -12,6 +12,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.util.BufferUtils;
 import game.artefact.MaterialClass;
 import game.artefact.Rarity;
+import game.world.Surface;
 import game.world.Valley;
 import game.world.WorldState;
 
@@ -27,21 +28,34 @@ import java.util.logging.Logger;
 public final class AudioState extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(AudioState.class.getName());
 
+    // --- the mixing desk: raise or lower any of these to taste, 0 is silent -------------
+    private static final float MASTER = 1.0f;
+    private static final float BREEZE = 0.20f;
+    private static final float STREAM = 0.55f;
+    private static final float BIRDS = 0.50f;
+    private static final float TURF_STEPS = 0.30f;
+    private static final float WATER_STEPS = 0.32f;
+    private static final float STONE_STEPS = 0.24f;
+    private static final float DIGGING = 0.75f;
+    private static final float PATTING = 0.60f;
+    private static final float DETECTOR = 1.0f;
+
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
-    private final AudioNode[] grass = new AudioNode[3];
-    private final AudioNode[] splashes = new AudioNode[2];
+    private final AudioNode[] pats = new AudioNode[3];
+    private final Map<Surface, AudioNode[]> steps = new EnumMap<>(Surface.class);
     private final AudioNode[] birds = new AudioNode[4];
     private AudioNode hum;
     private AudioNode chime;
     private AudioNode grandChime;
     private AudioNode page;
     private AudioNode knock;
-    private AudioNode wind;
+    private AudioNode breeze;
     private AudioNode stream;
     private boolean audible;
     private float humLevel;
-    private float nextBird = 1.5f;
+    private float nextBird = 4;
+    private float weather;
 
     @Override
     protected void initialize(Application app) {
@@ -59,27 +73,31 @@ public final class AudioState extends BaseAppState {
         grandChime = node("treasure", synth.discovery(true));
         page = node("page", synth.pageTurn());
         knock = node("knock", synth.knock());
-        wind = loop("wind", synth.wind());
+        breeze = loop("breeze", synth.breeze());
         stream = loop("stream", synth.stream());
+        for (Surface surface : Surface.values()) {
+            steps.put(surface, new AudioNode[3]);
+        }
         for (int i = 0; i < 3; i++) {
             crunches[i] = node("dig" + i, synth.digCrunch(i));
-            grass[i] = node("grass" + i, synth.grassStep(i));
+            pats[i] = node("pat" + i, synth.turfPat(i));
+            steps.get(Surface.TURF)[i] = node("turf" + i, synth.turfStep(i));
+            steps.get(Surface.WATER)[i] = node("splash" + i, synth.splashStep(i));
+            steps.get(Surface.STONE)[i] = node("stone" + i, synth.stoneStep(i));
         }
-        for (int i = 0; i < 2; i++) {
-            splashes[i] = node("splash" + i, synth.splashStep(i));
-        }
-        for (int i = 0; i < 4; i++) {
-            birds[i] = node("bird" + i, synth.birdsong(i));
+        for (int i = 0; i < birds.length; i++) {
+            birds[i] = node("bird" + i, synth.birdCall(i));
             birds[i].setPositional(true);
-            birds[i].setRefDistance(14);
+            birds[i].setRefDistance(16);
             birds[i].setMaxDistance(400);
         }
-        wind.setVolume(0.22f);
-        wind.play();
+        app.getListener().setVolume(MASTER);
+        breeze.setVolume(BREEZE);
+        breeze.play();
         stream.setPositional(true);
         stream.setRefDistance(4.5f);
         stream.setMaxDistance(300);
-        stream.setVolume(0.55f);
+        stream.setVolume(STREAM);
         stream.play();
     }
 
@@ -106,7 +124,7 @@ public final class AudioState extends BaseAppState {
     /** A detector blip in the voice of this metal; stronger signals ring louder and sharper. */
     public void ping(MaterialClass material, float strength) {
         if (audible) {
-            shot(voices.get(material.voice), 0.18f + 0.62f * strength, 0.90f + 0.22f * strength);
+            shot(voices.get(material.voice), DETECTOR * (0.18f + 0.62f * strength), 0.90f + 0.22f * strength);
         }
     }
 
@@ -122,7 +140,7 @@ public final class AudioState extends BaseAppState {
             }
             return;
         }
-        hum.setVolume(0.06f + 0.34f * humLevel);
+        hum.setVolume(DETECTOR * (0.06f + 0.34f * humLevel));
         hum.setPitch(FastMath.clamp(0.55f + 1.4f * humLevel * humLevel, 0.5f, 2));
         if (hum.getStatus() != AudioSource.Status.Playing) {
             hum.play();
@@ -130,11 +148,26 @@ public final class AudioState extends BaseAppState {
     }
 
     public void dig(int stroke) {
-        any(crunches, stroke, 0.75f);
+        any(crunches, stroke, DIGGING);
     }
 
-    public void step(boolean inWater) {
-        any(inWater ? splashes : grass, FastMath.nextRandomInt(0, 2), inWater ? 0.38f : 0.24f);
+    /** Loose earth going back in: the dig sound, gentler. */
+    public void scoop(int stroke) {
+        any(crunches, stroke, DIGGING * 0.45f);
+    }
+
+    public void pat(int stroke) {
+        any(pats, stroke, PATTING);
+    }
+
+    /** One footfall. @param effort 0 for a creep, 1 for a brisk walk */
+    public void step(Surface surface, float effort) {
+        float volume = switch (surface) {
+            case TURF -> TURF_STEPS;
+            case WATER -> WATER_STEPS;
+            case STONE -> STONE_STEPS;
+        };
+        any(steps.get(surface), FastMath.nextRandomInt(0, 2), volume * (0.55f + 0.45f * effort));
     }
 
     public void discovery(Rarity rarity) {
@@ -177,15 +210,19 @@ public final class AudioState extends BaseAppState {
         stream.setLocalTranslation(valley.streamX(ear.z), 0, ear.z); // the nearest water is always the loudest
         stream.updateGeometricState();
 
+        // A slower drift over the loop's own swells, so sixteen seconds never sounds like sixteen seconds.
+        weather += tpf;
+        breeze.setVolume(BREEZE * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1)));
+
         nextBird -= tpf;
         if (nextBird < 0) {
-            nextBird = 2.5f + 6.5f * FastMath.nextRandomFloat();
+            nextBird = 6 + 11 * FastMath.nextRandomFloat();
             AudioNode bird = birds[FastMath.nextRandomInt(0, birds.length - 1)];
             float a = FastMath.nextRandomFloat() * FastMath.TWO_PI;
-            float r = 18 + 40 * FastMath.nextRandomFloat();
+            float r = 35 + 45 * FastMath.nextRandomFloat();
             bird.setLocalTranslation(ear.x + FastMath.cos(a) * r, ear.y + 6, ear.z + FastMath.sin(a) * r);
             bird.updateGeometricState();
-            shot(bird, 0.42f, 0.94f + 0.12f * FastMath.nextRandomFloat());
+            shot(bird, BIRDS, 0.94f + 0.12f * FastMath.nextRandomFloat());
         }
     }
 
@@ -193,7 +230,7 @@ public final class AudioState extends BaseAppState {
     protected void cleanup(Application app) {
         if (audible) {
             hum.stop();
-            wind.stop();
+            breeze.stop();
             stream.stop();
         }
     }

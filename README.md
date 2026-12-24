@@ -18,7 +18,7 @@ Options go through `--args`:
 .\gradlew.bat run --args="--fullscreen --seed=1234"
 ```
 
-`--seed` buries the same finds in the same places every time. Without it, each run is different.
+`--seed` buries the same finds in the same places every time. Without it, each run is different. `--no-headbob` starts with a steady view.
 
 ## Controls
 
@@ -28,10 +28,22 @@ Options go through `--args`:
 | `Shift` | Walk faster |
 | Right mouse or `F` (hold) | Pinpoint: narrow the search and slow down |
 | Left click or `E` | Dig |
+| `R` | Refill the open hole you are looking at |
+| `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
+
+The ring on the ground under the coil brightens with the signal and takes the metal's colour: rust for iron, brass for bronze and lead, pale gold for silver and gold.
+
+## Tuning
+
+| What | Where |
+| --- | --- |
+| Volumes: master, breeze, stream, birds, footsteps, digging, detector | Constants at the top of `game.audio.AudioState` |
+| Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
+| Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 
 ## Adding real 3D models
 

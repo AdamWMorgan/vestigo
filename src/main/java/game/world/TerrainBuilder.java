@@ -20,6 +20,7 @@ final class TerrainBuilder {
 
     private final Valley valley;
     private final Heightfield ground;
+    private Material turf;
 
     TerrainBuilder(Valley valley, Heightfield ground) {
         this.valley = valley;
@@ -27,7 +28,7 @@ final class TerrainBuilder {
     }
 
     Node build(AssetManager am, DigMap digs) {
-        Material turf = Materials.painterly(am, "Terrain");
+        turf = Materials.painterly(am, "Terrain");
         turf.setTexture("DigMap", digs.texture());
         turf.setVector4("DigBounds", digs.bounds());
 
@@ -39,6 +40,10 @@ final class TerrainBuilder {
         }
         node.attachChild(receive(new Geometry("Hills", hills()), Materials.painterly(am, "Hills")));
         return node;
+    }
+
+    Material turf() {
+        return turf;
     }
 
     private static Geometry receive(Geometry g, Material m) {

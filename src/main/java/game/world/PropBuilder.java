@@ -46,6 +46,7 @@ final class PropBuilder {
         fence();
         romanStones();
         steppingStones();
+        cobbles();
         planting(flora);
         cottage();
         sheep();
@@ -155,6 +156,28 @@ final class PropBuilder {
         Shapes.rod(mb, l0, l0.add(0, 1.0f, 0), 0.042f, 0.042f, 5, oak);
         Shapes.rod(mb, h0.add(0, 0, 0.04f), l0.add(0, 0.95f, 0.04f), 0.03f, 0.03f, 5, oak);
         add("Fence", mb, plain);
+    }
+
+    /** Worn cobbles wherever the ground sounds of stone. Uses its own dice so nothing else moves. */
+    private void cobbles() {
+        MeshBuilder mb = new MeshBuilder();
+        Random dice = new Random(212);
+        for (float x = -84; x < 24; x += 0.40f) {
+            for (float z = -54; z < 12; z += 0.40f) {
+                float px = x + 0.36f * dice.nextFloat();
+                float pz = z + 0.36f * dice.nextFloat();
+                float size = 0.07f + 0.09f * dice.nextFloat();
+                float turn = dice.nextFloat() * 6;
+                float shade = dice.nextFloat();
+                float gaps = Noise.fbm(px * 0.45f, pz * 0.45f, 2, 611);
+                if (dice.nextFloat() > 1.9f * (gaps - 0.32f) || !valley.cobbled(px, pz) || valley.wallDistance(px, pz) < 0.4f) {
+                    continue;
+                }
+                Shapes.rock(mb, on(px, pz, -0.012f), new Vector3f(size * 1.2f, 0.038f, size), Shapes.yaw(turn),
+                        0.60f, 0.05f, 2, dice.nextInt(500), Tint.hex(0x857F70).mix(LIMESTONE, shade * 0.8f));
+            }
+        }
+        add("Cobbles", mb, mossy);
     }
 
     private float sag() {

@@ -28,13 +28,23 @@ import java.util.Set;
 public final class DetectorState extends BaseAppState implements ActionListener {
     private static final String PINPOINT_KEY = "detector.pinpoint.key";
     private static final String PINPOINT_MOUSE = "detector.pinpoint.mouse";
+    private static final float RIM_CLEARANCE = 0.034f; // the hoop's own thickness plus a finger's breadth
+    private static final float RING_FAINT = 0.10f;
+    private static final float RING_BRIGHT = 0.95f;
+    private static final ColorRGBA RUST_RING = Tint.linear(0xB26B4C);
+    private static final ColorRGBA BRASS_RING = Tint.linear(0xE8A53C);
+    private static final ColorRGBA GOLD_RING = Tint.linear(0xFAEDB8);
     private static final float SWEEP_REACH = 1.45f;
     private static final float PINPOINT_REACH = 0.85f;
     private static final float DIG_REACH = 0.95f;
+    private static final ColorRGBA QUIET_RING = Tint.linear(0xD8C7A0);
 
     private final Set<String> pinpointHeld = new HashSet<>();
     private final Vector3f coil = new Vector3f();
     private final Vector3f coilVelocity = new Vector3f();
+    private final Vector3f slope = new Vector3f(0, 1, 0);
+    private final ColorRGBA ringTint = QUIET_RING.clone();
+    private final Vector3f shown = new Vector3f();
     private DetectorRig rig;
     private PlayerState player;
     private WorldState world;
@@ -97,6 +107,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         listen(pinpoint);
         speak(pinpoint, dt);
         readout(pinpoint, dt);
+        glow(dt);
     }
 
     // --- movement ----------------------------------------------------------------------
@@ -116,17 +127,51 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         coilVelocity.addLocal(accel.multLocal(dt / (1 + x)));
         coil.addLocal(coilVelocity.x * dt, 0, coilVelocity.z * dt);
 
-        float hover = 0.060f + 0.010f * FastMath.sin(idle * 2.1f) - 0.018f * pinpointBlend;
-        coil.y = Math.max(world.ground().height(coil.x, coil.z), Valley.WATER_LEVEL - 0.03f) + hover;
-
-        Vector3f slope = world.ground().normal(coil.x, coil.z);
         Vector3f eye = getApplication().getCamera().getLocation();
         Vector3f hand = eye.add(player.forward().multLocal(0.36f)).addLocal(player.right().multLocal(0.27f + swing * 0.10f))
                 .addLocal(0, -0.52f, 0);
         Vector3f shownCoil = coil.add(player.right().multLocal(0.9f * stowBlend)).addLocal(player.forward().multLocal(-0.7f * stowBlend));
-        shownCoil.y = Math.max(shownCoil.y, world.ground().height(shownCoil.x, shownCoil.z) + hover);
+        settle(shownCoil, 0.060f + 0.010f * FastMath.sin(idle * 2.1f) - 0.018f * pinpointBlend, dt);
+        coil.y = shownCoil.y;
         rig.pose(hand, shownCoil, slope, player.yaw() + swing * -0.35f);
         world.setCoilPosition(shownCoil);
+        shown.set(shownCoil);
+    }
+
+    /** Lays the coil along the ground it covers, just high enough that no part of its rim digs in. */
+    private void settle(Vector3f at, float hover, float dt) {
+        float r = DetectorRig.COIL_RADIUS * 1.2f;
+        Vector3f lie = new Vector3f(surface(at.x - r, at.z) - surface(at.x + r, at.z), 2 * r,
+                surface(at.x, at.z - r) - surface(at.x, at.z + r)).normalizeLocal();
+        slope.interpolateLocal(lie, 1 - FastMath.exp(-16 * dt)).normalizeLocal(); // a wrist, not a servo
+        float y = surface(at.x, at.z) + hover;
+        for (int i = 0; i < 12; i++) {
+            float dx = r * FastMath.cos(FastMath.TWO_PI * i / 12);
+            float dz = r * FastMath.sin(FastMath.TWO_PI * i / 12);
+            float rimBelowCentre = (slope.x * dx + slope.z * dz) / slope.y;
+            y = Math.max(y, surface(at.x + dx, at.z + dz) + rimBelowCentre + RIM_CLEARANCE);
+        }
+        at.y = y;
+    }
+
+    /** Ground, or the skin of the water where there is any. */
+    private float surface(float x, float z) {
+        return Math.max(world.ground().height(x, z), Valley.WATER_LEVEL - 0.03f);
+    }
+
+    /** The ring on the ground: barely there while strolling, warming in the metal's own colour. */
+    private void glow(float dt) {
+        ColorRGBA wanted = QUIET_RING;
+        if (hasReading()) {
+            wanted = switch (heard.voice) {
+                case LOW -> RUST_RING;
+                case MID -> BRASS_RING;
+                case HIGH -> GOLD_RING;
+            };
+        }
+        ringTint.interpolateLocal(wanted, 1 - FastMath.exp(-7 * dt));
+        float intensity = (RING_FAINT + (RING_BRIGHT - RING_FAINT) * shownStrength) * (1 - stowBlend);
+        world.coilGlow().set(shown.x, shown.z, 0.30f - 0.05f * pinpointBlend, intensity, ringTint);
     }
 
     /** Where the coil wants to be. Looking down draws it in, so it sits under the crosshair. */

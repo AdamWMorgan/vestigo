@@ -14,6 +14,8 @@ MaterialDef Painterly {
         Texture2D DigMap
         Vector4 DigBounds
         Vector3 Push
+        Vector4 Glow
+        Color GlowTint
     }
 
     Technique {
@@ -34,6 +36,7 @@ MaterialDef Painterly {
             MOSS : Moss
             FOLIAGE : Foliage
             GRASS : Grass
+            COIL_GLOW : Glow
         }
     }
 

@@ -54,6 +54,10 @@ final class GrassBuilder {
         return node;
     }
 
+    Material material() {
+        return material;
+    }
+
     /** Hides distant chunks (blades have already shrunk away by then) and parts grass at the coil. */
     void update(Vector3f eye, Vector3f coil) {
         for (Spatial chunk : node.getChildren()) {

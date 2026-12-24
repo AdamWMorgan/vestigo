@@ -8,6 +8,11 @@ uniform sampler2D m_DigMap;
 uniform vec4 m_DigBounds;
 #endif
 
+#ifdef COIL_GLOW
+uniform vec4 m_Glow; // x, z, radius, intensity
+uniform vec4 m_GlowTint;
+#endif
+
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec4 vColor;
@@ -21,7 +26,8 @@ void main() {
     float translucency = 0.0;
 
 #ifdef TERRAIN
-    float dig = texture2D(m_DigMap, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw).r;
+    vec4 spade = texture2D(m_DigMap, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw);
+    float dig = spade.r;
     if (dig > 0.5) {
         discard; // a real hole: the crater mesh shows through
     }
@@ -37,9 +43,19 @@ void main() {
 
     vec3 mud = mix(vec3(0.165, 0.085, 0.040), vec3(0.330, 0.190, 0.092), fine);
     mud *= 0.80 + 0.40 * grit;
-    mud = mix(mud, vec3(0.42, 0.37, 0.29), smoothstep(0.86, 0.93, noise2(p * 13.7)) * 0.55);
+    float pebbles = smoothstep(0.86, 0.93, noise2(p * 13.7)) * (1.0 - smoothstep(0.02, 0.20, max(dig, spade.a)));
+    mud = mix(mud, vec3(0.42, 0.37, 0.29), pebbles * 0.55); // trodden paths only, not fresh earth
     float bare = smoothstep(0.38, 0.62, tint.a + (broad - 0.5) * 0.55 + (fine - 0.5) * 0.30);
     bare = max(bare, smoothstep(0.10, 0.34, dig + (fine - 0.5) * 0.14));
+    if (spade.a > 0.004) { // a refilled hole: bruised turf, a dark spade-cut seam, crumbs brushed about
+        float q = 2.0 * (1.0 - spade.a); // 0 at the centre, 1 at the old rim
+        float edge = q + (fine - 0.5) * 0.30 + (grit - 0.5) * 0.16;
+        float plug = 1.0 - smoothstep(0.88, 1.02, edge);
+        float seam = smoothstep(0.76, 0.93, edge) * (1.0 - smoothstep(1.00, 1.22, edge));
+        float crumbs = smoothstep(0.60, 0.80, noise2(p * 24.0) * 0.7 + fine * 0.3) * (1.0 - smoothstep(0.9, 1.9, q));
+        albedo = mix(albedo, albedo * vec3(1.22, 0.98, 0.66), plug * 0.75);
+        bare = max(bare, max(seam * 0.72, crumbs * 0.62));
+    }
     albedo = mix(albedo, mud, bare);
     albedo *= mix(0.52, 1.0, smoothstep(-0.05, 0.28, vWorld.y)); // damp earth by the water
 #endif
@@ -80,5 +96,16 @@ void main() {
     translucency = 0.70 * tint.a;
 #endif
 
-    gl_FragColor = vec4(daylight(albedo, n, toEye, wrap, translucency), 1.0);
+    vec3 lit = daylight(albedo, n, toEye, wrap, translucency);
+#ifdef COIL_GLOW
+    float r = distance(vWorld.xz, m_Glow.xy) / m_Glow.z;
+    if (r < 2.2) {
+        float ring = exp(-pow((r - 1.0) / 0.13, 2.0));
+        float halo = exp(-pow((r - 1.0) / 0.42, 2.0));
+        float disc = 1.0 - smoothstep(0.0, 1.0, r);
+        float glow = m_Glow.w * (0.55 * ring + 0.26 * halo + 0.16 * disc);
+        lit = mix(lit, m_GlowTint.rgb, glow * 0.65) + m_GlowTint.rgb * glow * 0.50; // part stain, part light: keeps its hue on pale grass
+    }
+#endif
+    gl_FragColor = vec4(lit, 1.0);
 }

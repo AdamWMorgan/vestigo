@@ -46,8 +46,10 @@ void main() {
 
     float dist = distance(world.xz, g_CameraPosition.xz);
     float gone = smoothstep(44.0, 62.0, dist + phase * 8.0);
-    float dug = texture2D(m_DigMap, (world.xz - m_DigBounds.xy) * m_DigBounds.zw).r;
-    float cut = smoothstep(0.04, 0.22, dug);
+    vec4 spade = texture2D(m_DigMap, (world.xz - m_DigBounds.xy) * m_DigBounds.zw);
+    float cut = smoothstep(0.04, 0.22, spade.r);
+    float patted = smoothstep(0.30, 0.56, spade.a); // replaced turf: short, flattened, recovering
+    world.y -= h * patted * (0.48 + 0.30 * phase);
     world.y -= h * 1.05 * max(gone, cut) + 0.6 * cut; // dug turf vanishes well below the crater floor
 
     vNormal = normalize(vec3(0.35 * sin(phase * 40.0), 1.0, 0.35 * cos(phase * 40.0)));

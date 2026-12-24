@@ -25,6 +25,7 @@ public final class WorldState extends BaseAppState {
     private Heightfield ground;
     private GrassBuilder grass;
     private Excavations excavations;
+    private CoilGlow coilGlow;
     private EnvironmentProbeControl skyProbe;
     private FilterPostProcessor atmosphere;
 
@@ -35,7 +36,8 @@ public final class WorldState extends BaseAppState {
         ground = new Heightfield(valley);
         DigMap digs = new DigMap();
 
-        world.attachChild(new TerrainBuilder(valley, ground).build(am, digs));
+        TerrainBuilder terrain = new TerrainBuilder(valley, ground);
+        world.attachChild(terrain.build(am, digs));
         world.attachChild(new PropBuilder(valley, ground, obstacles, am).build(new TreeFactory(am)));
         world.attachChild(SkyAndWater.stream(am, valley, ground));
         world.attachChild(SkyAndWater.motes(am));
@@ -43,6 +45,7 @@ public final class WorldState extends BaseAppState {
         world.attachChild(grass.build(am, digs));
         excavations = new Excavations(am, ground, digs);
         world.attachChild(excavations.node());
+        coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
 
         Geometry sky = SkyAndWater.sky(am);
         world.attachChild(sky);
@@ -97,6 +100,10 @@ public final class WorldState extends BaseAppState {
 
     public Excavations excavations() {
         return excavations;
+    }
+
+    public CoilGlow coilGlow() {
+        return coilGlow;
     }
 
     /** Baked image of the sky, shared with any other scene that wants matching reflections. */

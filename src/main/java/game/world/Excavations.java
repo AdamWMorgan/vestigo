@@ -13,9 +13,11 @@ import com.jme3.scene.control.AbstractControl;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
-/** Opens muddy craters in the turf, heaps the spoil beside them and flings clods about. */
+/** Opens muddy craters in the turf, heaps the spoil beside them, and puts it all back again. */
 public final class Excavations {
     private static final Tint WET = Tint.hex(0x33210F);
     private static final Tint MUD = Tint.hex(0x644427);
@@ -27,6 +29,8 @@ public final class Excavations {
     private final Mesh clod;
     private final Node node = new Node("Excavations");
     private final Random rnd = new Random();
+    private final List<Pit> openPits = new ArrayList<>();
+    private final DirtSpray spray;
 
     Excavations(AssetManager am, Heightfield ground, DigMap digs) {
         this.ground = ground;
@@ -35,13 +39,18 @@ public final class Excavations {
         MeshBuilder mb = new MeshBuilder();
         Shapes.rock(mb, Vector3f.ZERO, new Vector3f(1, 0.8f, 0.9f), Quaternion.IDENTITY, 0.6f, 0.09f, 2, 3, MUD);
         this.clod = mb.build();
+        this.spray = new DirtSpray(am, node);
     }
 
     Node node() {
         return node;
     }
 
-    /** A hole being dug. Call {@link #deepen} with rising progress; the last call leaves it finished. */
+    Material earth() {
+        return earth;
+    }
+
+    /** A hole being dug. Call {@link #deepen} with rising progress; at 1 it is finished and can be refilled. */
     public final class Pit {
         private final float x;
         private final float z;
@@ -59,14 +68,37 @@ public final class Excavations {
 
         public void deepen(float progress) {
             float r = radius * (0.55f + 0.45f * progress);
-            digs.stamp(x, z, r);
+            digs.open(x, z, r);
+            shape(bowl(r, 0.10f + 0.18f * progress, progress));
+            if (progress >= 1) {
+                openPits.add(this);
+            }
+        }
+
+        /** Spoil goes back in: the floor rises to the brim while the heap beside it dwindles. */
+        public void fill(float progress) {
+            shape(bowl(radius, 0.28f - 0.26f * progress, Math.max(0.04f, 1 - progress)));
+        }
+
+        /** Lays the turf back over the filled hole; only a scuffed patch remains. */
+        public void close() {
+            digs.patch(x, z, radius);
+            crater.removeFromParent();
+            openPits.remove(this);
+        }
+
+        private void shape(Mesh mesh) {
             if (crater != null) {
                 crater.removeFromParent();
             }
-            crater = new Geometry("Crater", bowl(r, 0.10f + 0.18f * progress, progress));
+            crater = new Geometry("Crater", mesh);
             crater.setMaterial(earth);
             crater.setShadowMode(RenderQueue.ShadowMode.Receive);
             node.attachChild(crater);
+        }
+
+        public Vector3f mouth() {
+            return new Vector3f(x, ground.height(x, z), z);
         }
 
         private Mesh bowl(float r, float depth, float progress) {
@@ -135,10 +167,26 @@ public final class Excavations {
         return new Pit(x, z, radius, FastMath.atan2(away.z, away.x) + (rnd.nextFloat() - 0.5f) * 0.9f);
     }
 
-    /** One spadeful of flying earth. */
-    public void burst(float x, float z) {
+    /** The finished, still open hole at this spot on the ground, or null. */
+    public Pit openPitAt(float x, float z) {
+        for (Pit pit : openPits) {
+            if (FastMath.sqr(pit.x - x) + FastMath.sqr(pit.z - z) < FastMath.sqr(pit.radius + 0.22f)) {
+                return pit;
+            }
+        }
+        return null;
+    }
+
+    /** A soft puff as a palm lands on the turf. */
+    public void puff(Vector3f at) {
+        spray.pat(at.add(0, 0.03f, 0));
+    }
+
+    /** One spadeful of flying earth: a few tumbling clods inside a spray of crumbs and torn grass. */
+    public void burst(float x, float z, boolean firstCut) {
         Vector3f from = new Vector3f(x, ground.height(x, z), z);
-        for (int i = 0; i < 16; i++) {
+        spray.dig(from.add(0, 0.05f, 0), firstCut);
+        for (int i = 0; i < 10; i++) {
             Geometry g = new Geometry("Clod", clod);
             g.setMaterial(earth);
             g.setLocalScale(0.012f + 0.034f * rnd.nextFloat() * rnd.nextFloat() + 0.006f);

@@ -146,7 +146,7 @@ public final class Valley {
         float bank = 1.15f * FastMath.exp(-sq(edge / 1.9f)) * worn * gate;
         float ditch = -0.42f * FastMath.exp(-sq((edge - 4.1f) / 1.5f)) * gate;
         float platform = 0.22f * smooth(0.5f, -2, edge);
-        float room = roundedBox(p.x + 7, p.y + 3, 9, 4.2f, 0.6f);
+        float room = barrack(p);
         float footing = 0.24f * FastMath.exp(-sq(room / 0.55f)) + 0.17f * FastMath.exp(-sq((p.x + 7) / 0.6f))
                 * smooth(0.3f, -0.6f, room);
         return bank + ditch + platform + footing;
@@ -187,6 +187,32 @@ public final class Valley {
     /** z of the southern fence line at this x: the edge of our permission to detect. */
     public float southLimit(float x) {
         return 58.2f + 1.2f * FastMath.sin(x * 0.05f);
+    }
+
+    /** Old stone at or just under the surface: wall rubble, the gate road and the barrack footings. */
+    public boolean cobbled(float x, float z) {
+        if (wallDistance(x, z) < 1.7f) {
+            return true;
+        }
+        float edge = fortDistance(x, z);
+        if (edge > 5) {
+            return false;
+        }
+        Vector2f p = toFort(x, z);
+        boolean road = p.y > 2 && Math.abs(p.x - 1) < 1.6f;
+        return road || Math.abs(barrack(p)) < 0.8f;
+    }
+
+    /** What a boot at this height and place comes down on. */
+    public Surface surface(Vector3f feet) {
+        if (feet.y < WATER_LEVEL - 0.02f || streamDistance(feet.x, feet.z) < streamHalfWidth(feet.z) + 0.5f) {
+            return Surface.WATER;
+        }
+        return cobbled(feet.x, feet.z) ? Surface.STONE : Surface.TURF;
+    }
+
+    private static float barrack(Vector2f p) {
+        return roundedBox(p.x + 7, p.y + 3, 9, 4.2f, 0.6f);
     }
 
     /** 0 = turf, 1 = bare earth. */
