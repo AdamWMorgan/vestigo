@@ -35,8 +35,10 @@ public final class TrenchWorks {
     private static final float TURF = 0.03f;
     /** Each layer's soil from the top down, then the natural clay nobody ever disturbed. */
     private static final Tint[] STRATA = {Tint.hex(0x4E3A27), Tint.hex(0x75633F), Tint.hex(0x7F4F3B), Tint.hex(0xB59A66)};
-    private static final int NX = 60;
-    private static final int NZ = 45;
+    /** Metres between the points of the floor, and the fewest and most along any side: a small trench gets a finer one. */
+    private static final float CELL = 1 / 15f;
+    private static final int FEWEST = 36;
+    private static final int MOST = 75;
     /** Soil thinner than this share of a layer counts as gone. */
     private static final float THIN = 0.25f;
     private static final Tint SILT = Tint.hex(0x54483A);
@@ -53,25 +55,33 @@ public final class TrenchWorks {
     private final Material earth;
     private final int seed;
 
-    private final float[] turf = new float[(NX + 1) * (NZ + 1)];
-    private final float[] level = new float[turf.length];
-    private final float[] lumps = new float[turf.length];
-    private final float[] flecks = new float[turf.length];
+    private final int nx;
+    private final int nz;
+    private final float[] turf;
+    private final float[] level;
+    private final float[] lumps;
+    private final float[] flecks;
     /** What is left of the current layer at each point, 1 to 0. */
-    private final float[] soil = new float[turf.length];
-    private final FloatBuffer positions = BufferUtils.createFloatBuffer(turf.length * 3);
-    private final FloatBuffer normals = BufferUtils.createFloatBuffer(turf.length * 3);
-    private final ByteBuffer colours = BufferUtils.createByteBuffer(turf.length * 4);
+    private final float[] soil;
+    private final FloatBuffer positions;
+    private final FloatBuffer normals;
+    private final ByteBuffer colours;
+    /** How much of the spoil has gone back in, 0 to 1. */
+    private float filled;
     private Mesh floor;
     private int layer;
     /** What stands on the clay or was cut into it: which points of the floor each covers. */
     private final Map<String, boolean[]> beds = new LinkedHashMap<>();
     /** How far whatever stands at each point rises above the clay. */
-    private final float[] stands = new float[turf.length];
+    private final float[] stands;
     /** 1 where an old ditch was cut into the clay and filled up again, 0 in the clean yellow. */
-    private final float[] silt = new float[turf.length];
+    private final float[] silt;
     /** How far that fill has sunk, in metres: gently, so that no edge catches the light. */
-    private final float[] sunk = new float[turf.length];
+    private final float[] sunk;
+    /** The slope behind {@link #level}: its height in the middle, and the rise per metre each way. */
+    private float middle;
+    private float dropAlong;
+    private float dropAcross;
 
     TrenchWorks(AssetManager assets, Heightfield ground, DigMap digs, Excavations excavations, TrenchSite site) {
         this.assets = assets;
@@ -79,7 +89,21 @@ public final class TrenchWorks {
         this.digs = digs;
         this.excavations = excavations;
         this.site = site;
-        this.seed = site.anomaly().hashCode() & 0xFFFF;
+        this.seed = site.name().hashCode() & 0xFFFF;
+        nx = points(site.halfX());
+        nz = points(site.halfZ());
+        int n = (nx + 1) * (nz + 1);
+        turf = new float[n];
+        level = new float[n];
+        lumps = new float[n];
+        flecks = new float[n];
+        soil = new float[n];
+        stands = new float[n];
+        silt = new float[n];
+        sunk = new float[n];
+        positions = BufferUtils.createFloatBuffer(n * 3);
+        normals = BufferUtils.createFloatBuffer(n * 3);
+        colours = BufferUtils.createByteBuffer(n * 4);
         this.spray = new DirtSpray(assets, node);
         this.earth = Materials.painterly(assets, "Soil");
         earth.getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
@@ -97,12 +121,16 @@ public final class TrenchWorks {
 
     // --- measuring up ------------------------------------------------------------------
 
-    private static float along(int i) {
-        return (2f * i / NX - 1) * TrenchSite.HALF_X;
+    private static int points(float half) {
+        return Math.clamp(Math.round(2 * half / CELL), FEWEST, MOST);
     }
 
-    private static float across(int j) {
-        return (2f * j / NZ - 1) * TrenchSite.HALF_Z;
+    private float along(int i) {
+        return (2f * i / nx - 1) * site.halfX();
+    }
+
+    private float across(int j) {
+        return (2f * j / nz - 1) * site.halfZ();
     }
 
     /** The turf as it lies, and the even slope the layers settle towards further down. */
@@ -112,8 +140,8 @@ public final class TrenchWorks {
         float sz = 0;
         float xx = 0;
         float zz = 0;
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
                 Vector2f p = site.toWorld(along(i), across(j));
                 turf[k] = ground.height(p.x, p.y);
                 sum += turf[k];
@@ -125,11 +153,14 @@ public final class TrenchWorks {
                 flecks[k] = Noise.value(p.x * 21, p.y * 21, seed + 2);
             }
         }
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
                 level[k] = sum / turf.length + sx / xx * along(i) + sz / zz * across(j);
             }
         }
+        middle = sum / turf.length;
+        dropAlong = sx / xx;
+        dropAcross = sz / zz;
     }
 
     /** Height of the top of a layer; {@link #LAYERS} is the natural clay under all of them. */
@@ -140,7 +171,8 @@ public final class TrenchWorks {
     private float height(int k) {
         float left = layer < LAYERS ? soil[k] : 0;
         float under = top(Math.min(layer + 1, LAYERS), turf[k], level[k]) - (layer >= LAYERS - 1 ? sunk[k] : 0);
-        return Noise.lerp(under, top(layer, turf[k], level[k]), left) + lumps[k] * (0.45f + 0.55f * left);
+        float y = Noise.lerp(under, top(layer, turf[k], level[k]), left) + lumps[k] * (0.45f + 0.55f * left);
+        return filled == 0 ? y : Noise.lerp(y, turf[k] - 0.02f + lumps[k] * (1 - 0.7f * filled), filled);
     }
 
     /** The soil of a layer at one point of the floor, or at the bottom, clay or whatever has silted up in it. */
@@ -167,8 +199,8 @@ public final class TrenchWorks {
     private void pegsAndString() {
         MeshBuilder wood = new MeshBuilder();
         MeshBuilder twine = new MeshBuilder();
-        float x = TrenchSite.HALF_X + 0.14f;
-        float z = TrenchSite.HALF_Z + 0.14f;
+        float x = site.halfX() + 0.14f;
+        float z = site.halfZ() + 0.14f;
         float[][] corners = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
         Tint ash = Tint.hex(0xC0A274);
         Tint cream = Tint.hex(0xF3E7C8);
@@ -229,11 +261,11 @@ public final class TrenchWorks {
         floor.setBuffer(VertexBuffer.Type.Normal, 3, normals);
         floor.setBuffer(VertexBuffer.Type.Color, 4, colours);
         floor.getBuffer(VertexBuffer.Type.Color).setNormalized(true);
-        int[] faces = new int[NX * NZ * 6];
-        for (int j = 0, n = 0; j < NZ; j++) {
-            for (int i = 0; i < NX; i++) {
-                int k = j * (NX + 1) + i;
-                for (int corner : new int[] {k, k + NX + 1, k + NX + 2, k, k + NX + 2, k + 1}) {
+        int[] faces = new int[nx * nz * 6];
+        for (int j = 0, n = 0; j < nz; j++) {
+            for (int i = 0; i < nx; i++) {
+                int k = j * (nx + 1) + i;
+                for (int corner : new int[] {k, k + nx + 1, k + nx + 2, k, k + nx + 2, k + 1}) {
                     faces[n++] = corner;
                 }
             }
@@ -259,8 +291,8 @@ public final class TrenchWorks {
      */
     public void mark(String id, Extent extent, float rise, boolean cut) {
         boolean[] over = new boolean[turf.length];
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
                 Vector2f p = site.toWorld(along(i), across(j));
                 float d = extent.distance(p.x, p.y);
                 over[k] = d <= 0;
@@ -299,11 +331,13 @@ public final class TrenchWorks {
         model.setLocalRotation(lie.mult(Shapes.yaw(site.yaw() + turn)));
         model.setLocalTranslation(new Vector3f(middle.x, clay(at.x, at.y), middle.y).addLocal(up.mult(rise - half)));
         node.attachChild(model);
+        Clip.toTrench(model, site, 0.08f);
     }
 
+    /** The clay is one even slope, and what lies on it may well reach past the edge. */
     private float clay(float along, float across) {
-        int k = nearest(along, across);
-        return top(LAYERS, turf[k], level[k]);
+        float here = level(along, across);
+        return top(LAYERS, here, here);
     }
 
     /** Share of something marked out at the bottom that has come to light, 0 to 1. */
@@ -331,8 +365,8 @@ public final class TrenchWorks {
     /** The four cut sides, each layer showing as a band of its own colour. */
     private Mesh sections() {
         MeshBuilder mb = new MeshBuilder();
-        float x = TrenchSite.HALF_X;
-        float z = TrenchSite.HALF_Z;
+        float x = site.halfX();
+        float z = site.halfZ();
         side(mb, -x, -z, x, -z, 0, 1);
         side(mb, x, -z, x, z, -1, 0);
         side(mb, x, z, -x, z, 0, -1);
@@ -343,8 +377,8 @@ public final class TrenchWorks {
     /** Stands out of sight behind the cut sides and casts their shadow: casting it themselves, they would speckle. */
     private Mesh shade() {
         MeshBuilder mb = new MeshBuilder();
-        float x = TrenchSite.HALF_X + 0.09f;
-        float z = TrenchSite.HALF_Z + 0.09f;
+        float x = site.halfX() + 0.09f;
+        float z = site.halfZ() + 0.09f;
         float[][] corners = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
         for (int i = 0; i < 4; i++) {
             float[] a = corners[i];
@@ -414,36 +448,39 @@ public final class TrenchWorks {
     }
 
     private float level(float along, float across) {
-        return level[nearest(along, across)];
+        return middle + dropAlong * along + dropAcross * across;
     }
 
-    private static int nearest(float along, float across) {
-        int i = Math.round((along / TrenchSite.HALF_X + 1) / 2 * NX);
-        int j = Math.round((across / TrenchSite.HALF_Z + 1) / 2 * NZ);
-        return Math.max(0, Math.min(j, NZ)) * (NX + 1) + Math.max(0, Math.min(i, NX));
+    private int nearest(float along, float across) {
+        int i = Math.round((along / site.halfX() + 1) / 2 * nx);
+        int j = Math.round((across / site.halfZ() + 1) / 2 * nz);
+        return Math.max(0, Math.min(j, nz)) * (nx + 1) + Math.max(0, Math.min(i, nx));
     }
 
     /** Rewrites the floor from what soil is left. */
     private void shape() {
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
                 Vector2f p = site.toWorld(along(i), across(j));
                 positions.put(k * 3, p.x).put(k * 3 + 1, height(k)).put(k * 3 + 2, p.y);
                 Tint t = tint(LAYERS, k);
                 if (layer < LAYERS) {
                     t = tint(layer + 1, k).mix(tint(layer, k), Noise.smooth(0.08f, 0.45f, soil[k]));
                 }
+                if (filled > 0) { // every layer goes back in at once, all mixed up
+                    t = t.mix(tint(0, flecks[k]).mix(tint(2, flecks[k]), 0.5f * Noise.value(p.x * 9, p.y * 9, seed + 5)), Math.min(1, filled * 4));
+                }
                 colours.put(k * 4, tone(t.r())).put(k * 4 + 1, tone(t.g())).put(k * 4 + 2, tone(t.b())).put(k * 4 + 3, (byte) 255);
             }
         }
         float c = FastMath.cos(site.yaw());
         float s = FastMath.sin(site.yaw());
-        float dx = 2 * TrenchSite.HALF_X / NX;
-        float dz = 2 * TrenchSite.HALF_Z / NZ;
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
-                float slopeX = (y(Math.min(i + 1, NX), j) - y(Math.max(i - 1, 0), j)) / (2 * dx);
-                float slopeZ = (y(i, Math.min(j + 1, NZ)) - y(i, Math.max(j - 1, 0))) / (2 * dz);
+        float dx = 2 * site.halfX() / nx;
+        float dz = 2 * site.halfZ() / nz;
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
+                float slopeX = (y(Math.min(i + 1, nx), j) - y(Math.max(i - 1, 0), j)) / (2 * dx);
+                float slopeZ = (y(i, Math.min(j + 1, nz)) - y(i, Math.max(j - 1, 0))) / (2 * dz);
                 float length = FastMath.sqrt(1 + slopeX * slopeX + slopeZ * slopeZ);
                 normals.put(k * 3, (-slopeX * c - slopeZ * s) / length).put(k * 3 + 1, 1 / length)
                         .put(k * 3 + 2, (slopeX * s - slopeZ * c) / length);
@@ -455,7 +492,7 @@ public final class TrenchWorks {
     }
 
     private float y(int i, int j) {
-        return positions.get((j * (NX + 1) + i) * 3 + 1);
+        return positions.get((j * (nx + 1) + i) * 3 + 1);
     }
 
     private static byte tone(float f) {
@@ -481,7 +518,7 @@ public final class TrenchWorks {
             at = site.toLocal(ray.origin.x + ray.direction.x * reach, ray.origin.z + ray.direction.z * reach);
             y = height(nearest(at.x, at.y));
         }
-        return Math.abs(at.x) < TrenchSite.HALF_X + 0.12f && Math.abs(at.y) < TrenchSite.HALF_Z + 0.12f ? at : null;
+        return Math.abs(at.x) < site.halfX() + 0.12f && Math.abs(at.y) < site.halfZ() + 0.12f ? at : null;
     }
 
     /** The surface at this spot in the trench's own coordinates. */
@@ -495,8 +532,8 @@ public final class TrenchWorks {
     /** Scrapes soil away around a spot. @return how much came loose, roughly 0 to 1 */
     public float scrape(Vector2f at, float radius, float strength) {
         float freed = 0;
-        for (int j = 0, k = 0; j <= NZ; j++) {
-            for (int i = 0; i <= NX; i++, k++) {
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
                 float d = FastMath.sqrt(FastMath.sqr(along(i) - at.x) + FastMath.sqr(across(j) - at.y)) / radius;
                 if (d < 1 && soil[k] > 0) {
                     float bite = Math.min(soil[k], strength * (1 - d * d) * (0.75f + 0.5f * flecks[k]));
@@ -505,7 +542,18 @@ public final class TrenchWorks {
                 }
             }
         }
-        return freed / 40;
+        return freed * site.area() / (nx * nz) / (CELL * CELL) / 40;
+    }
+
+    /** Throws the spoil back in. @param progress 0 as it was dug, 1 level with the turf */
+    public void fill(float progress) {
+        filled = progress;
+        shape();
+    }
+
+    /** A spot on the turf over the trench, along its middle. @param t -1 at one end, 1 at the other */
+    public Vector3f above(float t) {
+        return onTurf(t * site.halfX(), 0, 0);
     }
 
     /** Lets the last crumbs go, everywhere at once. @return true when the layer is bare */
@@ -551,18 +599,20 @@ public final class TrenchWorks {
     /** Turf and topsoil thrown up along the whole length. */
     public void burst() {
         for (int i = -1; i <= 1; i++) {
-            spray.dig(surface(new Vector2f(i * 1.3f, 0)).addLocal(0, 0.05f, 0), true);
+            spray.dig(surface(new Vector2f(i * 0.65f * site.halfX(), 0)).addLocal(0, 0.05f, 0), true);
         }
     }
 
     /** Where to lean over it from: the long side nearest to {@code from}. */
     public Vector3f viewpoint(Vector3f from) {
         float side = site.toLocal(from.x, from.z).y < 0 ? -1 : 1;
-        return onTurf(0, side * (TrenchSite.HALF_Z + 0.55f), 2.35f);
+        float size = Math.max(site.halfX() / 2, site.halfZ() / 1.5f); // further back for a big one, on hands and knees for a small one
+        float back = 0.55f + 0.7f * Math.max(0, site.halfZ() - 1.5f); // or the near edge would drop out of sight
+        return onTurf(0, side * (site.halfZ() + back), 2.35f * Math.max(0.4f + 0.6f * size, size));
     }
 
     public Vector3f centre() {
-        return new Vector3f(site.x(), top(1, level[level.length / 2], level[level.length / 2]), site.z());
+        return new Vector3f(site.x(), top(1, level(0, 0), level(0, 0)), site.z());
     }
 
     /** A pointing trowel: tip at the origin, handle along +z, blade flat. */

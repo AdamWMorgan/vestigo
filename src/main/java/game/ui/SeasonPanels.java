@@ -120,7 +120,7 @@ public final class SeasonPanels {
         Font f = Style.font(Font.PLAIN, 21);
         float y = Style.paragraph(g, "The plough will go over and the turf will close. Come spring the meadow has something new to say.",
                 50, 134, ASK_W - 100, 29, f, Style.INK);
-        y = Style.paragraph(g, "Your journal, satchel, purse and map stay as they are. A finished trench is filled in. "
+        y = Style.paragraph(g, "Your journal, satchel, purse and map stay as they are. Finished trenches are filled in. "
                 + "One you are still digging waits for you.", 50, y + 8, ASK_W - 100, 29, f, Style.INK);
         Style.paragraph(g, "There is no hurry, and no way back to this season afterwards.", 50, y + 8, ASK_W - 100, 29,
                 Style.font(Font.ITALIC, 20), Style.FADED);

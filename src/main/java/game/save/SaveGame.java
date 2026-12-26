@@ -7,8 +7,9 @@ import java.util.List;
 public final class SaveGame {
     /** 2 added the purse and what was sold; 3 added trenches; 4 added what stays in them and the
      *  layer each find lay in; 5 added seasons; 6 added what the detector is fitted with;
-     *  7 tied trenches to the plan of the buried land. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 7;
+     *  7 tied trenches to the plan of the buried land; 8 let them be any size, anywhere, and filled in at
+     *  any time. Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 8;
 
     int version = VERSION;
     long seed;
@@ -49,7 +50,7 @@ public final class SaveGame {
         boolean cleaned;
         boolean sold;
         int soldFor;
-        /** The anomaly whose trench it came from, or empty if {@code BurialField} put it in the ground. */
+        /** The name of the trench it came from, or empty if {@code BurialField} put it in the ground. */
         String trench;
         /** The trench layer it lay in, or empty if it was dug up on its own. */
         String layer;
@@ -69,21 +70,26 @@ public final class SaveGame {
     }
 
     static final class Trench {
-        String anomaly;
+        /** Its own, e.g. "Trench 3". Until version 7 it was that of the anomaly it cut into. */
+        String name;
         float x;
         float z;
         float yaw;
+        /** In metres. */
+        float length;
+        float width;
         int paid;
         boolean begun;
         int layers;
-        boolean backfilled;
+        /** The season it was filled in, or 0 while it is open. */
+        long filled;
     }
 
     static final class Discovery {
         /** Its id in the plan of the land. */
         String part;
         String feature;
-        /** The anomalies whose trenches show some of it, and how much of the whole that comes to, 0 to 1. */
+        /** The names of the trenches that show some of it, and how much of the whole that comes to, 0 to 1. */
         List<String> trenches;
         float seen;
         String spot;

@@ -27,7 +27,6 @@ public final class WorldState extends BaseAppState {
 
     private Heightfield ground;
     private GrassBuilder grass;
-    private final long seed;
     private DigMap digs;
     private TrenchSites trenchSites;
     private Excavations excavations;
@@ -39,7 +38,6 @@ public final class WorldState extends BaseAppState {
     private FilterPostProcessor atmosphere;
 
     public WorldState(long seed) {
-        this.seed = seed;
         valley = new Valley(seed);
     }
 
@@ -62,7 +60,7 @@ public final class WorldState extends BaseAppState {
         coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
         workbench = new Workbench(am, ground, obstacles, terrain.turf(), grass.material());
         world.attachChild(workbench.node());
-        trenchSites = new TrenchSites(valley, ground, obstacles, seed);
+        trenchSites = new TrenchSites(valley, ground, obstacles);
 
         Geometry sky = SkyAndWater.sky(am);
         world.attachChild(sky);
@@ -125,7 +123,7 @@ public final class WorldState extends BaseAppState {
         return workbench;
     }
 
-    /** Where a trench would go, anomaly by anomaly. */
+    /** Where the ground allows a trench. */
     public TrenchSites trenchSites() {
         return trenchSites;
     }
@@ -138,13 +136,24 @@ public final class WorldState extends BaseAppState {
         return works;
     }
 
-    /** Fills a trench in and lays the turf back, which leaves a faint scar. @param works its pegs and soil, if they were ever set out */
-    public void backfill(TrenchSite site, TrenchWorks works) {
+    /**
+     * Fills a trench in and lays the turf back, scuffed until next spring and with a faint scar after that.
+     *
+     * @param works its pegs and soil, if they were ever set out
+     * @param fresh whether that happened this season
+     */
+    public void backfill(TrenchSite site, TrenchWorks works, boolean fresh) {
         if (works != null) {
             works.node().removeFromParent();
         }
         obstacles.fill(site);
-        digs.fill(site);
+        digs.fill(site, fresh);
+    }
+
+    /** Takes up the pegs and string of a trench nobody ever started. */
+    public void unpeg(TrenchSite site, TrenchWorks works) {
+        works.node().removeFromParent();
+        obstacles.fill(site);
     }
 
     /** Lets every hole and patch in the meadow grow over. Open trenches stay open. */

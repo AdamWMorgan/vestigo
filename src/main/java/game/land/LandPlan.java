@@ -19,8 +19,9 @@ import java.util.List;
 public final class LandPlan {
     /** Prefix for what an earlier version of the game had put at the bottom of a trench. */
     public static final String KEPT = "kept/";
-    /** Square metres that must lie inside a trench before anyone would notice. */
+    /** Square metres that must lie inside a trench before anyone would notice, or this share of a small one. */
     private static final float SLIVER = 0.3f;
+    private static final float SLIVER_SHARE = 0.12f;
 
     private final List<Part> parts;
     private final List<Deposit> deposits;
@@ -54,14 +55,14 @@ public final class LandPlan {
 
     /** Whatever a trench here cuts through at the bottom. */
     public List<Part> in(TrenchSite trench) {
-        List<Part> cut = new ArrayList<>(parts.stream().filter(p -> p.area(trench) >= SLIVER).toList());
+        List<Part> cut = new ArrayList<>(parts.stream().filter(p -> p.area(trench) >= Math.min(SLIVER, SLIVER_SHARE * trench.area())).toList());
         cut.removeIf(p -> !kept.contains(p) && kept.stream().anyMatch(k -> clash(p, k, trench)));
         return cut;
     }
 
     private static boolean clash(Part a, Part b, TrenchSite trench) {
-        for (float s = -TrenchSite.HALF_X; s <= TrenchSite.HALF_X; s += 0.2f) {
-            for (float t = -TrenchSite.HALF_Z; t <= TrenchSite.HALF_Z; t += 0.2f) {
+        for (float s = -trench.halfX(); s <= trench.halfX(); s += 0.2f) {
+            for (float t = -trench.halfZ(); t <= trench.halfZ(); t += 0.2f) {
                 Vector2f p = trench.toWorld(s, t);
                 if (a.covers(p.x, p.y) && b.covers(p.x, p.y)) {
                     return true;

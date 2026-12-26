@@ -32,8 +32,11 @@ import java.util.function.Consumer;
  * there is not decided here: a trench only opens a window on the {@link LandPlan} and the season's burials.
  */
 public final class Trenches {
-    // --- prices, in pounds: a careful player earns this from about ten ordinary finds ------
-    public static final int PRICE = 150;
+    // --- prices, in pounds: 4 x 3 m comes to 150, which a careful player earns from about ten ordinary finds ------
+    public static final int FEE = 30;
+    public static final int PER_SQUARE_METRE = 10;
+    /** What the smallest one comes to. */
+    public static final int CHEAPEST = FEE + Math.round(PER_SQUARE_METRE * TrenchSites.SMALLEST * TrenchSites.SMALLEST);
 
     /** Buried things this far outside the edge still belong to the trench: a hole there would break into it. */
     private static final float CLAIM = 0.55f;
@@ -88,12 +91,28 @@ public final class Trenches {
 
     /** Fills in every trench that has been dug to the bottom. The others wait, however long it takes. */
     public void backfill() {
-        for (Trench t : all) {
-            if (t.isFinished() && !t.backfilled) {
-                t.backfilled = true;
-                filled.forEach(l -> l.accept(t));
-            }
+        all.stream().filter(t -> t.isFinished() && !t.isBackfilled()).toList().forEach(this::close);
+    }
+
+    /** Fills a trench in for good. Whatever nobody dug in it stays where it is. */
+    public void fill(Trench trench) {
+        close(trench);
+        changed.run();
+    }
+
+    private void close(Trench trench) {
+        trench.filled = season;
+        filled.forEach(l -> l.accept(trench));
+    }
+
+    /** Takes back a trench whose turf was never lifted, and returns what was paid for it. */
+    public void takeUp(Trench trench) {
+        if (trench.isBegun() || !all.remove(trench)) {
+            return;
         }
+        finds.refund(trench.paid());
+        filled.forEach(l -> l.accept(trench));
+        changed.run();
     }
 
     /** Told of every trench as it appears, newly paid for or restored from an earlier visit. */
@@ -101,7 +120,7 @@ public final class Trenches {
         pegged.add(listener);
     }
 
-    /** Told of every trench that is filled in, just now or in an earlier visit. */
+    /** Told of every trench that is filled in, just now or in an earlier visit, and of pegs taken up again. */
     public void onFilled(Consumer<Trench> listener) {
         filled.add(listener);
     }
@@ -117,32 +136,44 @@ public final class Trenches {
 
     // --- paying ------------------------------------------------------------------------
 
-    /** The spot a trench here would take, or null where the ground allows none. */
-    public TrenchSite siteOf(Anomaly place) {
-        Trench dug = in(place);
-        return dug != null ? dug.site() : sites.of(place);
+    /** What a trench of this size costs. */
+    public static int price(TrenchSite site) {
+        return FEE + Math.round(PER_SQUARE_METRE * site.area());
     }
 
-    /** The one trench cut into this anomaly, or null. */
-    public Trench in(Anomaly place) {
-        String key = TrenchSites.key(zones, place);
-        return all.stream().filter(t -> t.site().anomaly().equals(key)).findFirst().orElse(null);
+    /** What stands in the way of a trench here, or null. */
+    public TrenchSites.Trouble trouble(TrenchSite site) {
+        return sites.trouble(site, all.stream().filter(t -> !t.isBackfilled()).map(Trench::site).toList());
+    }
+
+    /** The trench standing open at this spot, or null. */
+    public Trench at(float x, float z) {
+        return all.stream().filter(t -> !t.isBackfilled() && t.site().distance(x, z) <= 0).findFirst().orElse(null);
+    }
+
+    /** Whether any of this ground has been dug and filled in before. */
+    public boolean isFamiliar(TrenchSite site) {
+        return all.stream().anyMatch(t -> t.isBackfilled() && t.site().gap(site) < 0);
     }
 
     /** The sites of the trenches that go by these names. */
     public List<TrenchSite> sites(List<String> names) {
-        return all.stream().map(Trench::site).filter(s -> names.contains(s.anomaly())).toList();
+        return all.stream().map(Trench::site).filter(s -> names.contains(s.name())).toList();
     }
 
-    /** Pays for a trench and pegs it out, as one change. @return false, and nothing spent, if that cannot be done */
-    public boolean open(Anomaly place) {
-        TrenchSite site = siteOf(place);
-        if (site == null || in(place) != null || !finds.spend(PRICE)) {
-            return false;
+    /** Pays for a trench and pegs it out, as one change. @return the trench, or null, and nothing spent, if that cannot be done */
+    public Trench open(TrenchSite drawn) {
+        if (trouble(drawn) != null || !finds.spend(price(drawn))) {
+            return null;
         }
-        add(new Trench(site, PRICE));
+        int n = 1;
+        while (!sites(List.of("Trench " + n)).isEmpty()) {
+            n++;
+        }
+        Trench trench = new Trench(drawn.named("Trench " + n), price(drawn));
+        add(trench);
         changed.run();
-        return true;
+        return trench;
     }
 
     private void add(Trench trench) {
@@ -151,11 +182,11 @@ public final class Trenches {
     }
 
     /** Puts back a trench from an earlier visit, without announcing it as a change. */
-    public void restore(TrenchSite site, int paid, boolean begun, int layers, boolean backfilled) {
+    public void restore(TrenchSite site, int paid, boolean begun, int layers, long filled) {
         Trench trench = new Trench(site, paid);
         trench.begun = begun;
         trench.layers = layers;
-        trench.backfilled = backfilled;
+        trench.filled = filled;
         add(trench);
         if (trench.isFinished()) {
             catchUp(trench);
@@ -168,7 +199,7 @@ public final class Trenches {
         int after = entries.size();
         long when = season;
         for (int i = 0; i < entries.size(); i++) { // among the other finds from there, if there were any
-            if (entries.get(i).trench().equals(trench.site().anomaly())) {
+            if (entries.get(i).trench().equals(trench.site().name())) {
                 after = i + 1;
                 when = entries.get(i).season();
             }
@@ -227,8 +258,8 @@ public final class Trenches {
     /** In the trench's own coordinates, and just far enough from the edge to be seen whole. */
     private static Vector2f inside(TrenchSite site, float x, float z) {
         Vector2f p = site.toLocal(x, z);
-        p.x = Math.max(-TrenchSite.HALF_X + 0.15f, Math.min(TrenchSite.HALF_X - 0.15f, p.x));
-        p.y = Math.max(-TrenchSite.HALF_Z + 0.15f, Math.min(TrenchSite.HALF_Z - 0.15f, p.y));
+        p.x = Math.max(-site.halfX() + 0.15f, Math.min(site.halfX() - 0.15f, p.x));
+        p.y = Math.max(-site.halfZ() + 0.15f, Math.min(site.halfZ() - 0.15f, p.y));
         return p;
     }
 
@@ -242,8 +273,8 @@ public final class Trenches {
             return;
         }
         if (taken.add(find.laid.id())) {
-            finds.add(new FindLog.Entry(find.specimen, spot(trench.site().anomaly()), find.laid.x(), find.laid.z(), find.depthCm, true,
-                    trench.site().anomaly(), layer, find.laid.id(), season));
+            finds.add(new FindLog.Entry(find.specimen, spot(find.laid.x(), find.laid.z()), find.laid.x(), find.laid.z(), find.depthCm, true,
+                    trench.site().name(), layer, find.laid.id(), season));
         }
     }
 
@@ -269,9 +300,14 @@ public final class Trenches {
         return finds.discoveries().stream().filter(d -> d.part().equals(part.id())).findFirst().orElse(null);
     }
 
+    /** Whether any trench has shown some of this before. */
+    public boolean isKnown(Part part) {
+        return discovered(part) != null;
+    }
+
     public boolean isUncovered(Trench trench, Part part) {
         FindLog.Discovery known = discovered(part);
-        return known != null && known.trenches().contains(trench.site().anomaly());
+        return known != null && known.trenches().contains(trench.site().name());
     }
 
     /** Writes up what the trowel has just laid bare. @return false if there is nothing new to write up */
@@ -289,7 +325,7 @@ public final class Trenches {
         TrenchSite site = trench.site();
         FindLog.Discovery known = discovered(part);
         List<String> names = new ArrayList<>(known == null ? List.of() : known.trenches());
-        names.add(site.anomaly());
+        names.add(site.name());
         float seen = part.share(sites(names));
         if (known != null) {
             finds.widen(known, new FindLog.Discovery(known.part(), known.feature(), names, seen, known.spot(), known.x(), known.z(),
@@ -297,7 +333,7 @@ public final class Trenches {
             return;
         }
         Vector2f middle = middle(part, site);
-        finds.restore(new FindLog.Discovery(part.id(), part.feature(), names, seen, spot(site.anomaly()), middle.x, middle.y,
+        finds.restore(new FindLog.Discovery(part.id(), part.feature(), names, seen, spot(middle.x, middle.y), middle.x, middle.y,
                 part.heading(middle.x, middle.y), part.depthCm(), after, when));
     }
 
@@ -305,8 +341,8 @@ public final class Trenches {
     private static Vector2f middle(Part part, TrenchSite site) {
         Vector2f sum = new Vector2f();
         int n = 0;
-        for (float a = -TrenchSite.HALF_X; a <= TrenchSite.HALF_X; a += 0.1f) {
-            for (float b = -TrenchSite.HALF_Z; b <= TrenchSite.HALF_Z; b += 0.1f) {
+        for (float a = -site.halfX(); a <= site.halfX(); a += 0.1f) {
+            for (float b = -site.halfZ(); b <= site.halfZ(); b += 0.1f) {
                 Vector2f p = site.toWorld(a, b);
                 if (part.covers(p.x, p.y)) {
                     sum.addLocal(p);
@@ -320,8 +356,9 @@ public final class Trenches {
     // --- pots ------------------------------------------------------------------------------
 
     /**
-     * Pots whose every piece found so far has been cleaned, once the layers they lay in are finished. What was
-     * sold since still counts. More of a pot may lie beyond the edge of the trench.
+     * Pots that have come together. The pieces from one trench join in once its layer is finished and every one
+     * of them is clean; what was sold since still counts. More of a pot may lie beyond the edge, and when
+     * another trench finds it, the same pot gains those pieces too.
      */
     public List<Pot> pots() {
         Map<String, List<FindLog.Entry>> sherds = new LinkedHashMap<>();
@@ -333,8 +370,10 @@ public final class Trenches {
             }
         }
         List<Pot> pots = new ArrayList<>();
-        for (List<FindLog.Entry> pieces : sherds.values()) {
-            if (pieces.size() > 1 && pieces.stream().allMatch(e -> e.isCleaned() && isLayerFinished(e))) {
+        for (List<FindLog.Entry> found : sherds.values()) {
+            List<FindLog.Entry> pieces = found.stream().filter(e -> found.stream().filter(o -> o.trench().equals(e.trench()))
+                    .allMatch(o -> o.isCleaned() && isLayerFinished(o))).toList();
+            if (pieces.size() > 1) {
                 FindLog.Entry first = pieces.get(0);
                 pots.add(new Pot(catalog.vessel(first.definition().vessel()), Layer.valueOf(first.layer()), pieces));
             }
@@ -342,11 +381,19 @@ public final class Trenches {
         return pots;
     }
 
-    private boolean isLayerFinished(FindLog.Entry find) {
-        return all.stream().noneMatch(t -> t.site().anomaly().equals(find.trench()) && t.layers <= Layer.valueOf(find.layer()).ordinal());
+    /** How many pieces have found their place in a pot. It goes up whenever something new fits. */
+    public int fitted() {
+        return pots().stream().mapToInt(p -> p.sherds().size()).sum();
     }
 
-    private static FindSpot spot(String anomaly) {
-        return anomaly.startsWith("Hidden") ? FindSpot.MEADOW : anomaly.equals("Old field wall") ? FindSpot.OLD_WALL : FindSpot.EARTHWORK;
+    private boolean isLayerFinished(FindLog.Entry find) {
+        return all.stream().noneMatch(t -> t.site().name().equals(find.trench()) && !t.isBackfilled()
+                && t.layers <= Layer.valueOf(find.layer()).ordinal());
+    }
+
+    private FindSpot spot(float x, float z) {
+        Anomaly place = zones.anomalyAt(x, z);
+        return place == null || place instanceof Anomaly.Hidden ? FindSpot.MEADOW
+                : place.name().equals("Old field wall") ? FindSpot.OLD_WALL : FindSpot.EARTHWORK;
     }
 }

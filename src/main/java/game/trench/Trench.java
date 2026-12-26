@@ -9,7 +9,7 @@ public final class Trench {
     private final int paid;
     boolean begun;
     int layers;
-    boolean backfilled;
+    long filled;
 
     Trench(TrenchSite site, int paid) {
         this.site = site;
@@ -38,8 +38,13 @@ public final class Trench {
         return layers >= Layer.values().length;
     }
 
-    /** Dug out in an earlier season, filled in and grown over. The ground above is a field like any other. */
+    /** The season in which it was filled in, or 0 while it is open. */
+    public long filled() {
+        return filled;
+    }
+
+    /** Filled in and turfed over, dug to the bottom or not. The ground above is a field like any other. */
     public boolean isBackfilled() {
-        return backfilled && isFinished();
+        return filled > 0;
     }
 }

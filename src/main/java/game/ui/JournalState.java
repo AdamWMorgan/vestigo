@@ -30,6 +30,7 @@ import game.trench.Layer;
 import game.trench.Trenches;
 import game.world.Tint;
 import game.world.TrenchSite;
+import game.world.TrenchSites;
 import game.world.TrenchWorks;
 import game.world.WorldState;
 
@@ -44,6 +45,7 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** The field journal: every find on the left page, the story of the chosen one on the right. */
@@ -498,8 +500,9 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.text(g, "Uncovered, and left where it lies", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
         GameSession session = getState(GameSession.class);
         Part part = session.plan().part(d.part());
-        List<TrenchSite> trenches = session.trenches().sites(d.trenches());
-        TrenchSite axes = new TrenchSite("", d.x(), d.z(), d.yaw());
+        List<TrenchSite> all = session.trenches().sites(d.trenches());
+        List<TrenchSite> trenches = together(part, all);
+        TrenchSite axes = axes(d, part, trenches);
         boolean whole = d.seen() >= WHOLE;
         if (whole && f.halfX > Feature.FLOOR.halfX && Math.abs(part.length() - 2 * f.halfX) < 0.01f) {
             FeatureSketch.plan(g, f, RIGHT_X + (RIGHT_W - 84) / 2f, 228, RIGHT_W - 110);
@@ -511,8 +514,24 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         section(g, Layer.ROMAN.name(), d.depthCm());
         facts(g, new String[] {"Drawn", "Layer", "Depth", whole ? "Size" : "In view"}, new String[] {"From above", "Roman", d.depthCm() + " cm",
                 String.format("%.1f \u00d7 %.1f m", size.x, size.y)});
-        Style.text(g, "At the bottom of " + (trenches.size() > 1 ? "more than one trench " : "a trench ") + d.spot().label + "."
-                + (whole ? "" : " It runs on under the turf."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+        Style.text(g, trenches.size() < all.size() ? "The most you have seen of it. Another trench met it further along."
+                        : (trenches.size() > 1 ? "In your trenches " : "At the bottom of a trench ") + d.spot().label + "."
+                        + (whole ? "" : " It runs on under the turf."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+    }
+
+    /** Of several trenches that met the same thing, the neighbours that show most of it together. */
+    private static List<TrenchSite> together(Part part, List<TrenchSite> all) {
+        return TrenchSites.sideBySide(all).stream()
+                .max(Comparator.comparingDouble(g -> part.share(g))).orElse(List.of());
+    }
+
+    /** Which way to hold the paper for these trenches: along whatever they show. */
+    private static TrenchSite axes(FindLog.Discovery d, Part part, List<TrenchSite> trenches) {
+        if (trenches.stream().anyMatch(t -> t.distance(d.x(), d.z()) <= 0)) {
+            return new TrenchSite("", d.x(), d.z(), d.yaw());
+        }
+        TrenchSite first = trenches.get(0);
+        return new TrenchSite("", first.x(), first.z(), part.heading(first.x(), first.z()));
     }
 
     private static void heading(Graphics2D g, String title, String below, String note) {

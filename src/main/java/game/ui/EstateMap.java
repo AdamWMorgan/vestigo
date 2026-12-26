@@ -12,8 +12,10 @@ import game.land.LandPlan;
 import game.land.Part;
 import game.world.Anomaly;
 import game.trench.Trench;
+import game.trench.Trenches;
 import game.world.PropBuilder;
 import game.world.TrenchSite;
+import game.world.TrenchSites;
 import game.world.Valley;
 
 import java.awt.BasicStroke;
@@ -31,11 +33,8 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static game.world.Noise.fbm;
@@ -59,16 +58,19 @@ final class EstateMap {
     static final Rectangle2D PAY_BUTTON = new Rectangle2D.Float(SIDE_X, 640, SIDE_W, 46);
 
     /**
-     * What the player has picked out on the survey.
+     * What the player has picked out or drawn on the survey.
      *
-     * @param site   where a trench would go or already is, or null if there is no room for one
-     * @param place  what finds have shown it to be, or null while nobody can say
-     * @param trench the trench already there, or null
-     * @param asking waiting to hear whether to pay
+     * @param site     where a trench would go or already is
+     * @param trouble  why it cannot go there, or null
+     * @param place    what finds have shown it to be, or null while nobody can say
+     * @param trench   the trench already there, or null
+     * @param familiar some of this ground has been dug before
+     * @param asking   waiting to hear whether to pay
      */
-    record Enquiry(TrenchSite site, String place, Trench trench, int price, int purse, boolean asking) {
+    record Enquiry(TrenchSite site, TrenchSites.Trouble trouble, String place, Trench trench, boolean familiar, int price, int purse,
+                   boolean asking) {
         boolean canOpen() {
-            return site != null && trench == null && purse >= price;
+            return trouble == null && trench == null && purse >= price;
         }
     }
 
@@ -90,6 +92,8 @@ final class EstateMap {
     /** Metres between survey readings. */
     private static final float PULSE = 0.35f;
 
+    private static final float CLOSEST = 6;
+
     private static final Color WATER = new Color(0x7F9AA0);
     private static final Color SEPIA = new Color(0x6A3A20);
     /** Floors and ditches first, so that walls and hearths are drawn over them. */
@@ -104,6 +108,10 @@ final class EstateMap {
     private final Valley valley;
     private final BufferedImage parchment = parchment();
     private final LandPlan plan;
+    /** How much larger than the whole sheet things are drawn, and which corner of the land that shows. */
+    private float zoom = 1;
+    private float west = WEST;
+    private float north = NORTH;
     /** Flown once, in the background: a quarter of a million height readings take a moment. */
     private final CompletableFuture<BufferedImage> survey;
 
@@ -115,30 +123,102 @@ final class EstateMap {
         this.survey = CompletableFuture.supplyAsync(() -> fly(parts));
     }
 
-    static float mapX(float x) {
+    /** Where things lie on the whole sheet, before anyone looks closer. */
+    private static float mapX(float x) {
         return LEFT + (x - WEST) * U;
     }
 
-    static float mapY(float z) {
+    private static float mapY(float z) {
         return TOP + (z - NORTH) * U;
+    }
+
+    /** Where things lie on the sheet as it is shown now. */
+    float sheetX(float x) {
+        return LEFT + (x - west) * U * zoom;
+    }
+
+    float sheetY(float z) {
+        return TOP + (z - north) * U * zoom;
+    }
+
+    static boolean onSheet(float x, float y) {
+        return SHEET.contains(x, y);
+    }
+
+    /** Design units to a metre, as shown now. */
+    float metre() {
+        return U * zoom;
+    }
+
+    /** Looks closer, or from further off, without moving the spot under this point of the sheet. @return false if nothing changed */
+    boolean zoom(float x, float y, float factor) {
+        float next = Math.clamp(zoom * factor, 1, CLOSEST);
+        if (next == zoom || !SHEET.contains(x, y)) {
+            return false;
+        }
+        float wx = west + (x - LEFT) / (U * zoom);
+        float wz = north + (y - TOP) / (U * zoom);
+        zoom = next;
+        look(wx - (x - LEFT) / (U * zoom), wz - (y - TOP) / (U * zoom));
+        return true;
+    }
+
+    /** Slides the land along under the cursor, by so many design units. */
+    void slide(float dx, float dy) {
+        look(west - dx / (U * zoom), north - dy / (U * zoom));
+    }
+
+    void wholeSheet() {
+        zoom = 1;
+        look(WEST, NORTH);
+    }
+
+    private void look(float toWest, float toNorth) {
+        west = Math.clamp(toWest, WEST, WEST + ACROSS * (1 - 1 / zoom));
+        north = Math.clamp(toNorth, NORTH, NORTH + DOWN * (1 - 1 / zoom));
+    }
+
+    /** Lines grow thicker close up, but not as fast as what they surround. */
+    private BasicStroke pen(float width) {
+        return pen(width, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER);
+    }
+
+    private BasicStroke pen(float width, int cap, int join) {
+        return new BasicStroke(width / FastMath.pow(zoom, 0.75f), cap, join);
+    }
+
+    private BasicStroke pen(float width, int cap, int join, float limit, float[] dash, float phase) {
+        float k = FastMath.pow(zoom, 0.75f);
+        float[] shorter = dash.clone();
+        for (int i = 0; i < dash.length; i++) {
+            shorter[i] /= k;
+        }
+        return new BasicStroke(width / k, cap, join, limit, shorter, phase);
     }
 
     /** A little drawing of something uncovered, in sheet coordinates. */
     record Mark(Feature feature, float x, float y) {
     }
 
-    /** One for each kind of thing in each trench, in rows beside it and clear of the pins standing in it. */
-    static List<Mark> marks(List<FindLog.Discovery> discoveries) {
-        Map<String, FindLog.Discovery> first = new HashMap<>();
-        Map<String, Set<Feature>> shown = new HashMap<>();
+    /** One for each kind of thing in each group of trenches, in rows beside them and clear of the pins standing in it. */
+    List<Mark> marks(List<Trench> trenches, List<FindLog.Discovery> discoveries) {
         List<Mark> marks = new ArrayList<>();
-        for (FindLog.Discovery d : discoveries) {
-            String trench = d.trenches().get(0);
-            FindLog.Discovery anchor = first.computeIfAbsent(trench, k -> d);
-            Set<Feature> kinds = shown.computeIfAbsent(trench, k -> EnumSet.noneOf(Feature.class));
-            int n = kinds.size();
-            if (kinds.add(d.feature())) {
-                marks.add(new Mark(d.feature(), mapX(anchor.x()) + 26 + n % 3 * 26, mapY(anchor.z()) + 12 + n / 3 * 26));
+        for (List<TrenchSite> group : TrenchSites.sideBySide(trenches.stream().map(Trench::site).toList())) {
+            float x = 0;
+            float z = 0;
+            for (TrenchSite t : group) { // to the right of the whole group, level with the one furthest that way
+                float right = t.x() + t.halfX() * FastMath.abs(FastMath.cos(t.yaw())) + t.halfZ() * FastMath.abs(FastMath.sin(t.yaw()));
+                if (t == group.get(0) || right > x) {
+                    x = right;
+                    z = t.z();
+                }
+            }
+            int n = 0;
+            for (Feature f : Feature.values()) {
+                if (discoveries.stream().anyMatch(d -> d.feature() == f && group.stream().anyMatch(t -> d.trenches().contains(t.name())))) {
+                    marks.add(new Mark(f, sheetX(x) + 17 + n % 3 * 26, sheetY(z) + 12 + n / 3 * 26));
+                    n++;
+                }
             }
         }
         return marks;
@@ -155,8 +235,8 @@ final class EstateMap {
     }
 
     /** The spot on the land under a point on the sheet, or null off the edge of it. */
-    static Vector2f land(float x, float y) {
-        return SHEET.contains(x, y) ? new Vector2f(WEST + (x - LEFT) / U, NORTH + (y - TOP) / U) : null;
+    Vector2f land(float x, float y) {
+        return SHEET.contains(x, y) ? new Vector2f(west + (x - LEFT) / (U * zoom), north + (y - TOP) / (U * zoom)) : null;
     }
 
     /**
@@ -169,6 +249,10 @@ final class EstateMap {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
         g.clip(SHEET);
+        AffineTransform flat = g.getTransform();
+        g.translate(LEFT, TOP);
+        g.scale(zoom, zoom);
+        g.translate(-LEFT - (west - WEST) * U, -TOP - (north - NORTH) * U);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.drawImage(parchment, (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
         if (surveyed) {
@@ -194,21 +278,22 @@ final class EstateMap {
             trench(g, t);
         }
         uncovered(g, trenches, discoveries);
-        marks(discoveries).forEach(m -> FeatureSketch.mark(g, m.feature, m.x, m.y));
-        if (enquiry != null && enquiry.site != null) {
-            pickedOut(g, enquiry);
-        }
         bench(g);
+        g.setTransform(flat); // from here on, everything keeps its size however close we look
+        marks(trenches, discoveries).forEach(m -> FeatureSketch.mark(g, m.feature, m.x, m.y));
+        if (enquiry != null && enquiry.trench != null) {
+            pickedOut(g, enquiry.site);
+        }
         Font small = Style.font(Font.ITALIC, 17);
-        lettered(g, "Ford", mapX(valley.streamX(Valley.FORD_Z)) + 34, mapY(Valley.FORD_Z) - 14, small, Style.FADED);
-        lettered(g, "Gate", mapX(Valley.GATE.x) + 34, mapY(Valley.GATE.y) + 17, small, Style.FADED);
-        lettered(g, "Bench", mapX(Valley.BENCH.x) - 6, mapY(Valley.BENCH.y) - 17, small, Style.FADED);
+        lettered(g, "Ford", sheetX(valley.streamX(Valley.FORD_Z)) + 34, sheetY(Valley.FORD_Z) - 14, small, Style.FADED);
+        lettered(g, "Gate", sheetX(Valley.GATE.x) + 24 + 10 * zoom, sheetY(Valley.GATE.y) + 17, small, Style.FADED);
+        lettered(g, "Bench", sheetX(Valley.BENCH.x) - 6, sheetY(Valley.BENCH.y) - 5 - 12 * zoom, small, Style.FADED);
         for (BuriedArtefact b : buried) {
-            arrow(g, mapX(b.x), mapY(b.z), b.definition.material());
+            arrow(g, sheetX(b.x), sheetY(b.z), b.definition.material());
         }
         for (FindLog.Entry e : entries) {
             if (e.isCleaned()) {
-                pin(g, mapX(e.x()), mapY(e.z()), e.definition().material(), e.isSold());
+                pin(g, sheetX(e.x()), sheetY(e.z()), e.definition().material(), e.isSold());
             }
         }
         for (Anomaly place : valley.zones().all()) {
@@ -216,7 +301,7 @@ final class EstateMap {
                 name(g, place);
             }
         }
-        you(g, mapX(feet.x), mapY(feet.z), yaw);
+        you(g, sheetX(feet.x), sheetY(feet.z), yaw);
         g.setClip(clip);
         g.setStroke(new BasicStroke(1.4f));
         g.setColor(Style.alpha(Style.INK, 0.55f));
@@ -399,10 +484,10 @@ final class EstateMap {
         water.closePath();
         g.setColor(Style.alpha(WATER, surveyed ? 0.35f : 0.55f));
         g.fill(water);
-        g.setStroke(new BasicStroke(1.5f));
+        g.setStroke(pen(1.5f));
         g.setColor(Style.alpha(new Color(0x3F5A60), 0.8f));
         g.draw(water);
-        g.setStroke(new BasicStroke(0.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setStroke(pen(0.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(Style.alpha(new Color(0x3F5A60), 0.5f));
         for (int i = 0; i < 40; i++) { // a few strokes of current
             float z = NORTH + (i + hash(i, 1, 643)) * DOWN / 40;
@@ -430,12 +515,12 @@ final class EstateMap {
             g.draw(way);
             g.setColor(Style.alpha(Style.INK, 0.65f));
             Shape edges = new BasicStroke(10, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(way);
-            g.setStroke(new BasicStroke(1.1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {7, 4}, 0));
+            g.setStroke(pen(1.1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {7, 4}, 0));
             g.draw(edges);
         }
     }
 
-    private static void trees(Graphics2D g) {
+    private void trees(Graphics2D g) {
         for (int i = 0; i < PropBuilder.TREES.length; i++) {
             float[] t = PropBuilder.TREES[i];
             float cx = mapX(t[0]);
@@ -449,15 +534,15 @@ final class EstateMap {
             }
             g.setColor(new Color(105, 122, 68, 95));
             g.fill(crown);
-            g.setStroke(new BasicStroke(1.2f));
+            g.setStroke(pen(1.2f));
             g.setColor(Style.alpha(Style.INK, 0.6f));
             g.draw(crown);
             g.draw(new Line2D.Float(cx, cy + r * 0.35f, cx, cy + r * 0.8f));
         }
     }
 
-    private static void wall(Graphics2D g) {
-        g.setStroke(new BasicStroke(1));
+    private void wall(Graphics2D g) {
+        g.setStroke(pen(1));
         int n = 0;
         for (Vector2f[] run : Valley.WALL) {
             for (int i = 0; i + 1 < run.length; i++) {
@@ -480,14 +565,14 @@ final class EstateMap {
         }
     }
 
-    private static void fence(Graphics2D g) {
+    private void fence(Graphics2D g) {
         g.setColor(Style.alpha(Style.INK, 0.8f));
         for (Vector2f[] run : Valley.FENCE) {
             for (int i = 0; i + 1 < run.length; i++) {
-                g.setStroke(new BasicStroke(1.2f));
+                g.setStroke(pen(1.2f));
                 g.draw(new Line2D.Float(mapX(run[i].x), mapY(run[i].y), mapX(run[i + 1].x), mapY(run[i + 1].y)));
                 float length = run[i].distance(run[i + 1]);
-                g.setStroke(new BasicStroke(1.8f));
+                g.setStroke(pen(1.8f));
                 for (float s = 0; s <= length; s += 3.2f) {
                     Vector2f p = new Vector2f().interpolateLocal(run[i], run[i + 1], s / length);
                     g.draw(new Line2D.Float(mapX(p.x), mapY(p.y) - 4, mapX(p.x), mapY(p.y) + 3));
@@ -500,13 +585,13 @@ final class EstateMap {
         g.draw(new Line2D.Float(x - 10, y + 3, x + 10, y - 5));
     }
 
-    private static void bench(Graphics2D g) {
+    private void bench(Graphics2D g) {
         float x = mapX(Valley.BENCH.x);
         float y = mapY(Valley.BENCH.y);
         g.setColor(new Color(0x9A6B3C));
         g.fill(new Rectangle2D.Float(x - 9, y - 4, 18, 5));
         g.setColor(Style.INK);
-        g.setStroke(new BasicStroke(1.4f));
+        g.setStroke(pen(1.4f));
         g.draw(new Rectangle2D.Float(x - 9, y - 4, 18, 5));
         g.draw(new Line2D.Float(x - 7, y + 1, x - 7, y + 8));
         g.draw(new Line2D.Float(x + 7, y + 1, x + 7, y + 8));
@@ -516,16 +601,16 @@ final class EstateMap {
         g.draw(new Ellipse2D.Float(x + 4, y - 12, 7, 7));
     }
 
-    private static Vector2f onSheet(Vector2f land) {
+    private static Vector2f onMap(Vector2f land) {
         return new Vector2f(mapX(land.x), mapY(land.y));
     }
 
     private static Path2D outline(TrenchSite site) {
-        return FeatureSketch.outline(site, EstateMap::onSheet);
+        return FeatureSketch.outline(site, EstateMap::onMap);
     }
 
     private static Shape outline(Part part) {
-        return FeatureSketch.shape(part, EstateMap::onSheet, U);
+        return FeatureSketch.shape(part, EstateMap::onMap, U);
     }
 
     private static Color colour(Feature f) {
@@ -544,11 +629,11 @@ final class EstateMap {
         for (Trench t : trenches) {
             g.setClip(clip);
             g.clip(outline(t.site()));
-            discoveries.stream().filter(d -> d.trenches().contains(t.site().anomaly())).map(d -> plan.part(d.part())).sorted(BOTTOM_UP).forEach(p -> {
+            discoveries.stream().filter(d -> d.trenches().contains(t.site().name())).map(d -> plan.part(d.part())).sorted(BOTTOM_UP).forEach(p -> {
                 Shape shape = outline(p);
                 g.setColor(colour(p.feature()));
                 g.fill(shape);
-                g.setStroke(new BasicStroke(0.8f));
+                g.setStroke(pen(0.8f));
                 g.setColor(Style.alpha(Style.INK, 0.8f));
                 g.draw(shape);
             });
@@ -571,41 +656,92 @@ final class EstateMap {
     }
 
     /** String and pegs at first, filled in with bare earth once the turf is off, and a ghost of itself once it is back. */
-    private static void trench(Graphics2D g, Trench t) {
+    private void trench(Graphics2D g, Trench t) {
         Path2D cut = outline(t.site());
         if (t.isBackfilled()) {
-            g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] {4, 4}, 0));
+            g.setStroke(pen(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] {4, 4}, 0));
             g.setColor(Style.alpha(Style.INK, 0.6f));
             g.draw(cut);
             return;
         }
         g.setColor(t.isBegun() ? new Color(0x8A5A34) : Style.alpha(Style.CREAM, 0.75f));
         g.fill(cut);
-        g.setStroke(new BasicStroke(1.7f));
+        g.setStroke(pen(1.7f));
         g.setColor(Style.INK);
         g.draw(cut);
     }
 
-    private static void pickedOut(Graphics2D g, Enquiry enquiry) {
-        float x = mapX(enquiry.site.x());
-        float y = mapY(enquiry.site.z());
+    private void pickedOut(Graphics2D g, TrenchSite site) {
+        float x = sheetX(site.x());
+        float y = sheetY(site.z());
+        float r = 13 + metre() * FastMath.sqrt(site.halfX() * site.halfX() + site.halfZ() * site.halfZ());
         for (int pass = 0; pass < 2; pass++) {
             g.setColor(pass == 0 ? Style.alpha(Style.CREAM, 0.85f) : Style.RUST);
             float[] dash = {9, 6};
             g.setStroke(new BasicStroke(pass == 0 ? 5 : 2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, pass == 0 ? null : dash, 0));
-            g.draw(new Ellipse2D.Float(x - 27, y - 27, 54, 54));
+            g.draw(new Ellipse2D.Float(x - r, y - r, 2 * r, 2 * r));
         }
-        if (enquiry.trench == null) {
+    }
+
+    /** How far past the end of a drawn trench its knob sits, for turning it by. */
+    static final float KNOB = 20;
+
+    /**
+     * A trench still on paper, on a small sheet of its own that is laid over the map.
+     *
+     * @param metre   design units to a metre
+     * @param refused a few words on what is wrong with it, or empty
+     */
+    static void proposal(Graphics2D g, int size, TrenchSite site, float metre, String cost, String refused, boolean knob) {
+        TrenchSite here = new TrenchSite("", 0, 0, site.yaw(), site.halfX(), site.halfZ());
+        float mid = size / 2f;
+        Path2D shape = FeatureSketch.outline(here, p -> new Vector2f(mid + p.x * metre, mid + p.y * metre));
+        Color ink = refused.isEmpty() ? Style.INK : Style.RUST;
+        g.setColor(Style.alpha(refused.isEmpty() ? Style.CREAM : Style.RUST, 0.35f));
+        g.fill(shape);
+        g.setStroke(new BasicStroke(4.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(Style.alpha(Style.CREAM, 0.9f));
+        g.draw(shape);
+        g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] {7, 5}, 0));
+        g.setColor(ink);
+        g.draw(shape);
+        if (knob) {
+            Vector2f end = here.toWorld(site.halfX() * metre, 0);
+            Vector2f grip = here.toWorld(site.halfX() * metre + KNOB, 0);
             g.setStroke(new BasicStroke(1.6f));
-            g.setColor(Style.RUST);
-            g.draw(outline(enquiry.site));
+            g.draw(new Line2D.Float(mid + end.x, mid + end.y, mid + grip.x, mid + grip.y));
+            Ellipse2D ball = new Ellipse2D.Float(mid + grip.x - 6, mid + grip.y - 6, 12, 12);
+            g.setColor(Style.BRASS);
+            g.fill(ball);
+            g.setColor(ink);
+            g.draw(ball);
         }
+        Font figures = Style.font(Font.BOLD, 19);
+        Font words = Style.font(Font.ITALIC, 17);
+        String line = size(site) + "   " + cost;
+        float w = Math.max(Style.width(g, line, figures), Style.width(g, refused, words)) + 30;
+        float h = refused.isEmpty() ? 34 : 56;
+        float low = (float) shape.getBounds2D().getMaxY() + (knob ? KNOB + 14 : 14);
+        RoundRectangle2D label = new RoundRectangle2D.Float(mid - w / 2, low, w, h, 14, 14);
+        g.setColor(Style.alpha(Style.CREAM, 0.95f));
+        g.fill(label);
+        g.setStroke(new BasicStroke(1.2f));
+        g.setColor(Style.alpha(Style.INK, 0.5f));
+        g.draw(label);
+        Style.centred(g, line, mid, low + 24, figures, Style.INK);
+        if (!refused.isEmpty()) {
+            Style.centred(g, refused, mid, low + 46, words, Style.RUST);
+        }
+    }
+
+    static String size(TrenchSite site) {
+        return String.format("%.1f \u00d7 %.1f m", 2 * site.halfX(), 2 * site.halfZ());
     }
 
     // --- what the finds say ----------------------------------------------------------------
 
     /** The outline of a place: a few broken strokes at first, closing up as we grow surer. */
-    private static void ink(Graphics2D g, Anomaly place, float sure) {
+    private void ink(Graphics2D g, Anomaly place, float sure) {
         Path2D outline = new Path2D.Float();
         float daring = sure >= 1 ? 2 : lerp(0.34f, 0.66f, sure);
         contour(place, (ax, az, bx, bz) -> {
@@ -615,7 +751,7 @@ final class EstateMap {
             }
         });
         g.setColor(Style.alpha(SEPIA, lerp(0.40f, 0.92f, sure)));
-        g.setStroke(new BasicStroke(lerp(1.4f, 2.6f, sure), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setStroke(pen(lerp(1.4f, 2.6f, sure), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.draw(outline);
     }
 
@@ -668,7 +804,7 @@ final class EstateMap {
         return n + 2;
     }
 
-    private static void name(Graphics2D g, Anomaly place) {
+    private void name(Graphics2D g, Anomaly place) {
         float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         contour(place, (ax, az, bx, bz) -> {
             box[0] = Math.min(box[0], ax);
@@ -677,7 +813,7 @@ final class EstateMap {
             box[3] = Math.max(box[3], az);
         });
         boolean tall = box[3] - box[1] > box[2] - box[0]; // lettering sits above most things, but below a long thin one
-        lettered(g, place.name(), mapX((box[0] + box[2]) / 2), tall ? mapY(box[3]) + 22 : mapY(box[1]) - 9,
+        lettered(g, place.name(), sheetX((box[0] + box[2]) / 2), tall ? sheetY(box[3]) + 22 : sheetY(box[1]) - 9,
                 Style.font(Font.ITALIC, 21), SEPIA);
     }
 
@@ -766,7 +902,7 @@ final class EstateMap {
 
         String note = surveyed
                 ? "Flown at dusk with a laser. Shadows may be walls, ditches, or nothing but old ploughing. "
-                + "Click one to ask about a trench."
+                + "Drag out a trench wherever you like. The wheel looks closer, and the right button moves the map."
                 : entries.stream().noneMatch(FindLog.Entry::isCleaned)
                 ? "Clean a find at the bench and its place will be marked here."
                 : "Finds from one corner of a field sometimes have the same story to tell.";
@@ -786,33 +922,34 @@ final class EstateMap {
     }
 
     private static void enquire(Graphics2D g, Enquiry e) {
-        String place = e.place != null ? e.place : "Something under the turf";
+        String place = e.place != null ? e.place : e.trench != null ? "Your trench" : "A new trench";
         Font title = Style.snug(g, place, Style.font(Font.BOLD, 21), SIDE_W);
         Style.text(g, Style.fit(g, place, title, SIDE_W), SIDE_X, 516, title, Style.INK);
         Font f = Style.font(Font.PLAIN, 18);
-        if (e.site == null) {
-            Style.paragraph(g, "The ground here is no good for a trench: too steep, too wet or too crowded.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
-        } else if (e.trench != null) {
-            Style.paragraph(g, e.trench.isBackfilled() ? "You dug this one down to the clay, and the grass has grown back over it."
-                    : e.trench.isFinished() ? "You have dug this one down to the clay."
-                    : e.trench.isBegun() ? "Your trench is open here. Stand at the edge and press E to carry on."
+        if (e.trench != null) {
+            Style.paragraph(g, e.trench.isFinished() ? "Dug down to the clay. Press R beside it to fill it in, or leave it open to look at until the season ends."
+                    : e.trench.isBegun() ? "Your trench is open here. Stand at the edge and press E to carry on, or R to fill it in."
                     : "Your trench is pegged out here. Look for the string, and press E to start digging.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
         } else if (e.asking) {
-            Style.paragraph(g, "Pay " + Style.pounds(e.price) + " for one trench here? That leaves " + Style.pounds(e.purse - e.price)
+            Style.paragraph(g, "Pay " + Style.pounds(e.price) + " for a trench of " + size(e.site) + " here? That leaves " + Style.pounds(e.purse - e.price)
                     + " in your purse.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
             Style.button(g, SIDE_X, (float) PAY_BUTTON.getY(), SIDE_W, (float) PAY_BUTTON.getHeight(), "Yes, dig here", false, false);
             Style.button(g, SIDE_X, (float) ASK_BUTTON.getY(), SIDE_W, (float) ASK_BUTTON.getHeight(), "Not now", true, false);
         } else {
             Font figures = Style.font(Font.BOLD, 20);
-            Style.text(g, "A trench here", SIDE_X, 546, f, Style.INK);
+            Style.text(g, size(e.site), SIDE_X, 546, f, Style.INK);
             Style.right(g, Style.pounds(e.price), SIDE_X + SIDE_W, 546, figures, Style.INK);
             Style.text(g, "Your purse", SIDE_X, 573, f, Style.INK);
             Style.right(g, Style.pounds(e.purse), SIDE_X + SIDE_W, 573, figures, Style.INK);
-            if (e.canOpen()) {
+            if (e.trouble != null) {
+                Style.paragraph(g, e.trouble.why, SIDE_X, 607, SIDE_W, 24, Style.font(Font.ITALIC, 18), Style.RUST);
+            } else if (e.canOpen()) {
+                Style.paragraph(g, e.familiar ? "You have dug some of this ground before." : "Drag it to move it. Turn it by the knob, or with Q and E.",
+                        SIDE_X, 607, SIDE_W, 24, Style.font(Font.ITALIC, 18), Style.FADED);
                 Style.button(g, SIDE_X, (float) ASK_BUTTON.getY(), SIDE_W, (float) ASK_BUTTON.getHeight(), "Open a trench", true, false);
             } else {
-                Style.paragraph(g, "Another " + Style.pounds(e.price - e.purse) + " would do it. Clean a few more finds and sell them "
-                                + "from your journal. It has waited this long, and it isn\u2019t going anywhere.",
+                Style.paragraph(g, "Another " + Style.pounds(e.price - e.purse) + " would do it" + (e.purse >= Trenches.CHEAPEST ? ", and so would a smaller trench. " : ". ")
+                                + "Or sell a few more finds from your journal. The ground isn\u2019t going anywhere.",
                         SIDE_X, 607, SIDE_W, 24, Style.font(Font.ITALIC, 18), Style.FADED);
             }
         }

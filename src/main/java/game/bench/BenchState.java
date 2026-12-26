@@ -428,9 +428,9 @@ public final class BenchState extends BaseAppState implements ActionListener, An
         presenting = true;
         sinceFinish = 0;
         held.remove(BRUSH);
-        int pots = session.trenches().pots().size();
+        int pots = session.trenches().fitted();
         session.finds().clean(job.entry);
-        boolean mended = session.trenches().pots().size() > pots;
+        boolean mended = session.trenches().fitted() > pots;
         audio.reveal(mended ? Rarity.RARE : job.entry.definition().rarity());
         if (mended) {
             getState(HudState.class).hint("Those broken edges fit together. There is a pot in your journal");

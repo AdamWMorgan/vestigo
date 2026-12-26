@@ -131,7 +131,16 @@ public final class SaveSlot {
             throw new JsonParseException("something was taken that has no name");
         }
         for (SaveGame.Trench t : game.trenches) {
-            sound(t.x, t.z, t.yaw);
+            sound(t.x, t.z, t.yaw, t.length, t.width);
+            if (t.width < 0.5f || t.length < t.width || t.length > 10) {
+                throw new JsonParseException("a trench has an impossible size: " + t.length + " x " + t.width);
+            }
+            if (t.filled < 0 || t.filled > game.season) {
+                throw new JsonParseException("a trench was filled in during a season that has not come yet: " + t.filled);
+            }
+            if (game.trenches.stream().filter(o -> t.name.equals(o.name)).count() > 1) {
+                throw new JsonParseException("two trenches share the name " + t.name);
+            }
             if (t.layers < 0 || t.layers > TrenchWorks.LAYERS) {
                 throw new JsonParseException("a trench has an impossible number of layers dug: " + t.layers);
             }
@@ -192,6 +201,16 @@ public final class SaveSlot {
                     discovery.addProperty("part", LandPlan.KEPT + anomaly);
                     discovery.add("trenches", trenches);
                     discovery.addProperty("seen", 1);
+                });
+            }
+            case 7 -> { // from when every trench was the same size, and only winter ever filled one in
+                long season = json.get("season").getAsLong();
+                json.getAsJsonArray("trenches").forEach(t -> {
+                    JsonObject trench = t.getAsJsonObject();
+                    trench.add("name", trench.remove("anomaly"));
+                    trench.addProperty("length", 4);
+                    trench.addProperty("width", 3);
+                    trench.addProperty("filled", trench.remove("backfilled").getAsBoolean() ? Math.max(1, season - 1) : 0);
                 });
             }
             default -> throw new JsonParseException("there is no way up from version " + from);

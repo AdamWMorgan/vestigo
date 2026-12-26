@@ -26,6 +26,7 @@ import game.audio.AudioState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.ui.HudState;
 import game.ui.TrenchPanels;
 import game.world.Noise;
 import game.world.Shapes;
@@ -52,6 +53,10 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     /** Share of something at the bottom that must show before it is recognised. */
     private static final float PLAIN_TO_SEE = 0.72f;
     private static final float NEWS_SECONDS = 9;
+    /** How long a question about filling in a trench stays open. */
+    private static final float DOUBT_SECONDS = 9;
+    /** How much higher a hearth or kiln stands on flagstones than on bare clay, in metres. */
+    private static final float ON_FLOOR = 0.03f;
 
     private static final String USE = "trench.use";
     private static final String DIG = "trench.dig";
@@ -86,6 +91,9 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     /** Something worth saying instead of the usual advice, for a while. */
     private String news = "";
     private float newsLeft;
+    /** An unfinished trench the player may want filled in, and how long ago they were asked. */
+    private Trench doubted;
+    private float doubt;
 
     @Override
     protected void initialize(Application app) {
@@ -116,7 +124,12 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private void fill(Trench t) {
-        world.backfill(t.site(), works.remove(t));
+        TrenchWorks w = works.remove(t);
+        if (t.isBackfilled()) {
+            world.backfill(t.site(), w, t.filled() == session.season());
+        } else {
+            world.unpeg(t.site(), w);
+        }
         cuts.remove(t);
         if (t == trench) {
             trench = null;
@@ -127,15 +140,20 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         w.open(t.layers());
         cuts.put(t, session.trenches().cuts(t));
         for (Part part : cuts.get(t)) {
-            w.mark(part.id(), part::distance, part.feature().rise, part.feature() == Feature.DITCH);
+            float rise = part.feature().rise;
+            if (part.feature() == Feature.HEARTH || part.feature() == Feature.KILN) { // built on top of a floor, if there is one
+                TrenchSite middle = part.frame();
+                rise += cuts.get(t).stream().anyMatch(p -> p.feature() == Feature.FLOOR && p.covers(middle.x(), middle.z())) ? ON_FLOOR : 0;
+            }
+            w.mark(part.id(), part::distance, rise, part.feature() == Feature.DITCH);
             if (!part.feature().meshKey.isEmpty()) {
-                lay(part, t.site(), w);
+                lay(part, t.site(), w, rise);
             }
         }
     }
 
     /** Fills a part of the plan with as many copies of its model as it takes, but only where this trench could show them. */
-    private void lay(Part part, TrenchSite site, TrenchWorks w) {
+    private void lay(Part part, TrenchSite site, TrenchWorks w, float rise) {
         Feature f = part.feature();
         TrenchSite axes = part.frame();
         float halfX = part.length() / 2;
@@ -153,24 +171,81 @@ public final class TrenchState extends BaseAppState implements ActionListener {
                 model.attachChild(session.registry().feature(f));
                 model.setLocalScale(hx / f.halfX, 1, hz / f.halfZ);
                 boolean about = along * across > 1 && Noise.hash(i, j, part.id().hashCode()) < 0.5f; // so that no pattern repeats
-                w.plant(model, site.toLocal(p.x, p.y), axes.yaw() - site.yaw() + (about ? FastMath.PI : 0), f.rise);
+                w.plant(model, site.toLocal(p.x, p.y), axes.yaw() - site.yaw() + (about ? FastMath.PI : 0), rise);
             }
         }
     }
 
     /** The unfinished trench the player is standing at and looking into, or null. */
     public Trench withinReach() {
+        Trench here = beside();
+        return here == null || here.isFinished() ? null : here;
+    }
+
+    /** The open trench the player is standing at and looking into, finished or not, or null. */
+    public Trench beside() {
         if (works.isEmpty() || !mode.isPlaying() || lean > 0.3f || !getState(ExcavationState.class).isIdle()) {
             return null;
         }
         Vector3f gaze = getState(ExcavationState.class).gazeOnGround(REACH);
         Vector3f feet = player.feet();
         for (Trench t : works.keySet()) {
-            if (gaze != null && !t.isFinished() && t.site().distance(gaze.x, gaze.z) < 0.25f && t.site().distance(feet.x, feet.z) < 1.8f) {
+            if (gaze != null && t.site().distance(gaze.x, gaze.z) < 0.25f && t.site().distance(feet.x, feet.z) < 1.8f) {
                 return t;
             }
         }
         return null;
+    }
+
+    // --- filling in --------------------------------------------------------------------
+
+    /**
+     * Asks to fill in the trench the player is looking at. One that is not finished takes a second word, though
+     * nothing is said of whether more lies in it. {@link ExcavationState} does the work.
+     *
+     * @return the trench to fill in now, or null
+     */
+    public Trench askToFill() {
+        Trench here = beside();
+        if (here == null || here.isFinished()) {
+            return here;
+        }
+        if (here != doubted) {
+            doubted = here;
+            doubt = 0;
+            getState(HudState.class).hint(here.isBegun()
+                    ? "You haven't dug this one to the bottom. Fill it in anyway? Whatever soil is left stays as it is"
+                    : "Take up the pegs? The turf is untouched, so your money comes back", DOUBT_SECONDS);
+            return null;
+        }
+        if (doubt < 0.5f) { // the same tap twice is not an answer
+            return null;
+        }
+        doubted = null;
+        getState(HudState.class).hint("", 0);
+        if (here.isBegun()) {
+            return here;
+        }
+        session.trenches().takeUp(here);
+        audio.coins();
+        return null;
+    }
+
+    /** What the keys would do at the trench the player is looking at, or nothing. */
+    public String prompt() {
+        Trench here = beside();
+        if (here == null) {
+            return "";
+        }
+        if (here == doubted) {
+            return here.isBegun() ? "[R] Yes, fill it in" : "[R] Yes, take them up";
+        }
+        return here.isFinished() ? "[R] Fill in the trench"
+                : here.isBegun() ? "[E] Carry on digging   \u00b7   [R] Fill it in" : "[E] Start digging   \u00b7   [R] Take up the pegs";
+    }
+
+    public TrenchWorks works(Trench t) {
+        return works.get(t);
     }
 
     @Override
@@ -195,6 +270,10 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     @Override
     public void update(float tpf) {
         float dt = Math.min(tpf, 0.05f);
+        doubt += dt;
+        if (doubted != null && (doubt > DOUBT_SECONDS || beside() != doubted)) {
+            doubted = null;
+        }
         boolean wanted = mode.mode() == ModeState.Mode.TRENCH;
         if (wanted != leaning) {
             leaning = wanted;
@@ -266,10 +345,10 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             if (here.layer() == TrenchWorks.LAYERS - 1) {
                 uncover(cuts.get(trench));
             }
-            int pots = session.trenches().pots().size();
+            int pots = session.trenches().fitted();
             session.trenches().finishLayer(trench);
             audio.crumble();
-            if (session.trenches().pots().size() > pots) {
+            if (session.trenches().fitted() > pots) {
                 tell("The broken edges fit! There is a pot in your journal");
             }
         } else if (busy && here.layer() == TrenchWorks.LAYERS - 1) {
@@ -278,7 +357,13 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private void uncover(List<Part> parts) {
-        List<String> found = parts.stream().filter(p -> session.trenches().uncover(trench, p)).map(p -> p.feature().phrase).distinct().toList();
+        List<String> found = new ArrayList<>();
+        for (Part p : parts) {
+            String phrase = (session.trenches().isKnown(p) ? "more of " : "") + p.feature().phrase;
+            if (session.trenches().uncover(trench, p) && !found.contains(phrase)) {
+                found.add(phrase);
+            }
+        }
         if (!found.isEmpty()) {
             audio.reveal(Rarity.TREASURE);
             String things = found.size() == 1 ? found.get(0)

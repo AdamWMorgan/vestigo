@@ -59,8 +59,8 @@ public final class GameSession extends BaseAppState {
      * All of it happens between two frames, and only then is anyone told, so nobody ever sees or saves half of it.
      */
     public void nextSeason() {
-        getState(WorldState.class).heal();
         trenches.backfill();
+        getState(WorldState.class).heal(); // after that, so the turf has the winter to knit
         season++;
         bury();
         seasonListeners.forEach(Runnable::run);

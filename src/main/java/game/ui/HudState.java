@@ -36,7 +36,7 @@ public final class HudState extends BaseAppState {
     private static final int CARD_H = 214;
     private static final int HINT_W = 860;
     private static final int HINT_H = 62;
-    private static final int PROMPT_W = 380;
+    private static final int PROMPT_W = 480;
     private static final int PROMPT_H = 44;
     private static final float CARD_SECONDS = 6.5f;
     private static final String WELCOME = "WASD to walk   \u00b7   mouse to look   \u00b7   follow the beeps, then press E or click to dig";
@@ -200,10 +200,10 @@ public final class HudState extends BaseAppState {
         if (getState(BenchState.class).isWithinReach()) {
             text = "[E] Use Restoration Bench";
             waiting = session.finds().uncleaned().size();
-        } else if (getState(TrenchState.class).withinReach() != null) {
-            text = getState(TrenchState.class).withinReach().isBegun() ? "[E] Carry on digging" : "[E] Start digging the trench";
         } else if (mode.isPlaying() && getState(ExcavationState.class).refillable() != null) {
             text = "[R] Refill turf";
+        } else if (getState(TrenchState.class).beside() != null) {
+            text = getState(TrenchState.class).prompt();
         } else if (getState(SeasonState.class).isAtGate()) {
             text = "[E] End the season";
         }

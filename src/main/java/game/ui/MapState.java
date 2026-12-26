@@ -7,9 +7,13 @@ import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.AnalogListener;
 import com.jme3.input.controls.KeyTrigger;
+import com.jme3.input.controls.MouseAxisTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import game.FindArrows;
@@ -19,8 +23,11 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.player.PlayerState;
+import game.trench.Trench;
 import game.trench.Trenches;
 import game.world.Anomaly;
+import game.world.TrenchSite;
+import game.world.TrenchSites;
 import game.world.Valley;
 import game.world.WorldState;
 
@@ -28,14 +35,27 @@ import java.awt.Font;
 import java.util.List;
 
 /**
- * Unrolls the estate map, switches it to the aerial survey, and names whatever the cursor rests on. On the
- * survey, a click on something promising asks about a trench there.
+ * Unrolls the estate map, switches it to the aerial survey, and names whatever the cursor rests on. The wheel
+ * looks closer and the right button slides the sheet. On the survey, dragging draws a trench: from then on it can
+ * be moved, turned and paid for.
  */
-public final class MapState extends BaseAppState implements ActionListener {
+public final class MapState extends BaseAppState implements ActionListener, AnalogListener {
     private static final String SURVEY = "map.survey";
     private static final String CLICK = "map.click";
-    /** How far from a smudge a click may land, in metres: they are drawn vaguely, after all. */
+    private static final String SLIDE = "map.slide";
+    private static final String CLOSER = "map.closer";
+    private static final String FURTHER = "map.further";
+    private static final String TURN_LEFT = "map.turnleft";
+    private static final String TURN_RIGHT = "map.turnright";
+    /** How far outside a place a trench may lie, in metres, and still go by its name. */
     private static final float NEAR_ENOUGH = 3.5f;
+    /** A trench drawn this close to another starts out in line with it. */
+    private static final float NEIGHBOUR = 8;
+    private static final float WHEEL = 1.35f;
+    /** Design units the cursor must travel before a click becomes a drag. */
+    private static final float DRAG = 4;
+    private static final int SKETCH = 520;
+    private static final float QUARTER = FastMath.HALF_PI;
     private static final int LABEL_W = 420;
     private static final int LABEL_H = 74;
 
@@ -48,8 +68,26 @@ public final class MapState extends BaseAppState implements ActionListener {
     private GameSession session;
     private boolean open;
     private boolean surveyed;
-    /** Picked out on the survey, or null. */
-    private Anomaly picked;
+    /** What the mouse is busy with. */
+    private enum Drag {
+        NONE, PRESSED, DRAWING, MOVING, TURNING, SLIDING
+    }
+
+    private Drag drag = Drag.NONE;
+    private final Vector2f pressedAt = new Vector2f();
+    /** Where on the land the drag began or, when moving, how far that was from the middle of the trench. */
+    private Vector2f from;
+    /** Which way the next trench is drawn, and how large it is if the player only clicks. */
+    private float turn;
+    private float sizeX = 4;
+    private float sizeZ = 3;
+    /** A trench drawn but not paid for, or null, and why it cannot go there, or null. */
+    private TrenchSite drawn;
+    private TrenchSites.Trouble trouble;
+    /** An open trench picked out on the survey, or null. */
+    private Trench picked;
+    private PaintedPanel sketch;
+    private String sketchPainted = "";
     /** Asked to open a trench there, and waiting to hear if that was meant. */
     private boolean asking;
     private boolean arrowsShown;
@@ -67,6 +105,9 @@ public final class MapState extends BaseAppState implements ActionListener {
         sheet = new PaintedPanel("Estate map", app.getAssetManager());
         label = new PaintedPanel("Map label", app.getAssetManager());
         label.setOpacity(0);
+        sketch = new PaintedPanel("Trench sketch", app.getAssetManager());
+        sketch.setOpacity(0);
+        node.attachChild(sketch);
         node.attachChild(sheet);
         node.attachChild(label);
         session.finds().onClean(this::learn);
@@ -74,7 +115,12 @@ public final class MapState extends BaseAppState implements ActionListener {
         InputManager in = app.getInputManager();
         in.addMapping(SURVEY, new KeyTrigger(KeyInput.KEY_L));
         in.addMapping(CLICK, new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
-        in.addListener(this, SURVEY, CLICK);
+        in.addMapping(SLIDE, new MouseButtonTrigger(MouseInput.BUTTON_RIGHT));
+        in.addMapping(CLOSER, new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
+        in.addMapping(FURTHER, new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
+        in.addMapping(TURN_LEFT, new KeyTrigger(KeyInput.KEY_Q));
+        in.addMapping(TURN_RIGHT, new KeyTrigger(KeyInput.KEY_E));
+        in.addListener(this, SURVEY, CLICK, SLIDE, CLOSER, FURTHER, TURN_LEFT, TURN_RIGHT);
     }
 
     /** Back in the field, a word to say the map has something new on it. */
@@ -98,60 +144,243 @@ public final class MapState extends BaseAppState implements ActionListener {
 
     @Override
     public void onAction(String name, boolean pressed, float tpf) {
-        if (!pressed || !open) {
+        if (!open) {
             return;
         }
         Vector2f at = cursor();
-        if (name.equals(SURVEY) || EstateMap.SURVEY_BUTTON.contains(at.x, at.y)) {
-            surveyed = !surveyed;
-            picked = null;
-            asking = false;
-            getState(AudioState.class).page();
-            paint();
-        } else if (surveyed) {
-            enquire(at);
+        if (!pressed) {
+            if (name.equals(CLICK) || name.equals(SLIDE) && drag == Drag.SLIDING) {
+                release();
+            }
+            return;
+        }
+        if (drag != Drag.NONE) {
+            return; // one thing at a time
+        }
+        switch (name) {
+            case CLOSER, FURTHER -> {
+            }
+            case SLIDE -> {
+                if (EstateMap.onSheet(at.x, at.y)) {
+                    drag = Drag.SLIDING;
+                    pressedAt.set(at);
+                }
+            }
+            case TURN_LEFT, TURN_RIGHT -> {
+                if (drawn != null && !asking) {
+                    turn(drawn.yaw() + (name.equals(TURN_LEFT) ? 1 : -1) * 5 * FastMath.DEG_TO_RAD);
+                    paint();
+                }
+            }
+            default -> {
+                if (name.equals(SURVEY) || EstateMap.SURVEY_BUTTON.contains(at.x, at.y)) {
+                    surveyed = !surveyed;
+                    forget();
+                    getState(AudioState.class).page();
+                    paint();
+                } else if (surveyed) {
+                    press(at);
+                }
+            }
         }
     }
 
-    private void enquire(Vector2f at) {
+    @Override
+    public void onAnalog(String name, float value, float tpf) {
+        if (!open || drag != Drag.NONE) {
+            return;
+        }
+        Vector2f at = cursor();
+        if (map.zoom(at.x, at.y, name.equals(CLOSER) ? WHEEL : 1 / WHEEL)) {
+            paint();
+        }
+    }
+
+    private void forget() {
+        drawn = null;
+        trouble = null;
+        picked = null;
+        asking = false;
+        drag = Drag.NONE;
+    }
+
+    // --- drawing a trench ----------------------------------------------------------------
+
+    private void press(Vector2f at) {
         EstateMap.Enquiry enquiry = enquiry();
         if (asking) {
             asking = false;
-            if (EstateMap.PAY_BUTTON.contains(at.x, at.y) && session.trenches().open(picked)) {
-                getState(AudioState.class).coins();
-            }
-        } else if (enquiry != null && enquiry.canOpen() && EstateMap.ASK_BUTTON.contains(at.x, at.y)) {
-            asking = true;
-        } else {
-            Vector2f spot = EstateMap.land(at.x, at.y);
-            if (spot == null) {
-                return;
-            }
-            Anomaly before = picked;
-            picked = null;
-            float nearest = NEAR_ENOUGH;
-            for (Anomaly place : valley.zones().all()) {
-                float away = place.distance(spot.x, spot.y);
-                if (away < nearest) {
-                    nearest = away;
-                    picked = place;
+            if (EstateMap.PAY_BUTTON.contains(at.x, at.y)) {
+                Trench paid = session.trenches().open(drawn);
+                if (paid != null) {
+                    getState(AudioState.class).coins();
+                    forget();
+                    picked = paid;
                 }
             }
-            if (picked == before) {
-                return;
+            paint();
+            return;
+        }
+        if (enquiry != null && enquiry.canOpen() && EstateMap.ASK_BUTTON.contains(at.x, at.y)) {
+            asking = true;
+            paint();
+            return;
+        }
+        Vector2f spot = map.land(at.x, at.y);
+        if (spot == null) {
+            return;
+        }
+        pressedAt.set(at);
+        from = spot;
+        drag = Drag.PRESSED;
+        if (drawn != null) {
+            Vector2f knob = drawn.toWorld(drawn.halfX() + EstateMap.KNOB / map.metre(), 0);
+            if (at.distance(new Vector2f(map.sheetX(knob.x), map.sheetY(knob.y))) < 13) {
+                drag = Drag.TURNING;
+            } else if (drawn.distance(spot.x, spot.y) < 3 / map.metre()) {
+                drag = Drag.MOVING;
+                from = spot.subtract(drawn.x(), drawn.z());
             }
         }
-        paint();
+    }
+
+    /** Follows the cursor for as long as the button is down. */
+    private void follow() {
+        Vector2f at = cursor();
+        if (drag == Drag.SLIDING) {
+            if (at.distance(pressedAt) > 0.5f) {
+                map.slide(at.x - pressedAt.x, at.y - pressedAt.y);
+                pressedAt.set(at);
+                paint();
+            }
+            return;
+        }
+        Vector2f spot = map.land(at.x, at.y);
+        if (drag == Drag.NONE || spot == null) {
+            return;
+        }
+        if (drag == Drag.PRESSED && at.distance(pressedAt) > DRAG) {
+            drag = Drag.DRAWING;
+            picked = null;
+            line(from);
+        }
+        switch (drag) {
+            case DRAWING -> {
+                Vector2f across = new TrenchSite("", from.x, from.y, turn).toLocal(spot.x, spot.y);
+                float x = tenths(Math.abs(across.x), TrenchSites.LONGEST);
+                float z = tenths(Math.abs(across.y), TrenchSites.LONGEST);
+                if (x >= z) {
+                    z = Math.min(z, TrenchSites.WIDEST);
+                } else {
+                    x = Math.min(x, TrenchSites.WIDEST);
+                }
+                sizeX = x;
+                sizeZ = z;
+                Vector2f middle = new TrenchSite("", from.x, from.y, turn)
+                        .toWorld(Math.copySign(x / 2, across.x), Math.copySign(z / 2, across.y));
+                propose(TrenchSite.drawn("", middle.x, middle.y, turn, x, z));
+            }
+            case MOVING -> propose(new TrenchSite("", spot.x - from.x, spot.y - from.y, drawn.yaw(), drawn.halfX(), drawn.halfZ()));
+            case TURNING -> {
+                if (spot.distance(new Vector2f(drawn.x(), drawn.z())) > 0.3f) {
+                    turn(FastMath.atan2(drawn.z() - spot.y, spot.x - drawn.x()));
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void release() {
+        if (drag == Drag.PRESSED) { // only a click: look at what is there, or lay one out ready made
+            Trench there = session.trenches().at(from.x, from.y);
+            picked = there;
+            drawn = null;
+            if (there == null) {
+                line(from);
+                propose(TrenchSite.drawn("", from.x, from.y, turn, sizeX, sizeZ));
+            }
+        }
+        if (drag != Drag.NONE) {
+            drag = Drag.NONE;
+            paint();
+        }
+    }
+
+    /** Lines the next trench up with the nearest one, so that two side by side meet squarely. */
+    private void line(Vector2f spot) {
+        float nearest = NEIGHBOUR;
+        for (Trench t : session.trenches().all()) {
+            float away = t.site().distance(spot.x, spot.y);
+            if (away < nearest) {
+                nearest = away;
+                turn = t.site().yaw();
+            }
+        }
+        // Of the four ways round that look alike, the one closest to level, so that sideways on the sheet stays sideways.
+        turn -= Math.round(turn / QUARTER) * QUARTER;
+    }
+
+    private void turn(float yaw) {
+        turn = yaw;
+        if (sizeX < sizeZ) { // it is drawn from here on with its long side first
+            float swap = sizeX;
+            sizeX = sizeZ;
+            sizeZ = swap;
+        }
+        propose(new TrenchSite("", drawn.x(), drawn.z(), yaw, drawn.halfX(), drawn.halfZ()));
+    }
+
+    private void propose(TrenchSite site) {
+        drawn = site;
+        trouble = session.trenches().trouble(site);
+    }
+
+    /** Whole tenths of a metre, and never too small to dig in. */
+    private static float tenths(float metres, float most) {
+        return Math.clamp(Math.round(metres * 10) / 10f, TrenchSites.SMALLEST, most);
+    }
+
+    /** Keeps the drawn trench on the map up to date, without painting the whole sheet again. */
+    private void updateSketch() {
+        float x = drawn == null ? 0 : map.sheetX(drawn.x());
+        float y = drawn == null ? 0 : map.sheetY(drawn.z());
+        boolean shown = drawn != null && EstateMap.onSheet(x, y);
+        sketch.setOpacity(shown ? 1 : 0);
+        if (!shown) {
+            return;
+        }
+        String cost = Style.pounds(Trenches.price(drawn));
+        String refused = trouble == null ? "" : trouble.brief;
+        boolean knob = drag != Drag.DRAWING;
+        float metre = map.metre();
+        TrenchSite site = drawn;
+        String state = site.yaw() + "/" + site.halfX() + "/" + site.halfZ() + "/" + refused + "/" + knob + "/" + metre + "/" + scale;
+        if (!state.equals(sketchPainted)) {
+            sketchPainted = state;
+            sketch.paint(SKETCH, SKETCH, scale, g -> EstateMap.proposal(g, SKETCH, site, metre, cost, refused, knob));
+        }
+        Vector3f corner = sheet.getLocalTranslation();
+        sketch.at(corner.x + (x - SKETCH / 2f) * scale, corner.y + (EstateMap.H - y - SKETCH / 2f) * scale, 12);
     }
 
     /** What the margin should say about the picked place. It has a name only once finds have given it one. */
     private EstateMap.Enquiry enquiry() {
-        if (picked == null) {
+        TrenchSite site = picked != null ? picked.site() : drawn;
+        if (site == null) {
             return null;
         }
-        boolean known = EstateMap.certainty(picked, session.finds().entries()) >= 1;
-        return new EstateMap.Enquiry(session.trenches().siteOf(picked), known ? picked.name() : null, session.trenches().in(picked),
-                Trenches.PRICE, session.finds().purse(), asking);
+        String known = null;
+        float nearest = NEAR_ENOUGH;
+        for (Anomaly place : valley.zones().all()) {
+            float away = place.distance(site.x(), site.z());
+            if (away < nearest && EstateMap.certainty(place, session.finds().entries()) >= 1) {
+                nearest = away;
+                known = place.name();
+            }
+        }
+        return new EstateMap.Enquiry(site, trouble, known, picked, session.trenches().isFamiliar(site), Trenches.price(site),
+                session.finds().purse(), asking);
     }
 
     /** Mouse position in the sheet's own design units, from its top left corner. */
@@ -169,8 +398,8 @@ public final class MapState extends BaseAppState implements ActionListener {
         boolean wanted = mode.mode() == ModeState.Mode.MAP;
         if (wanted != open) {
             open = wanted;
-            picked = null;
-            asking = false;
+            forget();
+            map.wholeSheet();
             getState(AudioState.class).page();
             if (open) {
                 ((SimpleApplication) getApplication()).getGuiNode().attachChild(node);
@@ -184,6 +413,8 @@ public final class MapState extends BaseAppState implements ActionListener {
             if (cam.getWidth() != width || cam.getHeight() != height || arrowsShown != showsBuried()) {
                 paint();
             }
+            follow();
+            updateSketch();
             updateLabel();
         }
     }
@@ -216,8 +447,11 @@ public final class MapState extends BaseAppState implements ActionListener {
         float nearest = 14;
         String title = "";
         String detail = "";
+        if (drag != Drag.NONE || !EstateMap.onSheet(at.x, at.y)) {
+            nearest = 0; // hands full
+        }
         for (FindLog.Entry e : session.finds().entries()) {
-            float away = at.distance(new Vector2f(EstateMap.mapX(e.x()), EstateMap.mapY(e.z()) - 11));
+            float away = at.distance(new Vector2f(map.sheetX(e.x()), map.sheetY(e.z()) - 11));
             if (e.isCleaned() && away < nearest) {
                 nearest = away;
                 title = e.definition().name();
@@ -225,7 +459,7 @@ public final class MapState extends BaseAppState implements ActionListener {
                         + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : "");
             }
         }
-        for (EstateMap.Mark m : EstateMap.marks(session.finds().discoveries())) {
+        for (EstateMap.Mark m : map.marks(session.trenches().all(), session.finds().discoveries())) {
             float away = at.distance(new Vector2f(m.x(), m.y()));
             if (away < nearest) {
                 nearest = away;
@@ -234,7 +468,7 @@ public final class MapState extends BaseAppState implements ActionListener {
             }
         }
         for (BuriedArtefact b : buried()) {
-            float away = at.distance(new Vector2f(EstateMap.mapX(b.x), EstateMap.mapY(b.z) - 9));
+            float away = at.distance(new Vector2f(map.sheetX(b.x), map.sheetY(b.z) - 9));
             if (away < nearest) {
                 nearest = away;
                 title = b.definition.name();

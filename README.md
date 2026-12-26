@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, then spend it on a finer detector or on opening a trench where something lies under the turf. When you are ready, shut the farm gate and let the year turn: the land stays yours, and the ground has something new to say.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, then spend it on a finer detector or on a trench, drawn wherever you think something lies under the turf. When you are ready, shut the farm gate and let the year turn: the land stays yours, and the ground has something new to say.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -31,14 +31,14 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each upgrade, each trench you pay for, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each upgrade, each trench you pay for or fill in, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. An unfinished trench from one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
+Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. Trenches from before you could draw your own stay where they were, 4 x 3 m, and an unfinished one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -50,13 +50,15 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | `Shift` | Walk faster |
 | Right mouse or `F` (hold) | Pinpoint: narrow the search and slow down |
 | Left click or `E` | Dig |
-| `R` | Refill the open hole you are looking at |
+| `R` | Refill the open hole or trench you are looking at |
 | `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal, where you also sell your finds |
 | `M` | Estate map (`M` or `Esc` closes it) |
 | `L` on the map | Switch between ink and aerial survey |
-| Click a smudge on the aerial survey | Ask about opening a trench there |
-| `E` at a pegged trench | Start or carry on digging it |
+| Mouse wheel, or right mouse (drag) on the map | Look closer, or slide the map |
+| Left mouse (drag) on the aerial survey | Draw a trench. A click lays out one the size of the last |
+| Drag a drawn trench, or its brass knob | Move it, or turn it (`Q` and `E` turn it too) |
+| `E` at a trench | Start or carry on digging it |
 | `E` at the bench | Sit down to clean your finds or improve your detector |
 | `E` at the farm gate | End the season, if you say so when asked |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
@@ -111,16 +113,22 @@ The estate map helps you piece them together. The aerial survey shows every bump
 
 ## Trenches
 
-On the aerial survey, click a smudge to see what a trench there would cost, then pay and confirm. Each place has room for one trench, always in the same spot, and pegs and string mark it in the meadow. What lies there was settled long ago: the land has one plan of buried walls, floors, roads and ditches, the same every season. The survey's smudges are a blurred view of that plan, and a trench is a small window cut into it. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
+On the aerial survey, drag out a trench wherever you like, from 1 x 1 m to 5 x 4 m. Its size and price show as you draw. Move it and turn it until it looks right, then pay and confirm, and pegs and string mark it in the meadow. A trench costs £30 and another £10 for every square metre, so 4 x 3 m comes to £150.
+
+Some ground can't be dug: too near the stream, the bench, the gate, the fence, a tree or the standing wall, too steep, or within half a metre of a trench that is still open. The map says which. Anywhere else is allowed, open field included, where there may be nothing at all.
+
+What lies there was settled long ago: the land has one plan of buried walls, floors, roads and ditches, the same every season. The survey's smudges are a blurred view of that plan, and a trench is a small window cut into it. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
 
 Some things turn up nowhere else:
 
 - **Broken pots.** Pottery is silent to the detector, so only a trench can find it. A layer may hold several sherds of one pot. Finish the layer, clean every piece you found there, and the mended pot gets a page of its own in the journal. A few pieces may lie beyond the edge of the trench. Sherds can be sold like any find, and the pot's page stays.
-- **Things left in place.** Under the Roman layer may lie part of a wall, a floor, a road or an old ditch, or a mosaic, a hearth or a kiln. A buried building has walls that meet at corners and rooms between them, a farmstead has a ditch around a roundhouse, and some trenches hold only clay. Whatever runs on past the edge of the trench does so in your drawing too. Uncovering something adds that drawing to your journal and its shape to the map. It stays in the ground and can't be sold.
+- **Things left in place.** Under the Roman layer may lie part of a wall, a floor, a road or an old ditch, or a mosaic, a hearth or a kiln. A buried building has walls that meet at corners and rooms between them, a farmstead has a ditch around a roundhouse, and some trenches hold only clay. Whatever runs on past the edge of the trench does so in your drawing too. Dig next door and the same page shows both trenches together, and so does the map. Uncovering something adds that drawing to your journal and its shape to the map. It stays in the ground and can't be sold.
 
 The journal shows which layer each trench find came from, on a small drawing of the trench's side. The deeper it lay, the older it is.
 
 Anything already buried under a trench comes up in the layer of its own age, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
+
+Press `R` at the edge to fill a trench in, whenever you like. If it isn't finished the game asks first, and wants a second `R`. The soil you left stays as it was, and you can pay to dig there again, but what you took out is gone for good. Pegs you haven't dug between can be taken up the same way, and the money comes back. A finished trench can stay open to admire until the season ends.
 
 ## Seasons
 
@@ -130,7 +138,7 @@ You get a page to look back on, then the plough, winter and spring go by, and yo
 
 - **What stays:** your purse, journal, satchel, map, mended pots and everything you uncovered. The hidden sites are where they were.
 - **What changes:** the ground holds new finds, and your old holes have grown over. What you didn't find last season is gone.
-- **Finished trenches** are filled in. They leave a faint mark in the grass, and the detector works there again. Each place still has room for only one trench.
+- **Finished trenches** are filled in. They leave a faint mark in the grass, and the detector works there again.
 - **Unfinished trenches** stay open as you left them. Anything new under one comes up as you dig.
 
 The journal shows the season on every page and keeps the page for each past season in which you found something. That page is written from your finds, so cleaning an old one later can still change it.
@@ -146,7 +154,9 @@ The journal shows the season on every page and keeps the page for each past seas
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
 | What each detector upgrade costs and does | `Part`, `SWEEP_REACH`, `COIL_RADIUS`, `FOCUS` and `DEPTH_STEP` in `game.player.Kit` |
-| What a trench costs | `PRICE` in `game.trench.Trenches` |
+| What a trench costs | `FEE` and `PER_SQUARE_METRE` in `game.trench.Trenches` |
+| How small and large a trench may be, how steep the ground, and how near another | `SMALLEST`, `LONGEST`, `WIDEST`, `RISE`, `RISE_PER_METRE` and `BAULK` in `game.world.TrenchSites` |
+| How fine the soil of a trench is | `CELL`, `FEWEST` and `MOST` in `game.world.TrenchWorks` |
 | How thickly small finds lie in each layer | `FIND_GRID` in `game.land.Planner` |
 | How often layers hold a broken pot, how many sherds, and how far they spread | `POT_GRID`, `POTTERY_CHANCE`, `FEWEST_SHERDS`, `MOST_SHERDS` and `STREWN` in `game.land.Planner` |
 | How often places have floors, mosaics, hearths, kilns and paving | The chances at the top of `game.land.Planner`. This changes what is buried in existing land too; anything already uncovered stays |
@@ -173,7 +183,7 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | Package | What lives there |
 | --- | --- |
 | `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
-| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSites` (where each trench goes), `TrenchWorks` (its pegs, walls and soil) |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Clip` (keeps what is laid bare inside its own trench) |
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
@@ -182,6 +192,6 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), bench, trench and season panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), bench, trench and season panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

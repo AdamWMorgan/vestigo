@@ -251,6 +251,11 @@ public final class FindLog {
         return true;
     }
 
+    /** Puts back money for something that was never used. Whoever gives it back announces why. */
+    public void refund(int pounds) {
+        purse += pounds;
+    }
+
     /** Pounds in hand. */
     public int purse() {
         return purse;

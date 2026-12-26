@@ -18,7 +18,7 @@ public final class Kit {
     }
 
     /**
-     * The two parts that can be improved, a step at a time. For the price of a trench (£150, about ten ordinary
+     * The two parts that can be improved, a step at a time. For the price of a 4 x 3 m trench (£150, about ten ordinary
      * finds) you can have any one first step, but not both.
      */
     public enum Part {

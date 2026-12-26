@@ -20,11 +20,15 @@ import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.bench.BenchState;
 import game.season.SeasonState;
+import game.trench.Trench;
 import game.trench.TrenchState;
 import game.ui.HudState;
 import game.world.Excavations;
 import game.world.Shapes;
+import game.world.TrenchWorks;
 import game.world.WorldState;
+
+import java.util.function.Consumer;
 
 /** Three spadefuls, a crater, something muddy rising into the light, and the turf put back after. */
 public final class ExcavationState extends BaseAppState implements ActionListener {
@@ -37,6 +41,10 @@ public final class ExcavationState extends BaseAppState implements ActionListene
     private static final float PAT_TIME = 0.27f;
     private static final float REFILL_REACH = 2.5f;
 
+    /** Something open in the turf that can be put back. */
+    private record Opening(Vector3f mouth, int scoops, Consumer<Float> fill, Runnable close, Consumer<Integer> puff) {
+    }
+
     private enum Phase {
         IDLE, DIGGING, LIFTING, REFILLING
     }
@@ -48,6 +56,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
     private boolean tidy;
     private BuriedArtefact target;
     private Excavations.Pit pit;
+    private Opening opening;
     private Spatial lifted;
     private Vector3f mouth;
     private PlayerState player;
@@ -78,8 +87,11 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         }
         if (name.equals(REFILL)) {
             Excavations.Pit open = refillable();
+            Trench trench = open == null ? getState(TrenchState.class).askToFill() : null;
             if (open != null) {
-                refill(open);
+                refill(new Opening(open.mouth(), SCOOPS, open::fill, open::close, pat -> world.excavations().puff(open.mouth())));
+            } else if (trench != null) {
+                refill(opening(trench));
             }
             return;
         }
@@ -138,9 +150,20 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         return new Vector3f(x, 0, z);
     }
 
-    private void refill(Excavations.Pit open) {
-        pit = open;
-        mouth = open.mouth();
+    /** A trench goes back the way a hole does, only with more shovelling. */
+    private Opening opening(Trench trench) {
+        TrenchWorks works = getState(TrenchState.class).works(trench);
+        return new Opening(works.above(0), SCOOPS + Math.round(trench.site().area() / 4), works::fill,
+                () -> session.trenches().fill(trench), pat -> {
+                    for (int side = -1; side <= 1; side++) {
+                        world.excavations().puff(works.above(0.6f * side + 0.2f * (pat - 1)));
+                    }
+                });
+    }
+
+    private void refill(Opening open) {
+        opening = open;
+        mouth = open.mouth;
         phase = Phase.REFILLING;
         clock = 0;
         stroke = 0;
@@ -148,26 +171,27 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         detector.setStowed(true);
     }
 
-    /** Two scoops of spoil, the turf laid back on top, then three pats to say sorry to the farmer. */
+    /** A few scoops of spoil, the turf laid back on top, then three pats to say sorry to the farmer. */
     private void putBack() {
-        float scooping = SCOOPS * SCOOP_TIME;
-        if (stroke < SCOOPS && clock >= stroke * SCOOP_TIME + 0.10f) {
-            audio.scoop(stroke);
+        int scoops = opening.scoops;
+        float scooping = scoops * SCOOP_TIME;
+        if (stroke < scoops && clock >= stroke * SCOOP_TIME + 0.10f) {
+            audio.scoop(stroke % SCOOPS);
             player.nod(0.03f);
             stroke++;
         }
-        if (stroke <= SCOOPS) {
+        if (stroke <= scoops) {
             float filled = FastMath.clamp((clock - 0.10f) / scooping, 0, 1);
-            pit.fill(filled * filled * (3 - 2 * filled));
+            opening.fill.accept(filled * filled * (3 - 2 * filled));
         }
-        if (stroke >= SCOOPS && stroke < SCOOPS + PATS
-                && clock >= scooping + 0.16f + (stroke - SCOOPS) * PAT_TIME) {
-            if (stroke == SCOOPS) {
-                pit.close();
+        if (stroke >= scoops && stroke < scoops + PATS
+                && clock >= scooping + 0.16f + (stroke - scoops) * PAT_TIME) {
+            if (stroke == scoops) {
+                opening.close.run();
             }
-            audio.pat(stroke);
+            audio.pat(SCOOPS + stroke - scoops);
             player.nod(0.045f);
-            world.excavations().puff(mouth);
+            opening.puff.accept(stroke - scoops);
             stroke++;
         }
         if (clock > scooping + 0.16f + PATS * PAT_TIME + 0.15f) {

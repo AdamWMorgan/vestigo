@@ -3,123 +3,129 @@ package game.world;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.SplittableRandom;
+import java.util.ArrayList;
+import java.util.List;
 
-/** The one spot in each anomaly where a trench would go. Fixed by the seed, like the anomalies themselves. */
+/** Knows where the ground allows a trench, and says why when it does not. Never whether one is worth digging. */
 public final class TrenchSites {
-    private static final int GOOD_ENOUGH = 30;
-    private static final int ATTEMPTS = 40000;
-    /** Most the turf may rise across a trench, in metres; relaxed only where nothing flatter exists. */
-    private static final float[] STEEPEST = {0.5f, 0.7f, 0.95f};
+    /** Sizes in metres: how small a trench may be, how long, and how wide. */
+    public static final float SMALLEST = 1;
+    public static final float LONGEST = 5;
+    public static final float WIDEST = 4;
+    /** Turf that must stay standing between two open trenches: just enough to walk along. */
+    private static final float BAULK = 0.5f;
+    /** Most the turf may rise across a trench, in metres: a little for any, and more for each metre from corner to corner. */
+    private static final float RISE = 0.25f;
+    private static final float RISE_PER_METRE = 0.14f;
+    /** Trenches no further apart than this lie side by side. */
+    private static final float NEIGHBOURS = 3;
     /** The way through the old field wall stays open. */
     private static final Vector2f WALL_GAP = new Vector2f(-17.75f, -47.75f);
+
+    /** Why a trench cannot go somewhere. */
+    public enum Trouble {
+        OPEN("Too near an open trench", "That would break into a trench that is still open. Leave half a metre of turf between them, or fill that one in first."),
+        STREAM("Too close to the stream", "The stream would be in it by morning. A little further from the bank, perhaps."),
+        BENCH("Too close to the bench", "That is where the bench stands, and you need somewhere to clean things."),
+        GATE("Blocks the gate", "Nobody could get through the gate. The farmer would have something to say about that."),
+        FENCE("Too close to the fence", "The farmer said you could dig this side of the fence, but not under it."),
+        EDGE("Off the edge of the farm", "That is somebody else\u2019s field, and nobody has asked them."),
+        TREE("Too close to a tree", "There is a tree here, and its roots were here first."),
+        WALL("Too close to the wall", "The old wall has stood this long. Best not to dig under its feet."),
+        GAP("Blocks the way through", "That is the only way through the old wall. Leave room to walk."),
+        CLUTTER("Something is in the way", "There is a bush or an old stone standing here. A step to one side would do."),
+        STEEP("Too steep", "The ground is too steep here, and the sides would slip. Try it smaller, or turn it along the slope.");
+
+        /** A few words, for beside the cursor. */
+        public final String brief;
+        public final String why;
+
+        Trouble(String brief, String why) {
+            this.brief = brief;
+            this.why = why;
+        }
+    }
 
     private final Valley valley;
     private final Heightfield ground;
     private final Obstacles obstacles;
-    private final Map<Anomaly, TrenchSite> sites = new HashMap<>();
 
     /** Call once everything solid stands in the valley. */
-    public TrenchSites(Valley valley, Heightfield ground, Obstacles obstacles, long seed) {
+    public TrenchSites(Valley valley, Heightfield ground, Obstacles obstacles) {
         this.valley = valley;
         this.ground = ground;
         this.obstacles = obstacles;
-        for (Anomaly a : valley.zones().all()) {
-            String key = key(valley.zones(), a);
-            for (int leniency = 0; leniency < STEEPEST.length && !sites.containsKey(a); leniency++) {
-                TrenchSite best = choose(a, key, new SplittableRandom(seed ^ key.hashCode() * 0x9E3779B97F4A7C15L), leniency);
-                if (best != null) {
-                    sites.put(a, best);
-                }
-            }
-        }
     }
 
-    /** Stays the same for one seed. Names alone will not do: a valley can have two lost farmsteads. */
+    /** What an anomaly is called behind the scenes. Names alone will not do: a valley can have two lost farmsteads. */
     public static String key(SurveyZones zones, Anomaly a) {
         int n = zones.hidden().indexOf(a);
         return n < 0 ? a.name() : "Hidden " + (n + 1);
     }
 
-    /** Null if the whole place is too steep, wet or cluttered. */
-    public TrenchSite of(Anomaly a) {
-        return sites.get(a);
+    /** Sorts trenches into groups that lie side by side, and so belong in one drawing. */
+    public static List<List<TrenchSite>> sideBySide(List<TrenchSite> trenches) {
+        List<List<TrenchSite>> groups = new ArrayList<>();
+        List<TrenchSite> left = new ArrayList<>(trenches);
+        while (!left.isEmpty()) {
+            List<TrenchSite> group = new ArrayList<>(List.of(left.remove(0)));
+            for (int i = 0; i < group.size(); i++) {
+                TrenchSite from = group.get(i);
+                List<TrenchSite> next = left.stream().filter(t -> t.gap(from) < NEIGHBOURS).toList();
+                left.removeAll(next);
+                group.addAll(next);
+            }
+            groups.add(group);
+        }
+        return groups;
     }
 
-    /** Of a handful of workable spots, the one lying most fully inside. */
-    private TrenchSite choose(Anomaly a, String key, SplittableRandom rnd, int leniency) {
-        TrenchSite best = null;
-        float most = 0;
-        int found = 0;
-        for (int i = 0; i < ATTEMPTS && found < GOOD_ENOUGH; i++) {
-            float x = between(rnd, -80, 80);
-            float z = between(rnd, -78, 57);
-            if (a instanceof Anomaly.Hidden h) {
-                x = h.centre().x + between(rnd, -h.reach(), h.reach());
-                z = h.centre().y + between(rnd, -h.reach(), h.reach());
-            }
-            float jitter = between(rnd, -0.05f, 0.05f);
-            if (!a.contains(x, z)) {
-                continue;
-            }
-            // The long side follows the edge of whatever is down there, as the wall and ditch leave no room across.
-            float e = 0.4f;
-            float gx = a.distance(x + e, z) - a.distance(x - e, z);
-            float gz = a.distance(x, z + e) - a.distance(x, z - e);
-            TrenchSite site = new TrenchSite(key, x, z, FastMath.atan2(gx, gz) + jitter);
-            if (isWorkable(site, leniency)) {
-                found++;
-                float inside = 0;
-                for (int k = 0; k < 9; k++) {
-                    Vector2f p = site.toWorld((k % 3 - 1) * TrenchSite.HALF_X, (k / 3 - 1) * TrenchSite.HALF_Z);
-                    inside += a.contains(p.x, p.y) ? 1 : 0;
-                }
-                if (inside > most) {
-                    most = inside;
-                    best = site;
-                }
+    /** What stands in the way of a trench here, or null if nothing does. @param open the trenches that are open already */
+    public Trouble trouble(TrenchSite site, List<TrenchSite> open) {
+        for (TrenchSite other : open) {
+            if (site.gap(other) < BAULK) {
+                return Trouble.OPEN;
             }
         }
-        return best;
-    }
-
-    private static float between(SplittableRandom rnd, float from, float to) {
-        return from + (to - from) * (float) rnd.nextDouble();
-    }
-
-    private boolean isWorkable(TrenchSite site, int leniency) {
-        if (site.distance(Valley.BENCH.x, Valley.BENCH.y) < 3.5f || site.distance(Valley.START.x, Valley.START.y) < 4
-                || site.distance(WALL_GAP.x, WALL_GAP.y) < 2.5f) {
-            return false;
+        if (site.distance(Valley.BENCH.x, Valley.BENCH.y) < 3) {
+            return Trouble.BENCH;
+        }
+        if (site.distance(Valley.GATE.x, Valley.GATE.y) < 3.5f) {
+            return Trouble.GATE;
+        }
+        if (site.distance(WALL_GAP.x, WALL_GAP.y) < 2.5f) {
+            return Trouble.GAP;
         }
         for (float[] tree : PropBuilder.TREES) {
-            if (site.distance(tree[0], tree[1]) < 1.8f) { // roots
-                return false;
-            }
-        }
-        for (TrenchSite other : sites.values()) {
-            if (Math.hypot(other.x() - site.x(), other.z() - site.z()) < 7) {
-                return false;
+            if (site.distance(tree[0], tree[1]) < 1.8f) {
+                return Trouble.TREE;
             }
         }
         float low = Float.MAX_VALUE;
         float high = -Float.MAX_VALUE;
-        for (int i = 0; i <= 4; i++) {
-            for (int j = 0; j <= 4; j++) {
-                Vector2f p = site.toWorld((i / 2f - 1) * TrenchSite.HALF_X, (j / 2f - 1) * TrenchSite.HALF_Z);
+        int nx = (int) Math.ceil(site.halfX() * 2 / 0.35f);
+        int nz = (int) Math.ceil(site.halfZ() * 2 / 0.35f);
+        for (int i = 0; i <= nx; i++) {
+            for (int j = 0; j <= nz; j++) {
+                Vector2f p = site.toWorld((2f * i / nx - 1) * site.halfX(), (2f * j / nz - 1) * site.halfZ());
+                if (Math.abs(p.x) > 80 || p.y < -78) {
+                    return Trouble.EDGE;
+                }
+                if (p.y > valley.southLimit(p.x) - 1.5f) {
+                    return Trouble.FENCE;
+                }
+                if (valley.streamDistance(p.x, p.y) < valley.streamHalfWidth(p.y) + 1.6f) {
+                    return Trouble.STREAM;
+                }
+                if (obstacles.blocks(p.x, p.y, 0.56f)) { // enough to walk between a trench and a wall
+                    return valley.wallDistance(p.x, p.y) < 1.2f ? Trouble.WALL : Trouble.CLUTTER;
+                }
                 float y = ground.height(p.x, p.y);
                 low = Math.min(low, y);
                 high = Math.max(high, y);
-                if (high - low > STEEPEST[leniency] || Math.abs(p.x) > 80 || p.y < -78 || p.y > valley.southLimit(p.x) - 1.5f
-                        || obstacles.blocks(p.x, p.y, 0.56f) // enough to walk between a trench and a wall
-                        || valley.streamDistance(p.x, p.y) < valley.streamHalfWidth(p.y) + 1.6f
-                        || leniency == 0 && valley.trackDistance(p.x, p.y) < 1) {
-                    return false;
-                }
             }
         }
-        return true;
+        float corners = 2 * FastMath.sqrt(site.halfX() * site.halfX() + site.halfZ() * site.halfZ());
+        return high - low > RISE + RISE_PER_METRE * corners ? Trouble.STEEP : null;
     }
 }

@@ -91,7 +91,7 @@ final class FeatureSketch {
     static Path2D outline(TrenchSite site, UnaryOperator<Vector2f> to) {
         Path2D p = new Path2D.Float();
         for (int i = 0; i < 4; i++) {
-            Vector2f at = to.apply(site.toWorld((i == 1 || i == 2 ? 1 : -1) * TrenchSite.HALF_X, (i > 1 ? 1 : -1) * TrenchSite.HALF_Z));
+            Vector2f at = to.apply(site.toWorld((i == 1 || i == 2 ? 1 : -1) * site.halfX(), (i > 1 ? 1 : -1) * site.halfZ()));
             if (i == 0) {
                 p.moveTo(at.x, at.y);
             } else {

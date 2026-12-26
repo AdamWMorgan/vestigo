@@ -76,12 +76,12 @@ public record Part(String id, String place, Feature feature, Era era, int depthC
 
     /** Square metres of it inside this trench. */
     public float area(TrenchSite trench) {
-        if (distance(trench.x(), trench.z()) > TrenchSite.HALF_X + TrenchSite.HALF_Z) {
+        if (distance(trench.x(), trench.z()) > trench.halfX() + trench.halfZ()) {
             return 0;
         }
         int inside = 0;
-        for (float a = -TrenchSite.HALF_X + STEP / 2; a < TrenchSite.HALF_X; a += STEP) {
-            for (float b = -TrenchSite.HALF_Z + STEP / 2; b < TrenchSite.HALF_Z; b += STEP) {
+        for (float a = -trench.halfX() + STEP / 2; a < trench.halfX(); a += STEP) {
+            for (float b = -trench.halfZ() + STEP / 2; b < trench.halfZ(); b += STEP) {
                 Vector2f p = trench.toWorld(a, b);
                 inside += covers(p.x, p.y) ? 1 : 0;
             }
@@ -94,8 +94,8 @@ public record Part(String id, String place, Feature feature, Era era, int depthC
         Vector2f least = new Vector2f(Float.MAX_VALUE, Float.MAX_VALUE);
         Vector2f most = new Vector2f(-Float.MAX_VALUE, -Float.MAX_VALUE);
         for (TrenchSite trench : trenches) {
-            for (float a = -TrenchSite.HALF_X; a <= TrenchSite.HALF_X; a += STEP / 2) {
-                for (float b = -TrenchSite.HALF_Z; b <= TrenchSite.HALF_Z; b += STEP / 2) {
+            for (float a = -trench.halfX(); a <= trench.halfX(); a += STEP / 2) {
+                for (float b = -trench.halfZ(); b <= trench.halfZ(); b += STEP / 2) {
                     Vector2f p = trench.toWorld(a, b);
                     if (covers(p.x, p.y)) {
                         Vector2f at = axes.toLocal(p.x, p.y);

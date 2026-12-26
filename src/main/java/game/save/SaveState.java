@@ -11,7 +11,6 @@ import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
-
 import game.land.Part;
 import game.player.Kit;
 import game.player.PlayerState;
@@ -118,7 +117,8 @@ public final class SaveState extends BaseAppState {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
         for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
-            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.backfilled);
+            session.trenches().restore(new TrenchSite(t.name, t.x, t.z, t.yaw, t.length / 2, t.width / 2), t.paid, t.begun, t.layers,
+                    t.filled);
         }
         if (!saved.finds.isEmpty() || !saved.trenches.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
@@ -222,15 +222,16 @@ public final class SaveState extends BaseAppState {
         }
         for (Trench trench : session.trenches().all()) {
             SaveGame.Trench t = new SaveGame.Trench();
-            t.anomaly = trench.site().anomaly();
+            t.name = trench.site().name();
             t.x = trench.site().x();
             t.z = trench.site().z();
             t.yaw = trench.site().yaw();
+            t.length = 2 * trench.site().halfX();
+            t.width = 2 * trench.site().halfZ();
             t.paid = trench.paid();
             t.begun = trench.isBegun();
             t.layers = trench.layers();
-
-            t.backfilled = trench.isBackfilled();
+            t.filled = trench.filled();
             game.trenches.add(t);
         }
         return game;

@@ -28,7 +28,14 @@ public final class DigMap {
     /** The shaders look for this level: well under anything that lays the grass down. */
     private static final int SCAR = 8;
 
+    /** One spadeful taken out or put back this season. */
+    private record Stamp(float x, float z, float radius, boolean patch) {
+    }
+
+    private final List<Stamp> stamps = new ArrayList<>();
     private final List<TrenchSite> trenches = new ArrayList<>();
+    /** Filled in this season, and still scuffed. */
+    private final List<TrenchSite> fresh = new ArrayList<>();
     private final List<TrenchSite> scars = new ArrayList<>();
 
     public DigMap() {
@@ -49,28 +56,32 @@ public final class DigMap {
 
     /** Opens a hole of the given radius; the muddy fringe reaches twice as far. */
     public void open(float x, float z, float radius) {
+        stamps.add(new Stamp(x, z, radius, false));
         stamp(x, z, radius, false);
     }
 
     /** Closes a hole opened here and leaves patched turf in its place. */
     public void patch(float x, float z, float radius) {
+        stamps.add(new Stamp(x, z, radius, true));
         stamp(x, z, radius, true);
-        trenches.forEach(this::cut); // a patch beside a trench must not lay turf across its corner
-        scars.forEach(this::scar);
+        settle(); // a patch beside a trench must not lay turf across its corner
     }
 
     /** Lays the turf back over a whole trench. Grass never grows quite the same there again. */
-    void fill(TrenchSite trench) {
-        scars.add(trench);
+    void fill(TrenchSite trench, boolean justNow) {
+        (justNow ? fresh : scars).add(trench);
         if (trenches.remove(trench)) {
             redraw();
-        } else { // it grew over in an earlier visit, and this season's holes are already here
-            scar(trench);
+        } else {
+            settle();
         }
     }
 
     /** A winter's growth: every hole and patch is gone, and only open trenches and old scars show. */
     void heal() {
+        stamps.clear();
+        scars.addAll(fresh);
+        fresh.clear();
         redraw();
     }
 
@@ -78,8 +89,14 @@ public final class DigMap {
         for (int i = 0; i < data.capacity(); i += 8) {
             data.putLong(i, 0);
         }
+        stamps.forEach(s -> stamp(s.x, s.z, s.radius, s.patch));
+        settle();
+    }
+
+    private void settle() {
+        fresh.forEach(t -> raise(t, 1, 230, 0.7f));
         trenches.forEach(this::cut);
-        scars.forEach(this::scar);
+        scars.forEach(t -> raise(t, 0, SCAR, 0.34f));
         image.setUpdateNeeded();
     }
 
@@ -99,16 +116,12 @@ public final class DigMap {
     }
 
     private void cut(TrenchSite trench) {
-        raise(trench, 255, 0.8f);
-    }
-
-    private void scar(TrenchSite trench) {
-        raise(trench, SCAR, 0.34f);
+        raise(trench, 0, 255, 0.8f);
     }
 
     /** Half of {@code most} at the edge of the trench, all of it half a {@code fringe} further in. */
-    private void raise(TrenchSite trench, int most, float fringe) {
-        float reach = TrenchSite.HALF_X + TrenchSite.HALF_Z;
+    private void raise(TrenchSite trench, int channel, int most, float fringe) {
+        float reach = trench.halfX() + trench.halfZ() + fringe;
         int from = (int) ((trench.x() - reach + Valley.INNER) * TEXELS_PER_METRE);
         int top = (int) ((trench.z() - reach + Valley.INNER) * TEXELS_PER_METRE);
         int across = (int) Math.ceil(2 * reach * TEXELS_PER_METRE);
@@ -116,7 +129,7 @@ public final class DigMap {
             for (int i = Math.max(0, from); i < Math.min(SIZE, from + across); i++) {
                 float d = trench.distance((i + 0.5f) / TEXELS_PER_METRE - Valley.INNER, (j + 0.5f) / TEXELS_PER_METRE - Valley.INNER);
                 int v = Math.round(most * FastMath.clamp(0.5f - d / fringe, 0, 1));
-                int at = (j * SIZE + i) * 2;
+                int at = (j * SIZE + i) * 2 + channel;
                 if (v > (data.get(at) & 255)) {
                     data.put(at, (byte) v);
                 }

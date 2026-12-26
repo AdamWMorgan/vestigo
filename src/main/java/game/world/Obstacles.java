@@ -51,8 +51,8 @@ public final class Obstacles {
         }
         for (TrenchSite t : trenches) {
             Vector2f p = t.toLocal(feet.x, feet.z);
-            float overX = TrenchSite.HALF_X + BRINK - Math.abs(p.x);
-            float overZ = TrenchSite.HALF_Z + BRINK - Math.abs(p.y);
+            float overX = t.halfX() + BRINK - Math.abs(p.x);
+            float overZ = t.halfZ() + BRINK - Math.abs(p.y);
             if (overX > 0 && overZ > 0) {
                 Vector2f out = overX < overZ ? t.toWorld(p.x + Math.copySign(overX, p.x), p.y)
                         : t.toWorld(p.x, p.y + Math.copySign(overZ, p.y));
