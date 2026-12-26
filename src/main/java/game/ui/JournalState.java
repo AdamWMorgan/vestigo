@@ -349,7 +349,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private static void foundLine(Graphics2D g, FindLog.Entry entry) {
-        Style.text(g, "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+        Style.text(g, "Found " + entry.whereabouts() + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
     }
 
     private void paintStory(Graphics2D g, FindLog.Entry entry) {

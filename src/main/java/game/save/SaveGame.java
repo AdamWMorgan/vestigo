@@ -5,8 +5,8 @@ import java.util.List;
 
 /** What the save file holds, field for field. Every field must be present for a file to count as whole. */
 public final class SaveGame {
-    /** 2 added the purse and what was sold. */
-    static final int VERSION = 2;
+    /** 2 added the purse and what was sold; 3 added trenches. Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 3;
 
     int version = VERSION;
     long seed;
@@ -15,6 +15,7 @@ public final class SaveGame {
     Player player = new Player();
     List<Find> finds = new ArrayList<>();
     List<Hole> holes = new ArrayList<>();
+    List<Trench> trenches = new ArrayList<>();
 
     static final class Player {
         float x;
@@ -36,6 +37,8 @@ public final class SaveGame {
         boolean cleaned;
         boolean sold;
         int soldFor;
+        /** The anomaly whose trench it came from, or empty if {@code BurialField} put it in the ground. */
+        String trench;
     }
 
     static final class Hole {
@@ -45,6 +48,17 @@ public final class SaveGame {
         float spoilAngle;
         int shape;
         boolean refilled;
+    }
+
+    static final class Trench {
+        String anomaly;
+        float x;
+        float z;
+        float yaw;
+        int paid;
+        boolean begun;
+        int layers;
+        List<String> taken;
     }
 
     public long seed() {

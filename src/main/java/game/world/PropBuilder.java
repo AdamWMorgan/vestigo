@@ -33,12 +33,14 @@ public final class PropBuilder {
     private final Random rnd = new Random(1899);
     private final Node node = new Node("Props");
 
-    PropBuilder(Valley valley, Heightfield ground, Obstacles obstacles, AssetManager am) {
+    PropBuilder(Valley valley, Heightfield ground, Obstacles obstacles, AssetManager am, DigMap digs) {
         this.valley = valley;
         this.ground = ground;
         this.obstacles = obstacles;
         this.plain = Materials.painterly(am);
         this.mossy = Materials.painterly(am, "Moss");
+        mossy.setTexture("DigMap", digs.texture()); // cobbles come away with the turf they lie in
+        mossy.setVector4("DigBounds", digs.bounds());
     }
 
     Node build(TreeFactory flora) {
@@ -178,6 +180,7 @@ public final class PropBuilder {
             }
         }
         add("Cobbles", mb, mossy);
+        node.getChild("Cobbles").setShadowMode(RenderQueue.ShadowMode.Receive); // or lifted ones would still cast theirs
     }
 
     private float sag() {

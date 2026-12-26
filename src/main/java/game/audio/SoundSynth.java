@@ -108,6 +108,35 @@ final class SoundSynth {
         return finish(crossfadeLoop(air, RATE / 4), 0.5f);
     }
 
+    /**
+     * A trowel drawn through earth, looped. Topsoil is soft and damp, the medieval layer drier, and the
+     * Roman one gritty, with the steel ticking on mortar and stone.
+     *
+     * @param layer 0 at the top, 2 at the bottom
+     */
+    float[] trowel(int layer) {
+        int n = (int) (RATE * 2.1);
+        double top = new double[] {950, 1900, 3300}[layer];
+        float[] rasp = lowPass(noise(n + RATE / 4), top);
+        float[] body = lowPass(noise(n + RATE / 4), 260);
+        for (int i = 0; i < rasp.length; i++) {
+            double draw = 0.5 - 0.5 * Math.cos(TAU * 5 * i / n);
+            rasp[i] = (float) (rasp[i] * (0.30 + 0.70 * draw) + body[i] * new double[] {1.5, 0.8, 0.45}[layer] * draw);
+        }
+        for (int g = 0; g < 90 + 80 * layer; g++) {
+            grain(rasp, 0.02 + rnd.nextDouble() * 1.95, 600 + top * 0.8 * rnd.nextDouble(), 0.05 + 0.20 * Math.pow(rnd.nextDouble(), 3));
+        }
+        for (int t = 0; layer == 2 && t < 7; t++) {
+            int at = (int) (RATE * (0.1 + 1.8 * rnd.nextDouble()));
+            double hz = 2100 + 1500 * rnd.nextDouble();
+            for (int i = 0; i < RATE / 20; i++) {
+                double s = i / (double) RATE;
+                rasp[at + i] += (float) (0.10 * Math.sin(TAU * hz * s) * Math.exp(-s / 0.007) * Math.min(1, s / 0.0008));
+            }
+        }
+        return finish(crossfadeLoop(rasp, RATE / 4), 0.5f);
+    }
+
     /** A crumb of dry soil letting go and pattering onto canvas. */
     float[] crumble(int variant) {
         float[] out = seconds(0.26);

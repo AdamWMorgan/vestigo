@@ -9,10 +9,10 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 
-/** Who has the mouse: the meadow, the journal, the estate map, the restoration bench, or the desktop. */
+/** Who has the mouse: the meadow, the journal, the estate map, the restoration bench, a trench, or the desktop. */
 public final class ModeState extends BaseAppState implements ActionListener {
     public enum Mode {
-        PLAYING, PAUSED, JOURNAL, MAP, BENCH
+        PLAYING, PAUSED, JOURNAL, MAP, BENCH, TRENCH
     }
 
     private static final String ESCAPE = "mode.escape";
@@ -43,9 +43,9 @@ public final class ModeState extends BaseAppState implements ActionListener {
         }
         switch (name) {
             case ESCAPE -> set(mode == Mode.PLAYING ? Mode.PAUSED : Mode.PLAYING);
-            case JOURNAL -> set(mode == Mode.JOURNAL || mode == Mode.BENCH ? Mode.PLAYING : Mode.JOURNAL);
+            case JOURNAL -> set(mode == Mode.JOURNAL || mode == Mode.BENCH || mode == Mode.TRENCH ? Mode.PLAYING : Mode.JOURNAL);
             case MAP -> {
-                if (mode != Mode.BENCH) { // hands full
+                if (mode != Mode.BENCH && mode != Mode.TRENCH) { // hands full
                     set(mode == Mode.MAP ? Mode.PLAYING : Mode.MAP);
                 }
             }
@@ -78,6 +78,18 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     public void leaveBench() {
         if (mode == Mode.BENCH) {
+            set(Mode.PLAYING);
+        }
+    }
+
+    public void enterTrench() {
+        if (mode == Mode.PLAYING) {
+            set(Mode.TRENCH);
+        }
+    }
+
+    public void leaveTrench() {
+        if (mode == Mode.TRENCH) {
             set(Mode.PLAYING);
         }
     }

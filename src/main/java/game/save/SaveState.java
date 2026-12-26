@@ -10,8 +10,10 @@ import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
 import game.player.PlayerState;
+import game.trench.Trench;
 import game.ui.HudState;
 import game.world.Excavations;
+import game.world.TrenchSite;
 import game.world.WorldState;
 
 import java.util.ArrayList;
@@ -20,8 +22,8 @@ import java.util.logging.Logger;
 
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
- * after each find, each cleaning, each refill, each sale, and when the game closes. Attached last, once
- * everything it restores is there.
+ * after each find, each cleaning, each refill, each sale, each step of a trench, and when the game closes.
+ * Attached last, once everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(SaveState.class.getName());
@@ -54,6 +56,7 @@ public final class SaveState extends BaseAppState {
         session.finds().onFind(e -> save());
         session.finds().onClean(e -> save());
         session.finds().onSale(this::save);
+        session.trenches().onChange(this::save);
         excavations.onRefill(this::save);
     }
 
@@ -64,13 +67,16 @@ public final class SaveState extends BaseAppState {
             FindLog.Entry entry;
             try {
                 Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
-                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy);
+                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench);
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
                 strangers.add(f);
                 continue;
             }
             session.finds().restore(entry, f.cleaned, f.sold, f.soldFor);
+            if (!f.trench.isEmpty()) {
+                continue; // the trench itself remembers what came out of it
+            }
             BuriedArtefact buried = stillBuried(f.id, f.x, f.z);
             if (buried != null) {
                 buried.markRecovered();
@@ -82,13 +88,16 @@ public final class SaveState extends BaseAppState {
         for (SaveGame.Hole h : saved.holes) {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
+        for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
+            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.taken);
+        }
         if (!saved.finds.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
         }
         player.place(saved.player.x, saved.player.z, saved.player.yaw, saved.player.pitch);
         int finds = session.finds().entries().size();
         int elsewhere = moved;
-        LOG.info(() -> "Restored " + finds + " finds and " + saved.holes.size() + " holes"
+        LOG.info(() -> "Restored " + finds + " finds and " + saved.holes.size() + " holes and " + saved.trenches.size() + " trenches"
                 + (elsewhere == 0 ? "" : "; " + elsewhere + " finds no longer match anything in the ground, and stay in the journal"));
     }
 
@@ -131,6 +140,7 @@ public final class SaveState extends BaseAppState {
             f.cleaned = e.isCleaned();
             f.sold = e.isSold();
             f.soldFor = e.soldFor();
+            f.trench = e.trench();
             game.finds.add(f);
         }
         game.finds.addAll(strangers);
@@ -146,6 +156,18 @@ public final class SaveState extends BaseAppState {
             h.shape = pit.shape();
             h.refilled = pit.isRefilled();
             game.holes.add(h);
+        }
+        for (Trench trench : session.trenches().all()) {
+            SaveGame.Trench t = new SaveGame.Trench();
+            t.anomaly = trench.site().anomaly();
+            t.x = trench.site().x();
+            t.z = trench.site().z();
+            t.yaw = trench.site().yaw();
+            t.paid = trench.paid();
+            t.begun = trench.isBegun();
+            t.layers = trench.layers();
+            t.taken = trench.taken().stream().sorted().toList();
+            game.trenches.add(t);
         }
         return game;
     }

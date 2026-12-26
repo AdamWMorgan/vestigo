@@ -7,7 +7,9 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.artefact.MaterialClass;
 import game.world.Anomaly;
+import game.trench.Trench;
 import game.world.PropBuilder;
+import game.world.TrenchSite;
 import game.world.Valley;
 
 import java.awt.BasicStroke;
@@ -41,6 +43,24 @@ final class EstateMap {
     static final int SIDE_X = 1034;
     static final int SIDE_W = 220;
     static final RoundRectangle2D SURVEY_BUTTON = new RoundRectangle2D.Float(SIDE_X, 762, SIDE_W, 50, 16, 16);
+
+    /** Asking for a trench and agreeing to pay sit apart, so a double click never spends anything. */
+    static final Rectangle2D ASK_BUTTON = new Rectangle2D.Float(SIDE_X, 700, SIDE_W, 46);
+    static final Rectangle2D PAY_BUTTON = new Rectangle2D.Float(SIDE_X, 640, SIDE_W, 46);
+
+    /**
+     * What the player has picked out on the survey.
+     *
+     * @param site   where a trench would go or already is, or null if there is no room for one
+     * @param place  what finds have shown it to be, or null while nobody can say
+     * @param trench the trench already there, or null
+     * @param asking waiting to hear whether to pay
+     */
+    record Enquiry(TrenchSite site, String place, Trench trench, int price, int purse, boolean asking) {
+        boolean canOpen() {
+            return site != null && trench == null && purse >= price;
+        }
+    }
 
     private static final float WEST = -92;
     private static final float NORTH = -90;
@@ -91,9 +111,17 @@ final class EstateMap {
         return place.distance(find.x(), find.z()) <= NEARBY;
     }
 
-    /** @param buried what to give away while testing; empty in a real game */
-    void paint(Graphics2D g, boolean surveyed, List<FindLog.Entry> entries, List<BuriedArtefact> buried,
-               boolean testing, Vector3f feet, float yaw) {
+    /** The spot on the land under a point on the sheet, or null off the edge of it. */
+    static Vector2f land(float x, float y) {
+        return SHEET.contains(x, y) ? new Vector2f(WEST + (x - LEFT) / U, NORTH + (y - TOP) / U) : null;
+    }
+
+    /**
+     * @param enquiry what is picked out on the survey, or null
+     * @param buried  what to give away while testing; empty in a real game
+     */
+    void paint(Graphics2D g, boolean surveyed, Enquiry enquiry, List<Trench> trenches, List<FindLog.Entry> entries,
+               List<BuriedArtefact> buried, boolean testing, Vector3f feet, float yaw) {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
         g.clip(SHEET);
@@ -114,6 +142,12 @@ final class EstateMap {
             if (sure > 0) {
                 ink(g, place, sure);
             }
+        }
+        for (Trench t : trenches) {
+            trench(g, t);
+        }
+        if (enquiry != null && enquiry.site != null) {
+            pickedOut(g, enquiry);
         }
         bench(g);
         Font small = Style.font(Font.ITALIC, 17);
@@ -140,7 +174,7 @@ final class EstateMap {
         g.draw(SHEET);
         g.setStroke(new BasicStroke(0.8f));
         g.draw(new Rectangle2D.Float(LEFT + 5, TOP + 5, ACROSS * U - 10, DOWN * U - 10));
-        margin(g, surveyed, entries, testing);
+        margin(g, surveyed, enquiry, entries, testing);
     }
 
     // --- paper and survey ----------------------------------------------------------------
@@ -367,6 +401,42 @@ final class EstateMap {
         g.draw(new Ellipse2D.Float(x + 4, y - 12, 7, 7));
     }
 
+    private static Path2D outline(TrenchSite site) {
+        Path2D p = new Path2D.Float();
+        for (float[] c : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
+            Vector2f at = site.toWorld(c[0] * TrenchSite.HALF_X, c[1] * TrenchSite.HALF_Z);
+            line(p, mapX(at.x), mapY(at.y));
+        }
+        p.closePath();
+        return p;
+    }
+
+    /** String and pegs at first, filled in with bare earth once the turf is off. */
+    private static void trench(Graphics2D g, Trench t) {
+        Path2D cut = outline(t.site());
+        g.setColor(t.isBegun() ? new Color(0x8A5A34) : Style.alpha(Style.CREAM, 0.75f));
+        g.fill(cut);
+        g.setStroke(new BasicStroke(1.7f));
+        g.setColor(Style.INK);
+        g.draw(cut);
+    }
+
+    private static void pickedOut(Graphics2D g, Enquiry enquiry) {
+        float x = mapX(enquiry.site.x());
+        float y = mapY(enquiry.site.z());
+        for (int pass = 0; pass < 2; pass++) {
+            g.setColor(pass == 0 ? Style.alpha(Style.CREAM, 0.85f) : Style.RUST);
+            float[] dash = {9, 6};
+            g.setStroke(new BasicStroke(pass == 0 ? 5 : 2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, pass == 0 ? null : dash, 0));
+            g.draw(new Ellipse2D.Float(x - 27, y - 27, 54, 54));
+        }
+        if (enquiry.trench == null) {
+            g.setStroke(new BasicStroke(1.6f));
+            g.setColor(Style.RUST);
+            g.draw(outline(enquiry.site));
+        }
+    }
+
     // --- what the finds say ----------------------------------------------------------------
 
     /** The outline of a place: a few broken strokes at first, closing up as we grow surer. */
@@ -504,7 +574,7 @@ final class EstateMap {
 
     // --- margin ----------------------------------------------------------------
 
-    private static void margin(Graphics2D g, boolean surveyed, List<FindLog.Entry> entries, boolean testing) {
+    private static void margin(Graphics2D g, boolean surveyed, Enquiry enquiry, List<FindLog.Entry> entries, boolean testing) {
         float mid = SIDE_X + SIDE_W / 2f;
         Style.centred(g, "Estate Map", mid, 84, Style.font(Font.PLAIN, 40), Style.INK);
         Style.centred(g, "River meadow", mid, 112, Style.font(Font.ITALIC, 20), Style.FADED);
@@ -530,11 +600,16 @@ final class EstateMap {
         }
 
         String note = surveyed
-                ? "Flown at dusk with a laser. Shadows may be walls, ditches, or nothing but old ploughing."
+                ? "Flown at dusk with a laser. Shadows may be walls, ditches, or nothing but old ploughing. "
+                + "Click one to ask about a trench."
                 : entries.stream().noneMatch(FindLog.Entry::isCleaned)
                 ? "Clean a find at the bench and its place will be marked here."
                 : "Finds from one corner of a field sometimes have the same story to tell.";
-        Style.paragraph(g, note, SIDE_X + 4, 520, SIDE_W - 6, 27, Style.font(Font.ITALIC, 19), Style.FADED);
+        if (enquiry == null) {
+            Style.paragraph(g, note, SIDE_X + 4, 520, SIDE_W - 6, 27, Style.font(Font.ITALIC, 19), Style.FADED);
+        } else {
+            enquire(g, enquiry);
+        }
 
         g.setColor(Style.alpha(Style.BRASS, surveyed ? 0.55f : 0.24f));
         g.fill(SURVEY_BUTTON);
@@ -543,6 +618,38 @@ final class EstateMap {
         g.draw(SURVEY_BUTTON);
         Style.centred(g, surveyed ? "[L] Back to ink" : "[L] Aerial survey", mid, 793, Style.font(Font.PLAIN, 21), Style.INK);
         Style.centred(g, "M or Esc to close", mid, 846, Style.font(Font.ITALIC, 18), Style.FADED);
+    }
+
+    private static void enquire(Graphics2D g, Enquiry e) {
+        String place = e.place != null ? e.place : "Something under the turf";
+        Font title = Style.snug(g, place, Style.font(Font.BOLD, 21), SIDE_W);
+        Style.text(g, Style.fit(g, place, title, SIDE_W), SIDE_X, 516, title, Style.INK);
+        Font f = Style.font(Font.PLAIN, 18);
+        if (e.site == null) {
+            Style.paragraph(g, "The ground here is no good for a trench: too steep, too wet or too crowded.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
+        } else if (e.trench != null) {
+            Style.paragraph(g, e.trench.isFinished() ? "You have dug this one down to the clay."
+                    : e.trench.isBegun() ? "Your trench is open here. Stand at the edge and press E to carry on."
+                    : "Your trench is pegged out here. Look for the string, and press E to start digging.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
+        } else if (e.asking) {
+            Style.paragraph(g, "Pay " + Style.pounds(e.price) + " for one trench here? That leaves " + Style.pounds(e.purse - e.price)
+                    + " in your purse.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
+            Style.button(g, SIDE_X, (float) PAY_BUTTON.getY(), SIDE_W, (float) PAY_BUTTON.getHeight(), "Yes, dig here", false, false);
+            Style.button(g, SIDE_X, (float) ASK_BUTTON.getY(), SIDE_W, (float) ASK_BUTTON.getHeight(), "Not now", true, false);
+        } else {
+            Font figures = Style.font(Font.BOLD, 20);
+            Style.text(g, "A trench here", SIDE_X, 546, f, Style.INK);
+            Style.right(g, Style.pounds(e.price), SIDE_X + SIDE_W, 546, figures, Style.INK);
+            Style.text(g, "Your purse", SIDE_X, 573, f, Style.INK);
+            Style.right(g, Style.pounds(e.purse), SIDE_X + SIDE_W, 573, figures, Style.INK);
+            if (e.canOpen()) {
+                Style.button(g, SIDE_X, (float) ASK_BUTTON.getY(), SIDE_W, (float) ASK_BUTTON.getHeight(), "Open a trench", true, false);
+            } else {
+                Style.paragraph(g, "Another " + Style.pounds(e.price - e.purse) + " would do it. Clean a few more finds and sell them "
+                                + "from your journal. It has waited this long, and it isn\u2019t going anywhere.",
+                        SIDE_X, 607, SIDE_W, 24, Style.font(Font.ITALIC, 18), Style.FADED);
+            }
+        }
     }
 
     private static void rose(Graphics2D g, float cx, float cy) {

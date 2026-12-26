@@ -7,7 +7,7 @@ import com.jme3.math.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Round trunks and capsule-shaped walls that gently slide the player aside. */
+/** Round trunks, capsule-shaped walls and open trenches that gently slide the player aside. */
 public final class Obstacles {
     private record Post(float x, float z, float r) {
     }
@@ -15,6 +15,10 @@ public final class Obstacles {
     private record Bar(Vector2f a, Vector2f b, float r) {
     }
 
+    /** How near the edge of a trench a boot may come. */
+    private static final float BRINK = 0.2f;
+
+    private final List<TrenchSite> trenches = new ArrayList<>();
     private final List<Post> posts = new ArrayList<>();
     private final List<Bar> bars = new ArrayList<>();
 
@@ -24,6 +28,10 @@ public final class Obstacles {
 
     void bar(Vector2f a, Vector2f b, float r) {
         bars.add(new Bar(a, b, r));
+    }
+
+    void trench(TrenchSite site) {
+        trenches.add(site);
     }
 
     /** Pushes feet (radius body) out of anything solid, in place. */
@@ -36,6 +44,17 @@ public final class Obstacles {
             float dz = b.b.y - b.a.y;
             float t = FastMath.clamp(((feet.x - b.a.x) * dx + (feet.z - b.a.y) * dz) / (dx * dx + dz * dz), 0, 1);
             push(feet, b.a.x + dx * t, b.a.y + dz * t, b.r + body);
+        }
+        for (TrenchSite t : trenches) {
+            Vector2f p = t.toLocal(feet.x, feet.z);
+            float overX = TrenchSite.HALF_X + BRINK - Math.abs(p.x);
+            float overZ = TrenchSite.HALF_Z + BRINK - Math.abs(p.y);
+            if (overX > 0 && overZ > 0) {
+                Vector2f out = overX < overZ ? t.toWorld(p.x + Math.copySign(overX, p.x), p.y)
+                        : t.toWorld(p.x, p.y + Math.copySign(overZ, p.y));
+                feet.x = out.x;
+                feet.z = out.y;
+            }
         }
     }
 

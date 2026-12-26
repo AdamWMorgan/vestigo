@@ -19,6 +19,7 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.player.PlayerState;
+import game.trench.Trenches;
 import game.world.Anomaly;
 import game.world.Valley;
 import game.world.WorldState;
@@ -26,10 +27,15 @@ import game.world.WorldState;
 import java.awt.Font;
 import java.util.List;
 
-/** Unrolls the estate map, switches it to the aerial survey, and names whatever the cursor rests on. */
+/**
+ * Unrolls the estate map, switches it to the aerial survey, and names whatever the cursor rests on. On the
+ * survey, a click on something promising asks about a trench there.
+ */
 public final class MapState extends BaseAppState implements ActionListener {
     private static final String SURVEY = "map.survey";
     private static final String CLICK = "map.click";
+    /** How far from a smudge a click may land, in metres: they are drawn vaguely, after all. */
+    private static final float NEAR_ENOUGH = 3.5f;
     private static final int LABEL_W = 420;
     private static final int LABEL_H = 74;
 
@@ -42,6 +48,10 @@ public final class MapState extends BaseAppState implements ActionListener {
     private GameSession session;
     private boolean open;
     private boolean surveyed;
+    /** Picked out on the survey, or null. */
+    private Anomaly picked;
+    /** Asked to open a trench there, and waiting to hear if that was meant. */
+    private boolean asking;
     private boolean arrowsShown;
     private String labelPainted = "";
     private int width;
@@ -94,9 +104,54 @@ public final class MapState extends BaseAppState implements ActionListener {
         Vector2f at = cursor();
         if (name.equals(SURVEY) || EstateMap.SURVEY_BUTTON.contains(at.x, at.y)) {
             surveyed = !surveyed;
+            picked = null;
+            asking = false;
             getState(AudioState.class).page();
             paint();
+        } else if (surveyed) {
+            enquire(at);
         }
+    }
+
+    private void enquire(Vector2f at) {
+        EstateMap.Enquiry enquiry = enquiry();
+        if (asking) {
+            asking = false;
+            if (EstateMap.PAY_BUTTON.contains(at.x, at.y) && session.trenches().open(picked)) {
+                getState(AudioState.class).coins();
+            }
+        } else if (enquiry != null && enquiry.canOpen() && EstateMap.ASK_BUTTON.contains(at.x, at.y)) {
+            asking = true;
+        } else {
+            Vector2f spot = EstateMap.land(at.x, at.y);
+            if (spot == null) {
+                return;
+            }
+            Anomaly before = picked;
+            picked = null;
+            float nearest = NEAR_ENOUGH;
+            for (Anomaly place : valley.zones().all()) {
+                float away = place.distance(spot.x, spot.y);
+                if (away < nearest) {
+                    nearest = away;
+                    picked = place;
+                }
+            }
+            if (picked == before) {
+                return;
+            }
+        }
+        paint();
+    }
+
+    /** What the margin should say about the picked place. It has a name only once finds have given it one. */
+    private EstateMap.Enquiry enquiry() {
+        if (picked == null) {
+            return null;
+        }
+        boolean known = EstateMap.certainty(picked, session.finds().entries()) >= 1;
+        return new EstateMap.Enquiry(session.trenches().siteOf(picked), known ? picked.name() : null, session.trenches().in(picked),
+                Trenches.PRICE, session.finds().purse(), asking);
     }
 
     /** Mouse position in the sheet's own design units, from its top left corner. */
@@ -111,6 +166,8 @@ public final class MapState extends BaseAppState implements ActionListener {
         boolean wanted = mode.mode() == ModeState.Mode.MAP;
         if (wanted != open) {
             open = wanted;
+            picked = null;
+            asking = false;
             getState(AudioState.class).page();
             if (open) {
                 ((SimpleApplication) getApplication()).getGuiNode().attachChild(node);
@@ -144,7 +201,8 @@ public final class MapState extends BaseAppState implements ActionListener {
         scale = Math.min(Style.scale(cam), Math.min(width / (EstateMap.W + 40f), height / (EstateMap.H + 40f)));
         arrowsShown = showsBuried();
         PlayerState player = getState(PlayerState.class);
-        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, session.finds().entries(), buried(),
+        EstateMap.Enquiry enquiry = enquiry();
+        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, enquiry, session.trenches().all(), session.finds().entries(), buried(),
                 getState(FindArrows.class) != null, player.feet(), player.yaw()));
         sheet.at((width - sheet.pixelWidth()) / 2f, (height - sheet.pixelHeight()) / 2f, 10);
     }

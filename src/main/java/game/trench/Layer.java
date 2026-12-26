@@ -1,0 +1,31 @@
+package game.trench;
+
+import game.artefact.Era;
+
+import java.util.Set;
+
+/** What a trowel passes through on the way down, youngest first. Colours are in {@code TrenchWorks}. */
+public enum Layer {
+    TOPSOIL("Topsoil", "Dark and crumbly, turned over by every plough", Set.of(Era.MODERN, Era.POST_MEDIEVAL)),
+    MEDIEVAL("Medieval layer", "Olive-brown, and older than the hedges", Set.of(Era.MEDIEVAL)),
+    ROMAN("Roman layer", "Red-brown, flecked with charcoal and mortar", Set.of(Era.ROMAN));
+
+    public final String label;
+    public final String look;
+    final Set<Era> eras;
+
+    Layer(String label, String look, Set<Era> eras) {
+        this.label = label;
+        this.look = look;
+        this.eras = eras;
+    }
+
+    static Layer of(Era era) {
+        for (Layer layer : values()) {
+            if (layer.eras.contains(era)) {
+                return layer;
+            }
+        }
+        throw new IllegalArgumentException("No layer holds " + era);
+    }
+}

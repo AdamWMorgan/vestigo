@@ -3,7 +3,7 @@
 
 uniform vec3 g_CameraPosition;
 
-#ifdef TERRAIN
+#if defined(TERRAIN) || (defined(CUT_AWAY) && !defined(GRASS))
 uniform sampler2D m_DigMap;
 uniform vec4 m_DigBounds;
 #endif
@@ -33,6 +33,12 @@ void main() {
     vec3 albedo = pow(tint.rgb, vec3(2.2)); // vertex tints are authored in sRGB
     float wrap = 0.18;
     float translucency = 0.0;
+
+#if defined(CUT_AWAY) && !defined(TERRAIN) && !defined(GRASS)
+    if (texture2D(m_DigMap, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw).r > 0.5) {
+        discard; // it lay on turf that has since been lifted
+    }
+#endif
 
 #ifdef TERRAIN
     vec4 spade = texture2D(m_DigMap, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw);
@@ -94,6 +100,17 @@ void main() {
     albedo = mix(albedo, vec3(0.135, 0.205, 0.045) * (0.75 + 0.6 * speckle), moss * 0.85);
     float lichen = smoothstep(0.80, 0.88, noise2(vWorld.xz * 4.1 - vWorld.y * 5.3));
     albedo = mix(albedo, vec3(0.62, 0.55, 0.28), lichen * 0.45);
+#endif
+
+#ifdef SOIL
+    // Freshly cut earth: crumbs, scrape marks and the odd small stone.
+    vec2 cutAt = vWorld.xz + vWorld.y * vec2(0.9, -0.7);
+    float clump = fbm2(cutAt * 6.0);
+    float crumb = noise2(cutAt * 38.0);
+    float scrape = noise2(vec2(cutAt.x * 7.0 + cutAt.y * 3.0, cutAt.y * 46.0 - cutAt.x * 20.0));
+    albedo *= 0.55 + 0.38 * clump + 0.36 * crumb + 0.20 * scrape;
+    float stone = smoothstep(0.90, 0.95, noise2(cutAt * 23.0 + 5.0));
+    albedo = mix(albedo, vec3(0.27, 0.235, 0.185) * (0.7 + 0.5 * crumb), stone * 0.6);
 #endif
 
 #ifdef TIMBER

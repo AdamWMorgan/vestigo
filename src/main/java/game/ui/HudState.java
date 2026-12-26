@@ -15,6 +15,7 @@ import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.trench.TrenchState;
 import game.world.WorldState;
 
 import java.awt.BasicStroke;
@@ -178,7 +179,7 @@ public final class HudState extends BaseAppState {
         updatePlate();
         updatePrompt(tpf);
         updateHint(tpf, journal, busy);
-        updateCard(tpf, journal);
+        updateCard(tpf, journal && mode.mode() != ModeState.Mode.TRENCH);
         portrait.update(tpf);
     }
 
@@ -197,6 +198,8 @@ public final class HudState extends BaseAppState {
         if (getState(BenchState.class).isWithinReach()) {
             text = "[E] Use Restoration Bench";
             waiting = session.finds().uncleaned().size();
+        } else if (getState(TrenchState.class).withinReach() != null) {
+            text = getState(TrenchState.class).withinReach().isBegun() ? "[E] Carry on digging" : "[E] Start digging the trench";
         } else if (mode.isPlaying() && getState(ExcavationState.class).refillable() != null) {
             text = "[R] Refill turf";
         }
@@ -324,7 +327,8 @@ public final class HudState extends BaseAppState {
             hintTime -= tpf;
         }
         String text = hintTime > 0 ? hintText : "";
-        boolean canDig = detector.diggable() != null && !busy && !getState(BenchState.class).isWithinReach();
+        boolean canDig = detector.diggable() != null && !busy && !getState(BenchState.class).isWithinReach()
+                && getState(TrenchState.class).withinReach() == null;
         if (canDig) {
             text = detector.isPinpointing() || taughtPinpoint
                     ? "Press E or click to dig"
@@ -373,11 +377,11 @@ public final class HudState extends BaseAppState {
         });
     }
 
-    private void updateCard(float tpf, boolean journal) {
+    private void updateCard(float tpf, boolean away) {
         if (cardEntry == null) {
             return;
         }
-        if (mode.isPlaying()) {
+        if (mode.isPlaying() || mode.mode() == ModeState.Mode.TRENCH) {
             cardAge += tpf;
         }
         if (cardAge > CARD_SECONDS) {
@@ -394,7 +398,7 @@ public final class HudState extends BaseAppState {
         float in = Math.min(1, cardAge / 0.45f);
         in = 1 - (1 - in) * (1 - in) * (1 - in);
         float out = Math.max(0, Math.min(1, (CARD_SECONDS - cardAge) / 0.6f));
-        float shown = journal ? 0 : Math.min(in, out);
+        float shown = away ? 0 : Math.min(in, out);
         card.setOpacity(Math.max(shown, 0.004f));
         float x = width - (CARD_W + 18) * scale + (1 - in) * 120 * scale;
         float y = height - (CARD_H + 92) * scale;

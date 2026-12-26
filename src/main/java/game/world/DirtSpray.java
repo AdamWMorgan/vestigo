@@ -96,6 +96,12 @@ public final class DirtSpray {
         burst(dust, at, 6, 0.4f);
     }
 
+    /** Crumbs rolling off a trowel. */
+    void scrape(Vector3f at, int crumbs) {
+        burst(soil, at, crumbs, 0.55f);
+        burst(dust, at, 1, 0.15f);
+    }
+
     /** Turf patted down: a low, small puff. */
     void pat(Vector3f at) {
         burst(soil, at, 8, 0.8f);

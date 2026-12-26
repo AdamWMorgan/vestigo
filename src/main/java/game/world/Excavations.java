@@ -86,10 +86,14 @@ public final class Excavations {
 
         /** Lays the turf back over the filled hole; only a scuffed patch remains. */
         public void close() {
+            layTurf();
+            refillListener.run();
+        }
+
+        private void layTurf() {
             digs.patch(x, z, radius);
             crater.removeFromParent();
             refilled = true;
-            refillListener.run();
         }
 
         private void shape(Mesh mesh) {
@@ -194,7 +198,21 @@ public final class Excavations {
 
     /** @param away horizontal direction the spoil is thrown, usually away from the digger */
     public Pit open(float x, float z, float radius, Vector3f away) {
-        return new Pit(x, z, radius, FastMath.atan2(away.z, away.x) + (rnd.nextFloat() - 0.5f) * 0.9f, rnd.nextInt(1000));
+        float angle = FastMath.atan2(away.z, away.x) + (rnd.nextFloat() - 0.5f) * 0.9f;
+        float heap = radius * 1.75f;
+        if (digs.trenchDistance(x + FastMath.cos(angle) * heap, z + FastMath.sin(angle) * heap) < 0.4f) {
+            angle += FastMath.PI; // not into the trench
+        }
+        return new Pit(x, z, radius, angle, rnd.nextInt(1000));
+    }
+
+    /** Puts back any open holes a new trench would run into, spoil heaps and all. */
+    void clearFor(TrenchSite trench) {
+        for (Pit pit : dug) {
+            if (!pit.refilled && trench.distance(pit.x, pit.z) < 1.3f) {
+                pit.layTurf();
+            }
+        }
     }
 
     /** Puts back a hole from an earlier visit exactly as it was left. */

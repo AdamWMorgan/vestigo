@@ -199,7 +199,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
                 continue;
             }
             float d = distance(b);
-            if (d > reach) {
+            if (d > reach || session.trenches().claims(b.x, b.z)) { // a trowel's business now
                 continue;
             }
             float near = 1 - d / reach;
@@ -292,7 +292,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
 
     /** The find a spade would hit right now, or null. Forgives the coil having just swung past. */
     public BuriedArtefact diggable() {
-        if (target == null || target.isRecovered() || stowed || targetAge > 0.8f) {
+        if (target == null || target.isRecovered() || stowed || targetAge > 0.8f || session.trenches().claims(target.x, target.z)) {
             return null;
         }
         return distance(target) < DIG_REACH + 0.35f ? target : null;

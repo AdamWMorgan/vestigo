@@ -50,7 +50,7 @@ void main() {
     float cut = smoothstep(0.04, 0.22, spade.r);
     float patted = smoothstep(0.30, 0.56, spade.a); // replaced turf: short, flattened, recovering
     world.y -= h * patted * (0.48 + 0.30 * phase);
-    world.y -= h * 1.05 * max(gone, cut) + 0.6 * cut; // dug turf vanishes well below the crater floor
+    world.y -= h * 1.05 * max(gone, cut) + 1.6 * cut; // dug turf vanishes well below the floor of a crater, or of a trench
 
     vNormal = normalize(vec3(0.35 * sin(phase * 40.0), 1.0, 0.35 * cos(phase * 40.0)));
 #else

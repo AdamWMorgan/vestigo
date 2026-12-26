@@ -19,6 +19,7 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.bench.BenchState;
+import game.trench.TrenchState;
 import game.ui.HudState;
 import game.world.Excavations;
 import game.world.Shapes;
@@ -81,8 +82,8 @@ public final class ExcavationState extends BaseAppState implements ActionListene
             }
             return;
         }
-        if (getState(BenchState.class).isWithinReach()) {
-            return; // E belongs to the bench here
+        if (getState(BenchState.class).isWithinReach() || getState(TrenchState.class).withinReach() != null) {
+            return; // E belongs to the bench or the trench here
         }
         BuriedArtefact found = detector.diggable();
         if (found == null) {
@@ -109,9 +110,12 @@ public final class ExcavationState extends BaseAppState implements ActionListene
 
     /** The open hole the player is looking closely at and could refill right now, or null. */
     public Excavations.Pit refillable() {
-        if (phase != Phase.IDLE) {
-            return null;
-        }
+        Vector3f at = phase == Phase.IDLE ? gazeOnGround(REFILL_REACH) : null;
+        return at == null ? null : world.excavations().openPitAt(at.x, at.z);
+    }
+
+    /** The spot of turf the player is looking at, or null if it is further away than this. */
+    public Vector3f gazeOnGround(float farthest) {
         Vector3f eye = getApplication().getCamera().getLocation();
         Vector3f gaze = getApplication().getCamera().getDirection();
         float drop = eye.y - player.feet().y;
@@ -125,10 +129,10 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         }
         float x = eye.x + gaze.x * reach;
         float z = eye.z + gaze.z * reach;
-        if (FastMath.sqr(x - player.feet().x) + FastMath.sqr(z - player.feet().z) > REFILL_REACH * REFILL_REACH) {
+        if (FastMath.sqr(x - player.feet().x) + FastMath.sqr(z - player.feet().z) > farthest * farthest) {
             return null;
         }
-        return world.excavations().openPitAt(x, z);
+        return new Vector3f(x, 0, z);
     }
 
     private void refill(Excavations.Pit open) {

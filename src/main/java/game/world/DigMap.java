@@ -9,6 +9,8 @@ import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Where the turf has been opened or put back. The terrain shader cuts a true hole wherever the
@@ -22,6 +24,7 @@ public final class DigMap {
     private final ByteBuffer data = BufferUtils.createByteBuffer(SIZE * SIZE * 2);
     private final Image image = new Image(Image.Format.Luminance8Alpha8, SIZE, SIZE, data, null, ColorSpace.Linear);
     private final Texture2D texture = new Texture2D(image);
+    private final List<TrenchSite> trenches = new ArrayList<>();
 
     public DigMap() {
         texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
@@ -47,6 +50,40 @@ public final class DigMap {
     /** Closes a hole opened here and leaves patched turf in its place. */
     public void patch(float x, float z, float radius) {
         stamp(x, z, radius, true);
+        trenches.forEach(this::cut); // a patch beside a trench must not lay turf across its corner
+    }
+
+    /** Lifts the turf off a whole trench. */
+    public void open(TrenchSite trench) {
+        trenches.add(trench);
+        cut(trench);
+    }
+
+    /** Metres from this spot to the nearest open trench. */
+    float trenchDistance(float x, float z) {
+        float nearest = Float.MAX_VALUE;
+        for (TrenchSite t : trenches) {
+            nearest = Math.min(nearest, t.distance(x, z));
+        }
+        return nearest;
+    }
+
+    private void cut(TrenchSite trench) {
+        float reach = TrenchSite.HALF_X + TrenchSite.HALF_Z;
+        int from = (int) ((trench.x() - reach + Valley.INNER) * TEXELS_PER_METRE);
+        int top = (int) ((trench.z() - reach + Valley.INNER) * TEXELS_PER_METRE);
+        int across = (int) Math.ceil(2 * reach * TEXELS_PER_METRE);
+        for (int j = Math.max(0, top); j < Math.min(SIZE, top + across); j++) {
+            for (int i = Math.max(0, from); i < Math.min(SIZE, from + across); i++) {
+                float d = trench.distance((i + 0.5f) / TEXELS_PER_METRE - Valley.INNER, (j + 0.5f) / TEXELS_PER_METRE - Valley.INNER);
+                int v = Math.round(255 * FastMath.clamp(0.5f - d / 0.8f, 0, 1));
+                int at = (j * SIZE + i) * 2;
+                if (v > (data.get(at) & 255)) {
+                    data.put(at, (byte) v);
+                }
+            }
+        }
+        image.setUpdateNeeded();
     }
 
     /** Both channels hold 1 at the centre, one half at the rim and 0 at twice the radius. */

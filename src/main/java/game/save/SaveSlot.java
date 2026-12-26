@@ -2,10 +2,12 @@ package game.save;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import game.world.TrenchWorks;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -87,20 +89,18 @@ public final class SaveSlot {
             throw new JsonParseException("it has no version");
         }
         int version = json.get("version").getAsInt();
-        if (version == 1) { // from before anything could be sold
-            json.addProperty("version", SaveGame.VERSION);
-            json.addProperty("purse", 0);
-            json.getAsJsonArray("finds").forEach(f -> {
-                f.getAsJsonObject().addProperty("sold", false);
-                f.getAsJsonObject().addProperty("soldFor", 0);
-            });
-        } else if (version != SaveGame.VERSION) {
+        if (version < 1 || version > SaveGame.VERSION) {
             throw new JsonParseException("it is version " + version + ", and this game reads up to version " + SaveGame.VERSION);
         }
+        for (; version < SaveGame.VERSION; version++) {
+            upgrade(json, version);
+        }
+        json.addProperty("version", version);
         whole(json, SaveGame.class, "the save");
         whole(json.get("player"), SaveGame.Player.class, "the player");
         json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
+        json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
 
         SaveGame game = GSON.fromJson(json, SaveGame.class);
         if (game.purse < 0) {
@@ -114,7 +114,31 @@ public final class SaveSlot {
                 throw new JsonParseException("a hole has an impossible size: " + h.radius);
             }
         }
+        for (SaveGame.Trench t : game.trenches) {
+            sound(t.x, t.z, t.yaw);
+            if (t.layers < 0 || t.layers > TrenchWorks.LAYERS) {
+                throw new JsonParseException("a trench has an impossible number of layers dug: " + t.layers);
+            }
+        }
         return game;
+    }
+
+    /** Brings a save up by one version, so an old one takes every step in turn. */
+    private static void upgrade(JsonObject json, int from) {
+        switch (from) {
+            case 1 -> { // from before anything could be sold
+                json.addProperty("purse", 0);
+                json.getAsJsonArray("finds").forEach(f -> {
+                    f.getAsJsonObject().addProperty("sold", false);
+                    f.getAsJsonObject().addProperty("soldFor", 0);
+                });
+            }
+            case 2 -> { // from before trenches
+                json.add("trenches", new JsonArray());
+                json.getAsJsonArray("finds").forEach(f -> f.getAsJsonObject().addProperty("trench", ""));
+            }
+            default -> throw new JsonParseException("there is no way up from version " + from);
+        }
     }
 
     /** Gson quietly fills gaps with zeroes, which would put the player and the finds in the wrong place. */

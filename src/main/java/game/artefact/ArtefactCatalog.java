@@ -159,7 +159,15 @@ public final class ArtefactCatalog {
 
     /** Draws something plausible for this spot, weighted by rarity and by {@code favour}. */
     public ArtefactDefinition draw(FindSpot spot, ToDoubleFunction<ArtefactDefinition> favour, Random rnd) {
-        List<ArtefactDefinition> pool = all.stream().filter(d -> d.spots().contains(spot) && d.rarity().weight > 0).toList();
+        return pick(all.stream().filter(d -> d.spots().contains(spot) && d.rarity().weight > 0).toList(), favour, rnd);
+    }
+
+    /** Draws something ordinary from these times, weighted by rarity, wherever it is usually lost. */
+    public ArtefactDefinition draw(Set<Era> eras, Random rnd) {
+        return pick(all.stream().filter(d -> eras.contains(d.era()) && d.rarity().weight > 0).toList(), d -> 1, rnd);
+    }
+
+    private static ArtefactDefinition pick(List<ArtefactDefinition> pool, ToDoubleFunction<ArtefactDefinition> favour, Random rnd) {
         double total = pool.stream().mapToDouble(d -> d.rarity().weight * favour.applyAsDouble(d)).sum();
         double pick = rnd.nextDouble() * total;
         for (ArtefactDefinition d : pool) {

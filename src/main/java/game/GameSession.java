@@ -6,6 +6,7 @@ import game.artefact.ArtefactCatalog;
 import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
 import game.artefact.FindLog;
+import game.trench.Trenches;
 import game.world.WorldState;
 
 import java.util.logging.Logger;
@@ -19,6 +20,7 @@ public final class GameSession extends BaseAppState {
     private BurialField burials;
     private FindLog finds;
     private AssetRegistry registry;
+    private Trenches trenches;
 
     GameSession(long seed, long season) {
         this.seed = seed;
@@ -32,6 +34,7 @@ public final class GameSession extends BaseAppState {
         burials = new BurialField(world.valley(), world.obstacles(), catalog, seed, season);
         finds = new FindLog();
         registry = new AssetRegistry(app.getAssetManager(), catalog);
+        trenches = new Trenches(seed, world.valley().zones(), world.trenchSites(), catalog, burials, finds);
         LOG.info(() -> "World ready (replay with --seed=" + seed + " --season=" + season + ")");
     }
 
@@ -49,6 +52,10 @@ public final class GameSession extends BaseAppState {
 
     public FindLog finds() {
         return finds;
+    }
+
+    public Trenches trenches() {
+        return trenches;
     }
 
     public AssetRegistry registry() {

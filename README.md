@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. No two seasons bury the same things.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, and pay to open a trench where something lies under the turf. No two seasons bury the same things.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -31,14 +31,16 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill and each sale, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for and each layer you finish, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Soil brushed off a find that isn't finished yet is not saved.
+Saves from earlier versions of the game load as they are, with their finds and purse.
+
+Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
 ## Controls
 
@@ -53,6 +55,8 @@ Soil brushed off a find that isn't finished yet is not saved.
 | `Tab` or `J` | Field journal, where you also sell your finds |
 | `M` | Estate map (`M` or `Esc` closes it) |
 | `L` on the map | Switch between ink and aerial survey |
+| Click a smudge on the aerial survey | Ask about opening a trench there |
+| `E` at a pegged trench | Start or carry on digging it |
 | `E` at the bench | Sit down to clean your finds |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
@@ -65,6 +69,13 @@ At the restoration bench:
 | Mouse wheel | Look closer or further away |
 | Click a row in the satchel | Put that find on the mat |
 | `Space` or `Enter` | Next find, once this one is clean |
+| `Esc` or `Tab` | Back to the field |
+
+At a trench:
+
+| Input | Action |
+| --- | --- |
+| Left mouse (hold and drag) | Trowel the soil away |
 | `Esc` or `Tab` | Back to the field |
 
 Finds come out of the ground caked in soil, and the journal only holds a first impression. At 90% clean the last of the soil drops off, and the journal gains the find's name, era, condition, value and history. You can leave a find half cleaned and come back to it.
@@ -83,15 +94,25 @@ Most of the meadow is open field: stray losses and modern scrap. Older things ga
 
 The estate map helps you piece them together. The aerial survey shows every bump in the ground, with soft smudges where something might lie. Each find is pinned where you dug it up once you have cleaned it. Pins close to an old site begin to ink in its outline, and enough of them give it a name. Rest the cursor on a pin to see what it was.
 
+## Trenches
+
+On the aerial survey, click a smudge to see what a trench there would cost, then pay and confirm. Each place has room for one trench, always in the same spot, and pegs and string mark it in the meadow. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
+
+Anything already buried under a trench comes up in the layer of its own age, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
+
 ## Tuning
 
 | What | Where |
 | --- | --- |
-| Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, chimes, coins | Constants at the top of `game.audio.AudioState` |
+| Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, trowel, chimes, coins | Constants at the top of `game.audio.AudioState` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
+| What a trench costs, and how many finds lie in each layer | `PRICE`, `FEWEST` and `MOST` in `game.trench.Trenches` |
+| Trowelling pace | `TROWEL_RADIUS`, `TROWEL_STRENGTH` and `CLEAR_ENOUGH` in `game.trench.TrenchState` |
+| Which eras belong to each layer | `game.trench.Layer` |
+| Soil colours and how deep each layer goes | `STRATA` and `LAYER_DEPTH` in `game.world.TrenchWorks` |
 | How each condition looks and what it does to the price | `game.artefact.ConditionGrade` |
 | Colours of verdigris, rust and tarnish, and how often each condition turns up | `game.artefact.Surface` |
 | How much is buried, how often treasures occur, how far each zone leans old or modern | `usualDensity`, `ANOMALY_DENSITY`, `TREASURE_CHANCE` and `ageBias` in `game.artefact.BurialField` |
@@ -108,13 +129,14 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 
 | Package | What lives there |
 | --- | --- |
-| `game` | Entry point, start-up order, pause, journal and map modes, the current session, testing arrows |
-| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters |
+| `game` | Entry point, start-up order, pause, journal, map and trench modes, the current session, testing arrows |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSites` (where each trench goes), `TrenchWorks` (its pegs, walls and soil) |
 | `game.player` | Walking, the detector rig and its signal model, digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
+| `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out), `Layer`, and `TrenchState` (the digging view) |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), bench panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), bench and trench panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

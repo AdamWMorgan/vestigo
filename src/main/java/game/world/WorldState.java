@@ -27,6 +27,9 @@ public final class WorldState extends BaseAppState {
 
     private Heightfield ground;
     private GrassBuilder grass;
+    private final long seed;
+    private DigMap digs;
+    private TrenchSites trenchSites;
     private Excavations excavations;
     private CoilGlow coilGlow;
     private Workbench workbench;
@@ -36,6 +39,7 @@ public final class WorldState extends BaseAppState {
     private FilterPostProcessor atmosphere;
 
     public WorldState(long seed) {
+        this.seed = seed;
         valley = new Valley(seed);
     }
 
@@ -44,11 +48,11 @@ public final class WorldState extends BaseAppState {
         AssetManager am = app.getAssetManager();
         Node root = ((SimpleApplication) app).getRootNode();
         ground = new Heightfield(valley);
-        DigMap digs = new DigMap();
+        digs = new DigMap();
 
         TerrainBuilder terrain = new TerrainBuilder(valley, ground);
         world.attachChild(terrain.build(am, digs));
-        world.attachChild(new PropBuilder(valley, ground, obstacles, am).build(new TreeFactory(am)));
+        world.attachChild(new PropBuilder(valley, ground, obstacles, am, digs).build(new TreeFactory(am)));
         world.attachChild(SkyAndWater.stream(am, valley, ground));
         world.attachChild(SkyAndWater.motes(am));
         grass = new GrassBuilder(valley, ground);
@@ -58,6 +62,7 @@ public final class WorldState extends BaseAppState {
         coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
         workbench = new Workbench(am, ground, obstacles, terrain.turf(), grass.material());
         world.attachChild(workbench.node());
+        trenchSites = new TrenchSites(valley, ground, obstacles, seed);
 
         Geometry sky = SkyAndWater.sky(am);
         world.attachChild(sky);
@@ -118,6 +123,19 @@ public final class WorldState extends BaseAppState {
 
     public Workbench workbench() {
         return workbench;
+    }
+
+    /** Where a trench would go, anomaly by anomaly. */
+    public TrenchSites trenchSites() {
+        return trenchSites;
+    }
+
+    /** Sets out a trench with pegs and string. Nobody walks across it from now on. */
+    public TrenchWorks peg(TrenchSite site) {
+        TrenchWorks works = new TrenchWorks(getApplication().getAssetManager(), ground, digs, excavations, site);
+        obstacles.trench(site);
+        world.attachChild(works.node());
+        return works;
     }
 
     public CoilGlow coilGlow() {

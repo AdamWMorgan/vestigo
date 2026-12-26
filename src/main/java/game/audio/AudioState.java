@@ -43,6 +43,7 @@ public final class AudioState extends BaseAppState {
     private static final float CRUMBLE = 0.32f;
     private static final float CHIMES = 0.62f;
     private static final float COINS = 0.45f;
+    private static final float TROWELLING = 0.45f;
 
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
@@ -50,6 +51,7 @@ public final class AudioState extends BaseAppState {
     private final AudioNode[] crumbs = new AudioNode[3];
     private final Map<Surface, AudioNode[]> steps = new EnumMap<>(Surface.class);
     private final AudioNode[] birds = new AudioNode[4];
+    private final AudioNode[] trowels = new AudioNode[3];
     private AudioNode hum;
     private AudioNode bristles;
     private AudioNode chime;
@@ -89,6 +91,7 @@ public final class AudioState extends BaseAppState {
             steps.put(surface, new AudioNode[3]);
         }
         for (int i = 0; i < 3; i++) {
+            trowels[i] = loop("trowel" + i, synth.trowel(i));
             crunches[i] = node("dig" + i, synth.digCrunch(i));
             pats[i] = node("pat" + i, synth.turfPat(i));
             crumbs[i] = node("crumb" + i, synth.crumble(i));
@@ -215,6 +218,26 @@ public final class AudioState extends BaseAppState {
         }
     }
 
+    /** A trowel at work in one of the layers; 0 fades it out. Call every frame. @param layer 0 is topsoil */
+    public void trowel(int layer, float level, float tpf) {
+        if (!audible) {
+            return;
+        }
+        brushDrift += tpf;
+        for (int i = 0; i < trowels.length; i++) {
+            boolean playing = trowels[i].getStatus() == AudioSource.Status.Playing;
+            if (i == layer && level >= 0.02f) {
+                trowels[i].setVolume(TROWELLING * level);
+                trowels[i].setPitch(1 + 0.08f * FastMath.sin(brushDrift * 2.3f) + 0.05f * FastMath.sin(brushDrift * 6.1f));
+                if (!playing) {
+                    trowels[i].play();
+                }
+            } else if (playing) {
+                trowels[i].stop();
+            }
+        }
+    }
+
     public void crumble() {
         any(crumbs, FastMath.nextRandomInt(0, 2), CRUMBLE);
     }
@@ -280,6 +303,9 @@ public final class AudioState extends BaseAppState {
         if (audible) {
             hum.stop();
             bristles.stop();
+            for (AudioNode trowel : trowels) {
+                trowel.stop();
+            }
             breeze.stop();
             stream.stop();
         }

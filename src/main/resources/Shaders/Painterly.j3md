@@ -20,6 +20,7 @@ MaterialDef Painterly {
         Color LampColor
         Vector3 Grain
         Boolean Cloth
+        Boolean Soil
     }
 
     Technique {
@@ -44,6 +45,8 @@ MaterialDef Painterly {
             LAMP : Lamp
             TIMBER : Grain
             CLOTH : Cloth
+            CUT_AWAY : DigMap
+            SOIL : Soil
         }
     }
 

@@ -1,0 +1,334 @@
+package game.trench;
+
+import com.jme3.app.Application;
+import com.jme3.app.SimpleApplication;
+import com.jme3.app.state.BaseAppState;
+import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
+import com.jme3.input.MouseInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
+import com.jme3.input.controls.MouseButtonTrigger;
+import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Ray;
+import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import game.GameSession;
+import game.ModeState;
+import game.audio.AudioState;
+import game.player.DetectorState;
+import game.player.ExcavationState;
+import game.player.PlayerState;
+import game.ui.TrenchPanels;
+import game.world.Shapes;
+import game.world.TrenchWorks;
+import game.world.WorldState;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Leaning over the edge of a trench and trowelling it down, one layer of soil at a time. */
+public final class TrenchState extends BaseAppState implements ActionListener {
+    /** Share of a layer that must be scraped away before the rest comes with it. */
+    private static final float CLEAR_ENOUGH = 0.90f;
+    private static final float TROWEL_RADIUS = 0.29f;
+    /** Soil loosened per trowel-width of travel: about two passes over any one spot. */
+    private static final float TROWEL_STRENGTH = 0.62f;
+    private static final float LEAN_SECONDS = 0.9f;
+    private static final float REACH = 3.2f;
+    private static final float FOV = 58;
+
+    private static final String USE = "trench.use";
+    private static final String DIG = "trench.dig";
+
+    /** A find on its way from the soil to the satchel. */
+    private record Lift(Spatial model, Vector3f from, float size, float[] clock) {
+    }
+
+    private final Map<Trench, TrenchWorks> works = new LinkedHashMap<>();
+    private final List<Lift> lifts = new ArrayList<>();
+    private final Vector2f lastCursor = new Vector2f();
+    private ModeState mode;
+    private PlayerState player;
+    private DetectorState detector;
+    private AudioState audio;
+    private WorldState world;
+    private GameSession session;
+    private TrenchPanels panels;
+    private Node root;
+    private Node trowel;
+
+    private Trench trench;
+    private boolean leaning;
+    private float lean; // 0 = in the field, 1 = over the trench
+    private Vector3f eye;
+    private boolean digging;
+    private boolean clearing;
+    private float scrapeLevel;
+    private float crumbDebt;
+
+    @Override
+    protected void initialize(Application app) {
+        mode = getState(ModeState.class);
+        player = getState(PlayerState.class);
+        detector = getState(DetectorState.class);
+        audio = getState(AudioState.class);
+        world = getState(WorldState.class);
+        session = getState(GameSession.class);
+        root = ((SimpleApplication) app).getRootNode();
+        trowel = TrenchWorks.trowel(app.getAssetManager());
+        panels = new TrenchPanels(app);
+        session.trenches().onPegged(this::peg);
+
+        InputManager in = app.getInputManager();
+        in.addMapping(USE, new KeyTrigger(KeyInput.KEY_E));
+        in.addMapping(DIG, new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
+        in.addListener(this, USE, DIG);
+    }
+
+    private void peg(Trench t) {
+        TrenchWorks w = world.peg(t.site());
+        works.put(t, w);
+        if (t.isBegun()) {
+            w.open(t.layers());
+        }
+    }
+
+    /** The unfinished trench the player is standing at and looking into, or null. */
+    public Trench withinReach() {
+        if (works.isEmpty() || !mode.isPlaying() || lean > 0.3f || !getState(ExcavationState.class).isIdle()) {
+            return null;
+        }
+        Vector3f gaze = getState(ExcavationState.class).gazeOnGround(REACH);
+        Vector3f feet = player.feet();
+        for (Trench t : works.keySet()) {
+            if (gaze != null && !t.isFinished() && t.site().distance(gaze.x, gaze.z) < 0.25f && t.site().distance(feet.x, feet.z) < 1.8f) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public void onAction(String name, boolean pressed, float tpf) {
+        if (name.equals(USE)) {
+            Trench here = pressed && mode.acceptsActions() ? withinReach() : null;
+            if (here != null) {
+                trench = here;
+                mode.enterTrench();
+            }
+            return;
+        }
+        Vector2f cursor = getApplication().getInputManager().getCursorPosition();
+        if (pressed && leaning && panels.overLeave(cursor)) {
+            mode.leaveTrench();
+            return;
+        }
+        digging = pressed && leaning;
+        lastCursor.set(cursor);
+    }
+
+    @Override
+    public void update(float tpf) {
+        float dt = Math.min(tpf, 0.05f);
+        boolean wanted = mode.mode() == ModeState.Mode.TRENCH;
+        if (wanted != leaning) {
+            leaning = wanted;
+            digging = false;
+            detector.setStowed(leaning);
+            if (leaning) {
+                eye = works.get(trench).viewpoint(player.feet());
+            }
+        }
+        float before = lean;
+        lean = FastMath.clamp(lean + (leaning ? dt : -dt) / LEAN_SECONDS, 0, 1);
+        if (lean > 0.12f) { // the bench decides otherwise
+            detector.setOutOfSight(true);
+        }
+        float eased = lean * lean * (3 - 2 * lean);
+        if (lean > 0) {
+            moveCamera(eased);
+        } else if (before > 0) {
+            player.setLens(PlayerState.FOV);
+        }
+        carry(dt);
+        if (trench == null) {
+            return;
+        }
+
+        TrenchWorks here = works.get(trench);
+        if (leaning && lean > 0.6f && !trench.isBegun()) {
+            here.open(0);
+            here.burst();
+            audio.dig(1);
+            session.trenches().begin(trench);
+        }
+        if (clearing) {
+            bare(here, dt);
+        }
+        dig(here, dt);
+        panels.update(tpf, eased, getApplication().getInputManager().getCursorPosition(),
+                here.layer() < TrenchWorks.LAYERS ? Layer.values()[here.layer()] : null, here.isOpen() ? here.cleared() : 0, advice(here));
+    }
+
+    private void moveCamera(float eased) {
+        Camera cam = getApplication().getCamera();
+        Vector3f focus = works.get(trench).centre();
+        Quaternion down = new Quaternion().lookAt(focus.subtract(eye), Vector3f.UNIT_Y);
+        Quaternion look = cam.getRotation().clone();
+        look.slerp(down, eased);
+        cam.setLocation(cam.getLocation().clone().interpolateLocal(eye, eased));
+        cam.setRotation(look);
+        player.setLens(FastMath.interpolateLinear(eased, PlayerState.FOV, FOV));
+    }
+
+    // --- trowelling --------------------------------------------------------------------
+
+    private void dig(TrenchWorks here, float dt) {
+        Vector2f cursor = getApplication().getInputManager().getCursorPosition().clone();
+        boolean ready = leaning && lean > 0.85f && !clearing && here.isOpen() && here.layer() < TrenchWorks.LAYERS && !panels.overLeave(cursor);
+        Vector2f at = ready ? here.touch(rayThrough(cursor)) : null;
+        boolean busy = digging && at != null && stroke(here, cursor);
+        lastCursor.set(cursor);
+        scrapeLevel = FastMath.interpolateLinear(1 - FastMath.exp((busy ? -20 : -9) * dt), scrapeLevel, busy ? 1 : 0);
+        audio.trowel(Math.min(here.layer(), TrenchWorks.LAYERS - 1), scrapeLevel, dt);
+        hold(here, at);
+        if (ready && here.cleared() >= CLEAR_ENOUGH) {
+            clearing = true;
+            digging = false;
+            // Settled before the last crumbs have fallen, so leaving now loses nothing.
+            session.trenches().waiting(trench).forEach(l -> lift(here, l));
+            session.trenches().finishLayer(trench);
+            audio.crumble();
+        }
+    }
+
+    /** Scrapes along the cursor's path since last frame, so quick strokes leave no gaps. */
+    private boolean stroke(TrenchWorks here, Vector2f cursor) {
+        if (cursor.distance(lastCursor) < 0.5f) {
+            return false;
+        }
+        Vector2f from = here.touch(rayThrough(lastCursor));
+        Vector2f to = here.touch(rayThrough(cursor));
+        if (from == null || to == null) {
+            return false;
+        }
+        float travelled = from.distance(to);
+        int dabs = 1 + (int) (travelled / (TROWEL_RADIUS * 0.4f));
+        float freed = 0;
+        for (int i = 1; i <= dabs; i++) {
+            freed += here.scrape(new Vector2f().interpolateLocal(from, to, i / (float) dabs), TROWEL_RADIUS,
+                    TROWEL_STRENGTH * travelled / dabs / TROWEL_RADIUS);
+        }
+        here.show();
+        crumbDebt += freed * 9;
+        int crumbs = (int) Math.min(7, crumbDebt);
+        crumbDebt -= crumbs;
+        if (crumbs > 0) {
+            here.crumbs(to, crumbs);
+        }
+        for (Trenches.Loose loose : session.trenches().waiting(trench)) {
+            if (here.covering(loose.at()) < 0.30f) {
+                lift(here, loose);
+            }
+        }
+        return true;
+    }
+
+    /** The rest of the layer falls away, and the next one lies there in its own colour. */
+    private void bare(TrenchWorks here, float dt) {
+        if (here.settle(dt * 1.5f)) {
+            clearing = false;
+            here.nextLayer();
+            audio.pat(here.layer());
+        }
+    }
+
+    private Ray rayThrough(Vector2f cursor) {
+        Camera cam = getApplication().getCamera();
+        Vector3f near = cam.getWorldCoordinates(cursor, 0);
+        return new Ray(near, cam.getWorldCoordinates(cursor, 0.9f).subtractLocal(near).normalizeLocal());
+    }
+
+    /** The trowel follows the cursor over the soil, handle towards the player. */
+    private void hold(TrenchWorks here, Vector2f at) {
+        if (at == null) {
+            trowel.removeFromParent();
+            return;
+        }
+        if (trowel.getParent() == null) {
+            root.attachChild(trowel);
+        }
+        Vector3f tip = here.surface(at).addLocal(0, digging ? 0.004f : 0.05f, 0);
+        Vector3f towards = eye.subtract(tip).setY(0).normalizeLocal().addLocal(getApplication().getCamera().getLeft().mult(-0.45f));
+        towards.y = 0.42f;
+        trowel.setLocalTranslation(tip);
+        trowel.setLocalRotation(new Quaternion().lookAt(towards.normalizeLocal(), Vector3f.UNIT_Y));
+    }
+
+    // --- finds -------------------------------------------------------------------------
+
+    /** Into the log at once; what follows is only for show. */
+    private void lift(TrenchWorks here, Trenches.Loose loose) {
+        float size = loose.specimen().definition().displaySize();
+        Spatial model = session.registry().encrusted(loose.specimen(), size);
+        Vector3f from = here.surface(loose.at());
+        model.setLocalTranslation(from);
+        root.attachChild(model);
+        here.crumbs(loose.at(), 8);
+        lifts.add(new Lift(model, from, size, new float[] {-0.7f * lifts.size()}));
+        audio.pickup();
+        session.trenches().take(trench, loose);
+    }
+
+    /** Up into the light one after another, a turn for a look, and away. */
+    private void carry(float dt) {
+        Camera cam = getApplication().getCamera();
+        for (Lift lift : List.copyOf(lifts)) {
+            float t = lift.clock[0] += dt;
+            float rise = 1 - (float) Math.pow(1 - FastMath.clamp(t / 0.9f, 0, 1), 3);
+            float away = FastMath.clamp((t - 1.9f) / 0.4f, 0, 1);
+            Vector3f held = cam.getLocation().add(cam.getDirection().mult(0.20f + 2.6f * lift.size));
+            Vector3f show = lift.from.clone().interpolateLocal(held, rise);
+            show.interpolateLocal(cam.getLocation().add(cam.getLeft().mult(-0.3f)).addLocal(cam.getUp().mult(-0.5f)), away * away);
+            lift.model.setLocalTranslation(show);
+            lift.model.setLocalRotation(Shapes.yaw(player.yaw() + 0.6f + t * 2));
+            lift.model.setLocalScale(lift.size * (1 - 0.8f * away));
+            if (away >= 1) {
+                lift.model.removeFromParent();
+                lifts.remove(lift);
+            }
+        }
+    }
+
+    private String advice(TrenchWorks here) {
+        if (here.layer() >= TrenchWorks.LAYERS) {
+            return "Clean yellow clay. Nobody has ever set foot below this";
+        }
+        if (clearing) {
+            return "The colour changes underfoot";
+        }
+        return "Hold the left button and trowel the soil away   \u00b7   Esc to leave";
+    }
+
+    @Override
+    protected void cleanup(Application app) {
+        app.getInputManager().removeListener(this);
+        panels.dispose();
+        trowel.removeFromParent();
+    }
+
+    @Override
+    protected void onEnable() {
+    }
+
+    @Override
+    protected void onDisable() {
+    }
+}

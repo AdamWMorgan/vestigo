@@ -19,6 +19,7 @@ public final class FindLog {
         private final float z;
         private final int depthCm;
         private final boolean tidy;
+        private final String trench;
         private boolean cleaned;
         private boolean sold;
         private int soldFor;
@@ -29,6 +30,11 @@ public final class FindLog {
          * @param tidy marks a neat, well-pinpointed recovery
          */
         public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy) {
+            this(specimen, spot, x, z, depthCm, tidy, "");
+        }
+
+        /** @param trench the anomaly whose trench held it, or empty for anything the season itself had buried */
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
@@ -36,6 +42,7 @@ public final class FindLog {
             this.z = z;
             this.depthCm = depthCm;
             this.tidy = tidy;
+            this.trench = trench;
         }
 
         public Specimen specimen() {
@@ -56,6 +63,15 @@ public final class FindLog {
 
         public float z() {
             return z;
+        }
+
+        public String trench() {
+            return trench;
+        }
+
+        /** e.g. "in a trench beside the old field wall". */
+        public String whereabouts() {
+            return (trench.isEmpty() ? "" : "in a trench ") + spot.label;
         }
 
         public int depthCm() {
@@ -163,6 +179,15 @@ public final class FindLog {
         if (any) {
             saleListeners.forEach(Runnable::run);
         }
+    }
+
+    /** Takes money out of the purse if there is enough. The spender announces what it bought. */
+    public boolean spend(int pounds) {
+        if (pounds > purse) {
+            return false;
+        }
+        purse -= pounds;
+        return true;
     }
 
     /** Pounds in hand. */
