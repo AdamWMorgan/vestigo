@@ -14,9 +14,9 @@ import java.util.List;
 import java.util.Random;
 
 /** Everything people (and sheep) have left standing in the valley. */
-final class PropBuilder {
+public final class PropBuilder {
     /** x, z, scale of the trees within the walkable meadow. */
-    private static final float[][] TREES = {
+    public static final float[][] TREES = {
         {11, 46, 1.05f}, {-27, 51, 1.15f}, {-50, 38, 0.95f}, {-64, 12, 1.1f}, {-72, -28, 1.2f},
         {-54, -62, 1.0f}, {-13, -66, 1.1f}, {13, -28, 0.9f}, {22, 9, 1.05f}, {-40, -24, 0.85f},
         {62, 6, 1.1f}, {68, -36, 1.0f}, {74, 40, 1.15f}, {50, 50, 0.95f}, {48, -66, 1.05f},

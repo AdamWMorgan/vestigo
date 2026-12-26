@@ -22,7 +22,7 @@ Options go through `--args`:
 | --- | --- |
 | `--seed=1234` | The same land every time: hidden sites, clusters and what people there tended to lose. Without it, each run picks new land, and the log prints the seed so you can go back |
 | `--season=2` | Another year on that land. The hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
-| `--show-finds` | For testing: an arrow over everything still buried, coloured by metal. `F3` hides and shows them |
+| `--show-finds` | For testing: an arrow over everything still buried, in the meadow and on the map, coloured by metal. `F3` hides and shows them |
 | `--no-headbob` | Starts with a steady view |
 | `--fullscreen` | Fills the screen |
 
@@ -37,6 +37,8 @@ Options go through `--args`:
 | `R` | Refill the open hole you are looking at |
 | `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal |
+| `M` | Estate map (`M` or `Esc` closes it) |
+| `L` on the map | Switch between ink and aerial survey |
 | `E` at the bench | Sit down to clean your finds |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
@@ -63,6 +65,8 @@ The seed decides how rich the land is, where things gather and what people there
 
 Most of the meadow is open field: stray losses and modern scrap. Older things gather where something once stood. Some of those places are plain to see: the cobbled gate road, the earthwork ditch, the barrack footings and the old field wall. One to three more lie hidden in the meadow, and only the turf gives them away. Grass grows paler over buried stone and greener over a filled-in ditch.
 
+The estate map helps you piece them together. The aerial survey shows every bump in the ground, with soft smudges where something might lie. Each find is pinned where you dug it up once you have cleaned it. Pins close to an old site begin to ink in its outline, and enough of them give it a name. Rest the cursor on a pin to see what it was.
+
 ## Tuning
 
 | What | Where |
@@ -74,6 +78,7 @@ Most of the meadow is open field: stray losses and modern scrap. Older things ga
 | How each condition looks and what it does to the price | `game.artefact.ConditionGrade` |
 | Colours of verdigris, rust and tarnish, and how often each condition turns up | `game.artefact.Surface` |
 | How much is buried, how often treasures occur, how far each zone leans old or modern | `usualDensity`, `ANOMALY_DENSITY`, `TREASURE_CHANCE` and `ageBias` in `game.artefact.BurialField` |
+| How close a find must be to count towards a site, and how many name it | `NEARBY` and `NAMED_AT` in `game.ui.EstateMap` |
 | Kinds and sizes of hidden site | `Kind` in `game.world.Anomaly` |
 | How strongly hidden sites show in the turf | `zones.trace` in `height`, `grassHeight` and `grassTint` in `game.world.Valley` |
 | Where the bench stands | `BENCH` and `BENCH_YAW` in `game.world.Valley` |
@@ -86,12 +91,12 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 
 | Package | What lives there |
 | --- | --- |
-| `game` | Entry point, start-up order, pause and journal modes, the current session, testing arrows |
+| `game` | Entry point, start-up order, pause, journal and map modes, the current session, testing arrows |
 | `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters |
 | `game.player` | Walking, the detector rig and its signal model, digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
-| `game.ui` | HUD, find cards, field journal, bench panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), bench panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

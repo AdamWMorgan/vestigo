@@ -9,14 +9,15 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 
-/** Who has the mouse: the meadow, the journal, the restoration bench, or the desktop. */
+/** Who has the mouse: the meadow, the journal, the estate map, the restoration bench, or the desktop. */
 public final class ModeState extends BaseAppState implements ActionListener {
     public enum Mode {
-        PLAYING, PAUSED, JOURNAL, BENCH
+        PLAYING, PAUSED, JOURNAL, MAP, BENCH
     }
 
     private static final String ESCAPE = "mode.escape";
     private static final String JOURNAL = "mode.journal";
+    private static final String MAP = "mode.map";
     private static final String QUIT = "mode.quit";
     private static final String CLICK = "mode.click";
 
@@ -28,9 +29,10 @@ public final class ModeState extends BaseAppState implements ActionListener {
         InputManager in = app.getInputManager();
         in.addMapping(ESCAPE, new KeyTrigger(KeyInput.KEY_ESCAPE));
         in.addMapping(JOURNAL, new KeyTrigger(KeyInput.KEY_TAB), new KeyTrigger(KeyInput.KEY_J));
+        in.addMapping(MAP, new KeyTrigger(KeyInput.KEY_M));
         in.addMapping(QUIT, new KeyTrigger(KeyInput.KEY_Q));
         in.addMapping(CLICK, new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
-        in.addListener(this, ESCAPE, JOURNAL, QUIT, CLICK);
+        in.addListener(this, ESCAPE, JOURNAL, MAP, QUIT, CLICK);
         set(Mode.PLAYING);
     }
 
@@ -42,6 +44,11 @@ public final class ModeState extends BaseAppState implements ActionListener {
         switch (name) {
             case ESCAPE -> set(mode == Mode.PLAYING ? Mode.PAUSED : Mode.PLAYING);
             case JOURNAL -> set(mode == Mode.JOURNAL || mode == Mode.BENCH ? Mode.PLAYING : Mode.JOURNAL);
+            case MAP -> {
+                if (mode != Mode.BENCH) { // hands full
+                    set(mode == Mode.MAP ? Mode.PLAYING : Mode.MAP);
+                }
+            }
             case QUIT -> {
                 if (mode == Mode.PAUSED) {
                     getApplication().stop();

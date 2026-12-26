@@ -27,8 +27,11 @@ import java.nio.FloatBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Testing aid, only started with {@code --show-finds}: an arrow over everything still buried. F3 hides them. */
-final class FindArrows extends BaseAppState implements ActionListener {
+/**
+ * Testing aid, only started with {@code --show-finds}: an arrow over everything still buried, here and
+ * on the estate map. F3 hides them.
+ */
+public final class FindArrows extends BaseAppState implements ActionListener {
     private static final String TOGGLE = "arrows.toggle";
     private static final float HOVER = 0.75f;
     /** Life-size between these distances in metres; smaller at your feet, and never a speck far away. */
@@ -98,6 +101,13 @@ final class FindArrows extends BaseAppState implements ActionListener {
         if (pressed) {
             wanted = !wanted;
         }
+    }
+
+    FindArrows() {
+    }
+
+    public boolean isShown() {
+        return wanted;
     }
 
     @Override

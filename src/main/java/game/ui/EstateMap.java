@@ -1,0 +1,579 @@
+package game.ui;
+
+import com.jme3.math.FastMath;
+import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
+import game.artefact.BuriedArtefact;
+import game.artefact.FindLog;
+import game.artefact.MaterialClass;
+import game.world.Anomaly;
+import game.world.PropBuilder;
+import game.world.Valley;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import static game.world.Noise.fbm;
+import static game.world.Noise.hash;
+import static game.world.Noise.lerp;
+import static game.world.Noise.smooth;
+
+/**
+ * Draws the estate map: the meadow in ink on old parchment, or the same ground as a survey aircraft
+ * would see it. North is up. What lies under the turf is only ever inked in from cleaned finds.
+ */
+final class EstateMap {
+    static final int W = 1290;
+    static final int H = 900;
+    static final int SIDE_X = 1034;
+    static final int SIDE_W = 220;
+    static final RoundRectangle2D SURVEY_BUTTON = new RoundRectangle2D.Float(SIDE_X, 762, SIDE_W, 50, 16, 16);
+
+    private static final float WEST = -92;
+    private static final float NORTH = -90;
+    private static final float ACROSS = 184;
+    private static final float DOWN = 156;
+    /** Design units per metre. */
+    private static final float U = 5.3f;
+    private static final float LEFT = 34;
+    private static final float TOP = 32;
+    private static final Rectangle2D SHEET = new Rectangle2D.Float(LEFT, TOP, ACROSS * U, DOWN * U);
+
+    /** A find this close to an anomaly, in metres, says something about it. */
+    private static final float NEARBY = 3;
+    /** That many telling finds and the place has a name. */
+    private static final int NAMED_AT = 3;
+
+    /** Metres between survey readings. */
+    private static final float PULSE = 0.35f;
+
+    private static final Color WATER = new Color(0x7F9AA0);
+    private static final Color SEPIA = new Color(0x6A3A20);
+
+    private final Valley valley;
+    private final BufferedImage parchment = parchment();
+    /** Flown once, in the background: a quarter of a million height readings take a moment. */
+    private final CompletableFuture<BufferedImage> survey;
+
+    EstateMap(Valley valley) {
+        this.valley = valley;
+        this.survey = CompletableFuture.supplyAsync(this::fly);
+    }
+
+    static float mapX(float x) {
+        return LEFT + (x - WEST) * U;
+    }
+
+    static float mapY(float z) {
+        return TOP + (z - NORTH) * U;
+    }
+
+    /** How sure we are of a place, from 0 (never heard of it) to 1 (it has a name). */
+    static float certainty(Anomaly place, List<FindLog.Entry> entries) {
+        long telling = entries.stream().filter(e -> e.isCleaned() && tells(e, place)).count();
+        return Math.min(1, telling / (float) NAMED_AT);
+    }
+
+    static boolean tells(FindLog.Entry find, Anomaly place) {
+        return place.distance(find.x(), find.z()) <= NEARBY;
+    }
+
+    /** @param buried what to give away while testing; empty in a real game */
+    void paint(Graphics2D g, boolean surveyed, List<FindLog.Entry> entries, List<BuriedArtefact> buried,
+               boolean testing, Vector3f feet, float yaw) {
+        Style.card(g, W, H, 1);
+        Shape clip = g.getClip();
+        g.clip(SHEET);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(parchment, (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
+        if (surveyed) {
+            g.drawImage(survey.join(), (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
+        }
+        stream(g, surveyed);
+        tracks(g, surveyed);
+        if (!surveyed) {
+            trees(g);
+        }
+        wall(g);
+        fence(g);
+        for (Anomaly place : valley.zones().all()) {
+            float sure = certainty(place, entries);
+            if (sure > 0) {
+                ink(g, place, sure);
+            }
+        }
+        bench(g);
+        Font small = Style.font(Font.ITALIC, 17);
+        lettered(g, "Ford", mapX(valley.streamX(Valley.FORD_Z)) + 34, mapY(Valley.FORD_Z) - 14, small, Style.FADED);
+        lettered(g, "Gate", mapX(Valley.GATE.x) + 34, mapY(Valley.GATE.y) + 17, small, Style.FADED);
+        lettered(g, "Bench", mapX(Valley.BENCH.x) - 6, mapY(Valley.BENCH.y) - 17, small, Style.FADED);
+        for (BuriedArtefact b : buried) {
+            arrow(g, mapX(b.x), mapY(b.z), b.definition.material());
+        }
+        for (FindLog.Entry e : entries) {
+            if (e.isCleaned()) {
+                pin(g, mapX(e.x()), mapY(e.z()), e.definition().material());
+            }
+        }
+        for (Anomaly place : valley.zones().all()) {
+            if (certainty(place, entries) >= 1) {
+                name(g, place);
+            }
+        }
+        you(g, mapX(feet.x), mapY(feet.z), yaw);
+        g.setClip(clip);
+        g.setStroke(new BasicStroke(1.4f));
+        g.setColor(Style.alpha(Style.INK, 0.55f));
+        g.draw(SHEET);
+        g.setStroke(new BasicStroke(0.8f));
+        g.draw(new Rectangle2D.Float(LEFT + 5, TOP + 5, ACROSS * U - 10, DOWN * U - 10));
+        margin(g, surveyed, entries, testing);
+    }
+
+    // --- paper and survey ----------------------------------------------------------------
+
+    /** Blotched, folded twice each way, and browned towards the edges by other people's thumbs. */
+    private static BufferedImage parchment() {
+        int w = (int) (ACROSS * 3);
+        int h = (int) (DOWN * 3);
+        BufferedImage paper = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float age = 0.75f * fbm(x * 0.011f, y * 0.011f, 4, 611) + 0.10f * hash(x, y, 613);
+                float edge = Math.min(Math.min(x, w - x), Math.min(y, h - y)) / 60f + (fbm(x * 0.03f, y * 0.03f, 3, 617) - 0.5f);
+                float worn = 0.34f * (1 - smooth(0, 1.1f, edge));
+                float fold = Math.max(crease(x, w / 3f, y), Math.max(crease(x, w * 2 / 3f, y), crease(y, h / 2f, x)));
+                float dark = Math.max(0, age - 0.22f) * 0.42f + worn + fold;
+                int r = Math.round(lerp(0xF3, 0x8A, dark));
+                int g = Math.round(lerp(0xE4, 0x62, dark));
+                int b = Math.round(lerp(0xC2, 0x36, dark));
+                paper.setRGB(x, y, r << 16 | g << 8 | b);
+            }
+        }
+        return paper;
+    }
+
+    private static float crease(float at, float line, float along) {
+        float off = at - line - 1.5f * (fbm(along * 0.02f, line, 2, 619) - 0.5f);
+        return 0.17f * FastMath.exp(-off * off / 3) - 0.09f * FastMath.exp(-(off - 3) * (off - 3) / 5);
+    }
+
+    /** Light from the north-west over the bare ground, with doubtful patches where the readings disagree. */
+    private BufferedImage fly() {
+        int w = Math.round(ACROSS / PULSE);
+        int h = Math.round(DOWN / PULSE);
+        int rim = 30;
+        double[][] sums = new double[h + 2 * rim + 1][w + 2 * rim + 1]; // everything north-west of each corner
+        for (int j = 0; j < h + 2 * rim; j++) {
+            for (int i = 0; i < w + 2 * rim; i++) {
+                float y = valley.height(WEST + (i - rim + 0.5f) * PULSE, NORTH + (j - rim + 0.5f) * PULSE);
+                sums[j + 1][i + 1] = y + sums[j][i + 1] + sums[j + 1][i] - sums[j][i];
+            }
+        }
+        // Height above the surroundings, slightly blurred: the hills drop out and small bumps remain.
+        int reach = 2;
+        float[][] ground = new float[h + 2 * reach][w + 2 * reach];
+        for (int j = 0; j < ground.length; j++) {
+            for (int i = 0; i < ground[j].length; i++) {
+                ground[j][i] = mean(sums, i + rim - reach, j + rim - reach, 2)
+                        - mean(sums, i + rim - reach, j + rim - reach, rim - reach - 1);
+            }
+        }
+        Vector3f light = new Vector3f(-0.55f, 0.62f, -0.55f).normalizeLocal();
+        List<Anomaly> places = valley.zones().all();
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        float across = 2 * reach * PULSE / 3.2f; // relief exaggerated about three times
+        Vector3f normal = new Vector3f();
+        for (int j = 0; j < h; j++) {
+            for (int i = 0; i < w; i++) {
+                float east = ground[j + reach][i + 2 * reach] - ground[j + reach][i];
+                float south = ground[j + 2 * reach][i + reach] - ground[j][i + reach];
+                normal.set(-east, across, -south).normalizeLocal();
+                float lit = normal.dot(light) - light.y;
+                float x = WEST + (i + 0.5f) * PULSE;
+                float z = NORTH + (j + 0.5f) * PULSE;
+                float grain = 0.05f * (hash(i, j, 641) - 0.5f);
+                float shade = 0.20f - lit * 1.25f + 0.34f * doubt(places, x, z) + grain;
+                image.setRGB(i, j, shade > 0
+                        ? Math.round(255 * Math.min(0.80f, shade)) << 24 | 0x3E3428
+                        : Math.round(255 * Math.min(0.65f, -shade)) << 24 | 0xFFF8E4);
+            }
+        }
+        return image;
+    }
+
+    /** Average over a square of cells reaching {@code r} each way. */
+    private static float mean(double[][] sums, int i, int j, int r) {
+        double total = sums[j + r + 1][i + r + 1] - sums[j - r][i + r + 1] - sums[j + r + 1][i - r] + sums[j - r][i - r];
+        return (float) (total / ((2 * r + 1) * (2 * r + 1)));
+    }
+
+    /** 0..1: a soft smudge about where something is, its edges wandering by a few metres. */
+    private static float doubt(List<Anomaly> places, float x, float z) {
+        float wx = x + (fbm(x * 0.10f, z * 0.10f, 2, 631) - 0.5f) * 20;
+        float wz = z + (fbm(x * 0.10f, z * 0.10f, 2, 633) - 0.5f) * 20;
+        float most = 0;
+        for (Anomaly a : places) {
+            most = Math.max(most, 1 - smooth(-4, 7, a.distance(wx, wz)));
+        }
+        return most * (0.35f + 0.65f * smooth(0.25f, 0.7f, fbm(x * 0.2f, z * 0.2f, 3, 637)));
+    }
+
+    // --- what anyone can see ----------------------------------------------------------------
+
+    private void stream(Graphics2D g, boolean surveyed) {
+        Path2D water = new Path2D.Float();
+        Path2D far = new Path2D.Float();
+        for (int side = -1; side <= 1; side += 2) {
+            Path2D bank = side < 0 ? water : far;
+            for (float z = NORTH - 2; z <= NORTH + DOWN + 2; z += 1.5f) {
+                float at = side < 0 ? z : 2 * NORTH + DOWN - z; // back up the other bank
+                float slope = valley.streamX(at + 0.5f) - valley.streamX(at - 0.5f);
+                float half = valley.streamHalfWidth(at) * FastMath.sqrt(1 + slope * slope);
+                line(bank, mapX(valley.streamX(at) + side * half), mapY(at));
+            }
+        }
+        water.append(far, true);
+        water.closePath();
+        g.setColor(Style.alpha(WATER, surveyed ? 0.35f : 0.55f));
+        g.fill(water);
+        g.setStroke(new BasicStroke(1.5f));
+        g.setColor(Style.alpha(new Color(0x3F5A60), 0.8f));
+        g.draw(water);
+        g.setStroke(new BasicStroke(0.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(Style.alpha(new Color(0x3F5A60), 0.5f));
+        for (int i = 0; i < 40; i++) { // a few strokes of current
+            float z = NORTH + (i + hash(i, 1, 643)) * DOWN / 40;
+            float off = (hash(i, 2, 643) - 0.5f) * 1.2f * valley.streamHalfWidth(z);
+            Path2D ripple = new Path2D.Float();
+            for (float s = 0; s < 3.6f; s += 0.6f) {
+                line(ripple, mapX(valley.streamX(z + s) + off), mapY(z + s));
+            }
+            g.draw(ripple);
+        }
+    }
+
+    private void tracks(Graphics2D g, boolean surveyed) {
+        for (Vector2f[] track : Valley.TRACKS) {
+            Path2D way = new Path2D.Float();
+            line(way, mapX(track[0].x), mapY(track[0].y));
+            for (int i = 1; i < track.length - 1; i++) { // rounded through the corners, as feet do
+                Vector2f mid = track[i].add(track[i + 1]).multLocal(0.5f);
+                way.quadTo(mapX(track[i].x), mapY(track[i].y), mapX(mid.x), mapY(mid.y));
+            }
+            Vector2f end = track[track.length - 1];
+            way.lineTo(mapX(end.x), mapY(end.y));
+            g.setColor(Style.alpha(new Color(0xC69A62), surveyed ? 0.25f : 0.55f));
+            g.setStroke(new BasicStroke(9, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+            g.draw(way);
+            g.setColor(Style.alpha(Style.INK, 0.65f));
+            Shape edges = new BasicStroke(10, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(way);
+            g.setStroke(new BasicStroke(1.1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {7, 4}, 0));
+            g.draw(edges);
+        }
+    }
+
+    private static void trees(Graphics2D g) {
+        for (int i = 0; i < PropBuilder.TREES.length; i++) {
+            float[] t = PropBuilder.TREES[i];
+            float cx = mapX(t[0]);
+            float cy = mapY(t[1]);
+            float r = 11 * t[2];
+            Path2D crown = new Path2D.Float();
+            for (int k = 0; k <= 48; k++) {
+                float a = k * FastMath.TWO_PI / 48;
+                float q = r * (0.86f + 0.14f * Math.abs(FastMath.sin(a * 3.5f + i)));
+                line(crown, cx + q * FastMath.cos(a), cy - r * 0.5f + q * 0.85f * FastMath.sin(a));
+            }
+            g.setColor(new Color(105, 122, 68, 95));
+            g.fill(crown);
+            g.setStroke(new BasicStroke(1.2f));
+            g.setColor(Style.alpha(Style.INK, 0.6f));
+            g.draw(crown);
+            g.draw(new Line2D.Float(cx, cy + r * 0.35f, cx, cy + r * 0.8f));
+        }
+    }
+
+    private static void wall(Graphics2D g) {
+        g.setStroke(new BasicStroke(1));
+        int n = 0;
+        for (Vector2f[] run : Valley.WALL) {
+            for (int i = 0; i + 1 < run.length; i++) {
+                float length = run[i].distance(run[i + 1]);
+                float turn = FastMath.atan2(run[i + 1].y - run[i].y, run[i + 1].x - run[i].x);
+                for (float s = 0.6f; s < length; s += 1.35f) {
+                    Vector2f p = new Vector2f().interpolateLocal(run[i], run[i + 1], s / length);
+                    float size = 6 + 2.4f * hash(n, 3, 647);
+                    AffineTransform before = g.getTransform();
+                    g.translate(mapX(p.x), mapY(p.y) + (hash(n++, 5, 647) - 0.5f) * 2);
+                    g.rotate(turn);
+                    RoundRectangle2D stone = new RoundRectangle2D.Float(-size / 2, -2.8f, size, 5.6f, 4, 4);
+                    g.setColor(new Color(0xB7AC95));
+                    g.fill(stone);
+                    g.setColor(Style.alpha(Style.INK, 0.75f));
+                    g.draw(stone);
+                    g.setTransform(before);
+                }
+            }
+        }
+    }
+
+    private static void fence(Graphics2D g) {
+        g.setColor(Style.alpha(Style.INK, 0.8f));
+        for (Vector2f[] run : Valley.FENCE) {
+            for (int i = 0; i + 1 < run.length; i++) {
+                g.setStroke(new BasicStroke(1.2f));
+                g.draw(new Line2D.Float(mapX(run[i].x), mapY(run[i].y), mapX(run[i + 1].x), mapY(run[i + 1].y)));
+                float length = run[i].distance(run[i + 1]);
+                g.setStroke(new BasicStroke(1.8f));
+                for (float s = 0; s <= length; s += 3.2f) {
+                    Vector2f p = new Vector2f().interpolateLocal(run[i], run[i + 1], s / length);
+                    g.draw(new Line2D.Float(mapX(p.x), mapY(p.y) - 4, mapX(p.x), mapY(p.y) + 3));
+                }
+            }
+        }
+        float x = mapX(Valley.GATE.x);
+        float y = mapY(Valley.GATE.y);
+        g.draw(new Rectangle2D.Float(x - 10, y - 5, 20, 8));
+        g.draw(new Line2D.Float(x - 10, y + 3, x + 10, y - 5));
+    }
+
+    private static void bench(Graphics2D g) {
+        float x = mapX(Valley.BENCH.x);
+        float y = mapY(Valley.BENCH.y);
+        g.setColor(new Color(0x9A6B3C));
+        g.fill(new Rectangle2D.Float(x - 9, y - 4, 18, 5));
+        g.setColor(Style.INK);
+        g.setStroke(new BasicStroke(1.4f));
+        g.draw(new Rectangle2D.Float(x - 9, y - 4, 18, 5));
+        g.draw(new Line2D.Float(x - 7, y + 1, x - 7, y + 8));
+        g.draw(new Line2D.Float(x + 7, y + 1, x + 7, y + 8));
+        g.setColor(new Color(0xF0B547));
+        g.fill(new Ellipse2D.Float(x + 4, y - 12, 7, 7));
+        g.setColor(Style.INK);
+        g.draw(new Ellipse2D.Float(x + 4, y - 12, 7, 7));
+    }
+
+    // --- what the finds say ----------------------------------------------------------------
+
+    /** The outline of a place: a few broken strokes at first, closing up as we grow surer. */
+    private static void ink(Graphics2D g, Anomaly place, float sure) {
+        Path2D outline = new Path2D.Float();
+        float daring = sure >= 1 ? 2 : lerp(0.34f, 0.66f, sure);
+        contour(place, (ax, az, bx, bz) -> {
+            if (fbm(ax * 0.23f, az * 0.23f, 2, 653) < daring) {
+                outline.moveTo(mapX(ax) + wobble(ax, az, 659), mapY(az) + wobble(ax, az, 661));
+                outline.lineTo(mapX(bx) + wobble(bx, bz, 659), mapY(bz) + wobble(bx, bz, 661));
+            }
+        });
+        g.setColor(Style.alpha(SEPIA, lerp(0.40f, 0.92f, sure)));
+        g.setStroke(new BasicStroke(lerp(1.4f, 2.6f, sure), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(outline);
+    }
+
+    /** An unsteady hand. */
+    private static float wobble(float x, float z, int seed) {
+        return (fbm(x * 0.5f, z * 0.5f, 2, seed) - 0.5f) * 5;
+    }
+
+    private interface Segment {
+        void from(float ax, float az, float bx, float bz);
+    }
+
+    /** Walks the edge of a place in short segments, half a metre at a time (marching squares). */
+    private static void contour(Anomaly place, Segment each) {
+        float step = 0.5f;
+        int w = (int) (ACROSS / step);
+        int h = (int) (DOWN / step);
+        float[] above = new float[w + 1];
+        float[] below = new float[w + 1];
+        for (int j = 0; j <= h; j++) {
+            float z = NORTH + j * step;
+            for (int i = 0; i <= w; i++) {
+                below[i] = place.distance(WEST + i * step, z);
+            }
+            for (int i = 0; j > 0 && i < w; i++) {
+                float[] at = new float[8];
+                int n = 0;
+                float x = WEST + i * step;
+                n = cross(at, n, above[i], above[i + 1], x, z - step, step, 0);
+                n = cross(at, n, above[i + 1], below[i + 1], x + step, z - step, 0, step);
+                n = cross(at, n, below[i], below[i + 1], x, z, step, 0);
+                n = cross(at, n, above[i], below[i], x, z - step, 0, step);
+                for (int k = 0; k + 3 < n; k += 4) {
+                    each.from(at[k], at[k + 1], at[k + 2], at[k + 3]);
+                }
+            }
+            float[] swap = above;
+            above = below;
+            below = swap;
+        }
+    }
+
+    private static int cross(float[] at, int n, float a, float b, float x, float z, float dx, float dz) {
+        if (a <= 0 == b <= 0) {
+            return n;
+        }
+        float t = a / (a - b);
+        at[n] = x + dx * t;
+        at[n + 1] = z + dz * t;
+        return n + 2;
+    }
+
+    private static void name(Graphics2D g, Anomaly place) {
+        float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        contour(place, (ax, az, bx, bz) -> {
+            box[0] = Math.min(box[0], ax);
+            box[1] = Math.min(box[1], az);
+            box[2] = Math.max(box[2], ax);
+            box[3] = Math.max(box[3], az);
+        });
+        boolean tall = box[3] - box[1] > box[2] - box[0]; // lettering sits above most things, but below a long thin one
+        lettered(g, place.name(), mapX((box[0] + box[2]) / 2), tall ? mapY(box[3]) + 22 : mapY(box[1]) - 9,
+                Style.font(Font.ITALIC, 21), SEPIA);
+    }
+
+    private static void pin(Graphics2D g, float x, float y, MaterialClass metal) {
+        g.setColor(new Color(50, 30, 12, 70));
+        g.fill(new Ellipse2D.Float(x - 2, y - 2, 9, 4));
+        g.setStroke(new BasicStroke(1.7f));
+        g.setColor(Style.INK);
+        g.draw(new Line2D.Float(x, y, x, y - 11));
+        g.setColor(new Color(metal.accent));
+        g.fill(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
+        g.setStroke(new BasicStroke(1.2f));
+        g.setColor(Style.INK);
+        g.draw(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
+        g.setColor(new Color(255, 250, 235, 170));
+        g.fill(new Ellipse2D.Float(x - 3, y - 18, 3.5f, 3.5f));
+    }
+
+    private static void arrow(Graphics2D g, float x, float y, MaterialClass metal) {
+        Path2D p = new Path2D.Float();
+        float[][] points = {{0, 0}, {6.5f, -8}, {2.5f, -8}, {2.5f, -17}, {-2.5f, -17}, {-2.5f, -8}, {-6.5f, -8}};
+        for (float[] q : points) {
+            line(p, x + q[0], y + q[1]);
+        }
+        p.closePath();
+        g.setStroke(new BasicStroke(2.4f));
+        g.setColor(new Color(0x2A2018));
+        g.draw(p);
+        g.setColor(new Color(metal.accent));
+        g.fill(p);
+    }
+
+    private static void you(Graphics2D g, float x, float y, float yaw) {
+        AffineTransform before = g.getTransform();
+        g.translate(x, y);
+        g.rotate(-yaw); // yaw 0 looks north, which is up
+        Path2D p = new Path2D.Float();
+        p.moveTo(0, -14);
+        p.lineTo(9, 10);
+        p.lineTo(0, 4);
+        p.lineTo(-9, 10);
+        p.closePath();
+        g.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(Style.CREAM);
+        g.draw(p);
+        g.setColor(Style.RUST);
+        g.fill(p);
+        g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(Style.INK);
+        g.draw(p);
+        g.setTransform(before);
+    }
+
+    // --- margin ----------------------------------------------------------------
+
+    private static void margin(Graphics2D g, boolean surveyed, List<FindLog.Entry> entries, boolean testing) {
+        float mid = SIDE_X + SIDE_W / 2f;
+        Style.centred(g, "Estate Map", mid, 84, Style.font(Font.PLAIN, 40), Style.INK);
+        Style.centred(g, "River meadow", mid, 112, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.rule(g, SIDE_X + 20, SIDE_X + SIDE_W - 20, 132);
+        rose(g, mid, 222);
+
+        Font f = Style.font(Font.PLAIN, 19);
+        float y = 352;
+        you(g, SIDE_X + 16, y - 5, 0);
+        Style.text(g, "You", SIDE_X + 42, y, f, Style.INK);
+        y += 40;
+        pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE);
+        Style.text(g, "A find you cleaned", SIDE_X + 42, y, f, Style.INK);
+        if (testing) {
+            y += 40;
+            arrow(g, SIDE_X + 16, y + 3, MaterialClass.BRONZE);
+            Style.text(g, "Still buried (F3)", SIDE_X + 42, y, f, Style.RUST);
+        }
+
+        String note = surveyed
+                ? "Flown at dusk with a laser. Shadows may be walls, ditches, or nothing but old ploughing."
+                : entries.stream().noneMatch(FindLog.Entry::isCleaned)
+                ? "Clean a find at the bench and its place will be marked here."
+                : "Finds from one corner of a field sometimes have the same story to tell.";
+        Style.paragraph(g, note, SIDE_X + 4, 520, SIDE_W - 6, 27, Style.font(Font.ITALIC, 19), Style.FADED);
+
+        g.setColor(Style.alpha(Style.BRASS, surveyed ? 0.55f : 0.24f));
+        g.fill(SURVEY_BUTTON);
+        g.setStroke(new BasicStroke(1.3f));
+        g.setColor(Style.alpha(Style.BRASS, 0.9f));
+        g.draw(SURVEY_BUTTON);
+        Style.centred(g, surveyed ? "[L] Back to ink" : "[L] Aerial survey", mid, 793, Style.font(Font.PLAIN, 21), Style.INK);
+        Style.centred(g, "M or Esc to close", mid, 846, Style.font(Font.ITALIC, 18), Style.FADED);
+    }
+
+    private static void rose(Graphics2D g, float cx, float cy) {
+        g.setStroke(new BasicStroke(1.1f));
+        g.setColor(Style.alpha(Style.INK, 0.6f));
+        g.draw(new Ellipse2D.Float(cx - 36, cy - 36, 72, 72));
+        for (int i = 0; i < 4; i++) {
+            AffineTransform before = g.getTransform();
+            g.rotate(i * Math.PI / 2, cx, cy);
+            float reach = i == 0 ? 56 : 44;
+            for (int side = -1; side <= 1; side += 2) {
+                Path2D half = new Path2D.Float();
+                half.moveTo(cx, cy - reach);
+                half.lineTo(cx + side * 9, cy - 9);
+                half.lineTo(cx, cy);
+                half.closePath();
+                g.setColor(side < 0 ? Style.INK : Style.CREAM);
+                g.fill(half);
+                g.setColor(Style.INK);
+                g.draw(half);
+            }
+            g.setTransform(before);
+        }
+        Style.centred(g, "N", cx, cy - 62, Style.font(Font.BOLD, 20), Style.INK);
+    }
+
+    /** Text with a little bare paper around it, so it reads over ink and shading. */
+    private static void lettered(Graphics2D g, String s, float cx, float y, Font f, Color c) {
+        Shape letters = f.createGlyphVector(g.getFontRenderContext(), s)
+                .getOutline(cx - Style.width(g, s, f) / 2, y);
+        g.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(243, 229, 197, 200));
+        g.draw(letters);
+        g.setColor(c);
+        g.fill(letters);
+    }
+
+    private static void line(Path2D p, float x, float y) {
+        if (p.getCurrentPoint() == null) {
+            p.moveTo(x, y);
+        } else {
+            p.lineTo(x, y);
+        }
+    }
+}

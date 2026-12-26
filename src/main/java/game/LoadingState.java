@@ -11,6 +11,7 @@ import game.player.ExcavationState;
 import game.player.PlayerState;
 import game.ui.HudState;
 import game.ui.JournalState;
+import game.ui.MapState;
 import game.ui.PaintedPanel;
 import game.ui.Style;
 import game.world.WorldState;
@@ -56,6 +57,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new BenchState()); // after the player: it takes over the camera
             states.attach(new HudState());
             states.attach(new JournalState());
+            states.attach(new MapState());
             if (showFinds) {
                 states.attach(new FindArrows());
             }

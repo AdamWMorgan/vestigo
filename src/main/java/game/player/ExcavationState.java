@@ -203,7 +203,8 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         lifted.setLocalTranslation(mouth.add(0, -0.15f, 0));
         root.attachChild(lifted);
         audio.pickup();
-        session.finds().add(new FindLog.Entry(target.specimen, target.spot, Math.round(target.depth * 100), tidy));
+        session.finds().add(new FindLog.Entry(target.specimen, target.spot, target.x, target.z,
+                Math.round(target.depth * 100), tidy));
     }
 
     /** Rises from the hole, turns once in the sunlight, then slips into the finds pouch. */

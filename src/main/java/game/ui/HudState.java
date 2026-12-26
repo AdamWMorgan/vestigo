@@ -88,6 +88,12 @@ public final class HudState extends BaseAppState {
         node.attachChild(portrait.picture());
         ((SimpleApplication) app).getGuiNode().attachChild(node);
         session.finds().onFind(this::present);
+        session.finds().onClean(entry -> {
+            taughtJournal = true; // they have found the bench by themselves
+            if (entry == cardEntry) {
+                cardAge = CARD_SECONDS + 1;
+            }
+        });
         layout(app.getCamera());
     }
 
@@ -133,13 +139,14 @@ public final class HudState extends BaseAppState {
             g.draw(new Ellipse2D.Float(6, 6, 208, 208));
         });
         promptPainted = "";
-        pause.paint(520, 250, scale, g -> {
-            Style.card(g, 520, 250, 0.96f);
+        pause.paint(520, 280, scale, g -> {
+            Style.card(g, 520, 280, 0.96f);
             Style.centred(g, "Resting on the wall", 260, 78, Style.font(Font.PLAIN, 38), Style.INK);
             Style.rule(g, 130, 390, 98);
             Style.centred(g, "Click or press Esc to carry on", 260, 140, Style.font(Font.PLAIN, 23), Style.INK);
             Style.centred(g, "Tab opens your journal", 260, 172, Style.font(Font.PLAIN, 21), Style.FADED);
-            Style.centred(g, "Q packs up and goes home", 260, 202, Style.font(Font.PLAIN, 21), Style.FADED);
+            Style.centred(g, "M unrolls the estate map", 260, 202, Style.font(Font.PLAIN, 21), Style.FADED);
+            Style.centred(g, "Q packs up and goes home", 260, 232, Style.font(Font.PLAIN, 21), Style.FADED);
         });
         pause.at((width - pause.pixelWidth()) / 2f, (height - pause.pixelHeight()) / 2f, 20);
         if (cardEntry != null) {
@@ -153,8 +160,8 @@ public final class HudState extends BaseAppState {
         if (cam.getWidth() != width || cam.getHeight() != height) {
             layout(cam);
         }
-        boolean journal = mode.mode() == ModeState.Mode.JOURNAL || mode.mode() == ModeState.Mode.BENCH; // out of the field
         boolean paused = mode.mode() == ModeState.Mode.PAUSED;
+        boolean journal = !mode.isPlaying() && !paused; // reading or at the bench, not out in the field
         boolean busy = getState(ExcavationState.class).isBusy();
         pause.setOpacity(paused ? 1 : 0);
         dot.setOpacity(mode.isPlaying() && !busy ? 0.85f : 0);

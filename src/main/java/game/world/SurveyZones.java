@@ -78,7 +78,7 @@ public final class SurveyZones {
     public Anomaly anomalyAt(float x, float z) {
         Anomaly best = null;
         float deepest = 0;
-        for (Anomaly a : (Iterable<Anomaly>) Stream.concat(known.stream(), hidden.stream())::iterator) {
+        for (Anomaly a : all()) {
             float d = a.distance(x, z);
             if (d <= deepest) {
                 deepest = d;
@@ -86,6 +86,10 @@ public final class SurveyZones {
             }
         }
         return best;
+    }
+
+    public List<Anomaly> all() {
+        return Stream.concat(known.stream(), hidden.stream()).toList();
     }
 
     public List<Anomaly> known() {

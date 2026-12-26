@@ -15,15 +15,23 @@ public final class FindLog {
         private final Specimen specimen;
         private final ArtefactDefinition definition;
         private final FindSpot spot;
+        private final float x;
+        private final float z;
         private final int depthCm;
         private final boolean tidy;
         private boolean cleaned;
 
-        /** @param tidy marks a neat, well-pinpointed recovery */
-        public Entry(Specimen specimen, FindSpot spot, int depthCm, boolean tidy) {
+        /**
+         * @param x    where it came out of the ground
+         * @param z    where it came out of the ground
+         * @param tidy marks a neat, well-pinpointed recovery
+         */
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
+            this.x = x;
+            this.z = z;
             this.depthCm = depthCm;
             this.tidy = tidy;
         }
@@ -38,6 +46,14 @@ public final class FindLog {
 
         public FindSpot spot() {
             return spot;
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float z() {
+            return z;
         }
 
         public int depthCm() {
@@ -75,9 +91,14 @@ public final class FindLog {
 
     private final List<Entry> entries = new ArrayList<>();
     private final List<Consumer<Entry>> listeners = new ArrayList<>();
+    private final List<Consumer<Entry>> cleanListeners = new ArrayList<>();
 
     public void onFind(Consumer<Entry> listener) {
         listeners.add(listener);
+    }
+
+    public void onClean(Consumer<Entry> listener) {
+        cleanListeners.add(listener);
     }
 
     public void add(Entry entry) {
@@ -88,6 +109,7 @@ public final class FindLog {
     /** The soil is off: name, era, condition, value and story are known from here on. */
     public void clean(Entry entry) {
         entry.cleaned = true;
+        cleanListeners.forEach(l -> l.accept(entry));
     }
 
     public List<Entry> entries() {
