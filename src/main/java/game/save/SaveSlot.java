@@ -102,6 +102,7 @@ public final class SaveSlot {
         whole(json, SaveGame.class, "the save");
         whole(json.get("player"), SaveGame.Player.class, "the player");
         whole(json.get("detector"), SaveGame.Detector.class, "the detector");
+        whole(json.get("notebook"), SaveGame.Notebook.class, "the notebook");
         json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
         json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
@@ -126,6 +127,9 @@ public final class SaveSlot {
             if (d.trenches.isEmpty() || d.trenches.contains(null)) {
                 throw new JsonParseException("a discovery lies in no trench at all");
             }
+        }
+        if (game.notebook.moments.contains(null)) {
+            throw new JsonParseException("the notebook remembers something that has no name");
         }
         if (game.taken.contains(null)) {
             throw new JsonParseException("something was taken that has no name");
@@ -212,6 +216,15 @@ public final class SaveSlot {
                     trench.addProperty("width", 3);
                     trench.addProperty("filled", trench.remove("backfilled").getAsBoolean() ? Math.max(1, season - 1) : 0);
                 });
+            }
+            case 8 -> { // from before the notebook, and before anything could go back in the ground
+                JsonObject notebook = new JsonObject();
+                notebook.addProperty("noticed", false);
+                notebook.addProperty("loose", 0);
+                notebook.addProperty("read", 0);
+                notebook.add("moments", new JsonArray());
+                json.add("notebook", notebook);
+                json.getAsJsonArray("finds").forEach(f -> f.getAsJsonObject().addProperty("returned", false));
             }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }

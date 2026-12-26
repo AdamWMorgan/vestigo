@@ -7,6 +7,7 @@ import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
 import game.artefact.FindLog;
 import game.land.LandPlan;
+import game.notebook.Notebook;
 import game.past.Age;
 import game.player.Kit;
 import game.trench.Trenches;
@@ -22,6 +23,7 @@ public final class GameSession extends BaseAppState {
 
     private final long seed;
     private final List<Runnable> seasonListeners = new ArrayList<>();
+    private final Notebook notebook = new Notebook();
     private long season;
     private ArtefactCatalog catalog;
     private BurialField burials;
@@ -100,6 +102,11 @@ public final class GameSession extends BaseAppState {
 
     public Kit kit() {
         return kit;
+    }
+
+    /** Somebody else's, from before. */
+    public Notebook notebook() {
+        return notebook;
     }
 
     public AssetRegistry registry() {

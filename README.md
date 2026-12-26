@@ -31,7 +31,7 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each upgrade, each trench you pay for or fill in, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each find you lay back, each page of the old notebook, each upgrade, each trench you pay for or fill in, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
@@ -53,7 +53,8 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | `R` | Refill the open hole or trench you are looking at |
 | `V` (hold) | Let the present slip away, and see the valley as it was. Let go to come back |
 | `B` | Head-bob on or off |
-| `Tab` or `J` | Field journal, where you also sell your finds |
+| `Tab` or `J` | Field journal, where you also sell your finds or lay them back |
+| `Left` and `Right`, `A` and `D`, or a click on the paper | Turn the pages of the old notebook in the journal |
 | `M` | Estate map (`M` or `Esc` closes it) |
 | `L` on the map | Switch between ink and aerial survey |
 | Mouse wheel, or right mouse (drag) on the map | Look closer, or slide the map |
@@ -87,6 +88,10 @@ Finds come out of the ground caked in soil, and the journal only holds a first i
 
 Once a find is clean you can sell it from its page in the journal. Treasures ask twice. Fencing nails, linchpins and ring-pulls are scrap, and **Sell all scrap** clears every cleaned piece at once. A sold find keeps its journal page, its pin on the map and whatever it revealed about a site; only the thing itself is gone. The purse is at the foot of the journal, next to what your unsold finds are worth.
 
+You can also give a find back. **Lay it back** on its page returns a clean, unsold find to the ground where it lay. The game asks first, because it is for good: nobody pays you, and it can't be sold or dug up again. Its page and its pin stay, marked as returned, and it still counts towards everything it told you.
+
+When one of the rarest finds comes clean, listen. The birds stop for a few seconds.
+
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
 
 The ring on the ground under the coil brightens with the signal and takes the metal's colour: rust for iron, brass for bronze and lead, pale gold for silver and gold.
@@ -103,6 +108,10 @@ At the bench, **Your Detector** shows two parts you can improve. Each has two st
 You can see each step on the detector: a broader coil, then a second brass ring; a depth gauge on the shaft, then a larger one with sights on the coil.
 
 Upgrades only change what you hear and read. You dig from the same distance as before, and nothing in the ground needs one.
+
+## The old notebook
+
+There is a notebook in the bag with the detector, left by whoever had it before you. It sits at the top of the journal. The pages have been wet and stick together, so they come loose one at a time, always in the same order: the first time you do certain things, and each new season. A small red dot marks a page you haven't read.
 
 ## Where to look
 
@@ -166,6 +175,10 @@ None of this is saved. The game works it out afresh from your finds and discover
 | --- | --- |
 | Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, trowel, chimes, coins | Constants at the top of `game.audio.AudioState` |
 | Volumes long ago: wind, fire, hammering, horn | `OLD_WIND`, `FIRESIDE`, `HAMMERS` and `HORNS` in `game.audio.AudioState` |
+| How loud a rare find's memory is, and how long the birds stay quiet for it | `REMEMBERED`, `HUSH_SECONDS` and `BEFORE_MEMORY` in `game.audio.AudioState` |
+| Which find remembers what | `game.audio.Memory` |
+| The words in the old notebook, and how many blank leaves follow | `PAGES` and `BLANKS` in `game.notebook.Notebook` |
+| How long between one loose page and the next | `BETWEEN` and `SETTLING` in `game.ui.NotebookState` |
 | Light, mist and colour long ago, what rises from what, and what each find brings back | `AGE` in `game.past.RomanAge` |
 | How long the past takes to come and go | `SLIPPING` and `RETURNING` in `game.past.VisionState` |
 | How much must be seen before something stands firm | `solid` in `game.past.Seen`, `FIRM` and `MOSTLY` in `game.past.Vision` |
@@ -213,8 +226,9 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
 | `game.past` | Seeing the past. `Vision` decides what stands where, from discoveries and cleaned finds alone. `RomanAge` holds everything that is Roman about it, as data: another era is another `Age`. `PastScene` draws it, `StandIns` are its built-in models, `Glimpse` is the figure, and `VisionState` listens for `V` |
-| `game.audio` | Sound synthesis and playback |
+| `game.notebook` | `Notebook`: the old notebook's words, which pages are loose, and what loosens them |
+| `game.audio` | Sound synthesis and playback, and `Memory` (what the rarest finds sound like) |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), bench, trench and season panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it), bench, trench and season panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

@@ -52,6 +52,11 @@ public final class AudioState extends BaseAppState {
     private static final float FIRESIDE = 0.40f;
     private static final float HAMMERS = 0.30f;
     private static final float HORNS = 0.34f;
+    /** What a rare find remembers, with the birds hushed for it. */
+    private static final float REMEMBERED = 0.30f;
+    private static final float HUSH_SECONDS = 9;
+    /** Lets the chime of a finished cleaning go first. */
+    private static final float BEFORE_MEMORY = 2.2f;
 
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
@@ -75,6 +80,10 @@ public final class AudioState extends BaseAppState {
     private float nextBird = 4;
     private float weather;
     private final AudioNode[] hammers = new AudioNode[3];
+    private final Map<Memory, AudioNode> memories = new EnumMap<>(Memory.class);
+    private Memory memory;
+    private float hush;
+    private float hushed;
     private AudioNode horn;
     private AudioNode fire;
     private float past;
@@ -124,6 +133,11 @@ public final class AudioState extends BaseAppState {
         }
         horn = from(node("horn", synth.horn()), 24, 500);
         fire = from(loop("fire", synth.hearth()), 2.2f, 60);
+        memories.put(Memory.MARCH, node("march", synth.march()));
+        memories.put(Memory.COUNTING, node("counting", synth.counting()));
+        memories.put(Memory.SPLASH, node("river", synth.riverSplash()));
+        memories.put(Memory.DRIPS, node("drips", synth.drips()));
+        memories.put(Memory.HORN, node("far horn", synth.horn()));
         app.getListener().setVolume(MASTER);
         breeze.setVolume(BREEZE);
         breeze.play();
@@ -282,6 +296,12 @@ public final class AudioState extends BaseAppState {
         }
     }
 
+    /** The birds fall away for a few seconds, and something is heard from long ago. */
+    public void remember(Memory what) {
+        memory = what;
+        hush = HUSH_SECONDS;
+    }
+
     /** Bristles on dry soil; 0 fades them out. Call every frame. */
     public void brush(float level, float tpf) {
         if (!audible) {
@@ -366,12 +386,21 @@ public final class AudioState extends BaseAppState {
         stream.setLocalTranslation(valley.streamX(ear.z), 0, ear.z); // the nearest water is always the loudest
         stream.updateGeometricState();
 
+        boolean waiting = hush > HUSH_SECONDS - BEFORE_MEMORY;
+        hush = Math.max(0, hush - tpf);
+        if (waiting && hush <= HUSH_SECONDS - BEFORE_MEMORY) {
+            shot(memories.get(memory), REMEMBERED, 1);
+        }
+        hushed += ((hush > 0 ? 1 : 0) - hushed) * (1 - FastMath.exp(-1.6f * tpf));
+        stream.setVolume(STREAM * (1 - 0.75f * hushed));
+
         // A slower drift over the loop's own swells, so sixteen seconds never sounds like sixteen seconds.
         weather += tpf;
-        breeze.setVolume(FastMath.interpolateLinear(past, BREEZE, OLD_WIND) * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1)));
+        breeze.setVolume(FastMath.interpolateLinear(past, BREEZE, OLD_WIND) * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1))
+                * (1 - 0.65f * hushed));
         breeze.setPitch(1 - 0.20f * past);
 
-        nextBird -= past > 0 ? 0 : tpf;
+        nextBird -= past > 0 || hush > 0 ? 0 : tpf;
         if (nextBird < 0) {
             nextBird = 6 + 11 * FastMath.nextRandomFloat();
             AudioNode bird = birds[FastMath.nextRandomInt(0, birds.length - 1)];

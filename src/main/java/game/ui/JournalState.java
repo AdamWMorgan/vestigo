@@ -26,6 +26,7 @@ import game.artefact.Rarity;
 import game.artefact.Vessel;
 import game.audio.AudioState;
 import game.land.Part;
+import game.notebook.Notebook;
 import game.trench.Layer;
 import game.trench.Trenches;
 import game.world.Tint;
@@ -66,7 +67,19 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     /** Away from the first button, so a double click never parts with a treasure. */
     private static final Rectangle CONFIRM_BUTTON = new Rectangle(RIGHT_X, 716, 230, 46);
 
-    /** One line on the left and the story that goes with it. Exactly one of the four is there. */
+    /** Asked before it goes back in the ground, whatever it is worth. */
+    private static final Rectangle LAY_BUTTON = new Rectangle(SELL_BUTTON.x - 152, 716, 140, 46);
+    private static final Rectangle LAY_CONFIRM = new Rectangle(RIGHT_X, 716, 140, 46);
+    private static final int LEAF_X = RIGHT_X + (RIGHT_W - NotebookPage.W) / 2;
+    private static final int LEAF_Y = 100;
+    /** Always at the top of the list, and nothing to do with any find. */
+    private static final Page NOTEBOOK = new Page(null, null, null, null);
+
+    private enum Question {
+        NONE, SELL, LAY_BACK
+    }
+
+    /** One line on the left and the story that goes with it. Exactly one of the four is there, or none for the notebook. */
     private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery, SeasonPage closing) {
         long season() {
             return find != null ? find.season() : pot != null ? SeasonPage.season(pot) : discovery != null ? discovery.season() : closing.season();
@@ -83,8 +96,10 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private int selected;
     private int scroll;
     private int seen;
-    /** Asked to sell a treasure, and waiting to hear if that was meant. */
-    private boolean confirming;
+    /** Asked to part with something, and waiting to hear if that was meant. */
+    private Question question = Question.NONE;
+    /** Where the old notebook is open, or -1 before it has been looked at. */
+    private int leaf = -1;
     private int width;
     private int height;
     private float scale;
@@ -101,10 +116,12 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         InputManager in = app.getInputManager();
         in.addMapping("journal.up", new KeyTrigger(KeyInput.KEY_UP), new KeyTrigger(KeyInput.KEY_W));
         in.addMapping("journal.down", new KeyTrigger(KeyInput.KEY_DOWN), new KeyTrigger(KeyInput.KEY_S));
+        in.addMapping("journal.back", new KeyTrigger(KeyInput.KEY_LEFT), new KeyTrigger(KeyInput.KEY_A));
+        in.addMapping("journal.on", new KeyTrigger(KeyInput.KEY_RIGHT), new KeyTrigger(KeyInput.KEY_D));
         in.addMapping("journal.click", new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
         in.addMapping("journal.wheelup", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         in.addMapping("journal.wheeldown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
-        in.addListener(this, "journal.up", "journal.down", "journal.click", "journal.wheelup", "journal.wheeldown");
+        in.addListener(this, "journal.up", "journal.down", "journal.back", "journal.on", "journal.click", "journal.wheelup", "journal.wheeldown");
     }
 
     @Override
@@ -115,6 +132,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         switch (name) {
             case "journal.up" -> select(selected - 1);
             case "journal.down" -> select(selected + 1);
+            case "journal.back" -> turn(-1);
+            case "journal.on" -> turn(1);
             case "journal.click" -> click(getApplication().getInputManager().getCursorPosition());
             default -> {
             }
@@ -137,13 +156,27 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         float x = (cursor.x - book.getLocalTranslation().x) / scale;
         float y = H - (cursor.y - book.getLocalTranslation().y) / scale;
         FindLog.Entry entry = pages.isEmpty() ? null : pages.get(selected).find;
-        if (confirming) {
-            if (CONFIRM_BUTTON.contains(x, y)) {
+        if (question != Question.NONE) {
+            if (question == Question.SELL && CONFIRM_BUTTON.contains(x, y)) {
                 sell(List.of(entry));
+            } else if (question == Question.LAY_BACK && LAY_CONFIRM.contains(x, y)) {
+                question = Question.NONE;
+                finds.layBack(entry);
+                getState(AudioState.class).pat(0);
+                paint();
             } else {
-                confirming = false;
+                question = Question.NONE;
                 paint();
             }
+            return;
+        }
+        if (pages.get(selected) == NOTEBOOK && x > LEAF_X && x < LEAF_X + NotebookPage.W && y > LEAF_Y && y < LEAF_Y + NotebookPage.H) {
+            turn(x < LEAF_X + NotebookPage.W / 2f ? -1 : 1);
+            return;
+        }
+        if (entry != null && entry.isForSale() && LAY_BUTTON.contains(x, y)) {
+            question = Question.LAY_BACK;
+            paint();
             return;
         }
         if (SCRAP_BUTTON.contains(x, y) && !finds.scrap().isEmpty()) {
@@ -152,7 +185,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
         if (entry != null && entry.isForSale() && SELL_BUTTON.contains(x, y)) {
             if (entry.definition().rarity() == Rarity.TREASURE) {
-                confirming = true;
+                question = Question.SELL;
                 paint();
             } else {
                 sell(List.of(entry));
@@ -165,8 +198,23 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
     }
 
+    /** Over to the next leaf of the old notebook, if it will come away from the one behind. */
+    private void turn(int by) {
+        Notebook notebook = notebook();
+        if (pages.get(selected) == NOTEBOOK && leaf + by >= 0 && leaf + by <= notebook.last()) {
+            leaf += by;
+            notebook.read(leaf);
+            getState(AudioState.class).page();
+            paint();
+        }
+    }
+
+    private Notebook notebook() {
+        return getState(GameSession.class).notebook();
+    }
+
     private void sell(List<FindLog.Entry> lot) {
-        confirming = false;
+        question = Question.NONE;
         finds.sell(lot);
         getState(AudioState.class).coins();
         paint();
@@ -177,7 +225,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             return;
         }
         selected = index;
-        confirming = false;
+        question = Question.NONE;
         scroll = Math.max(selected - VISIBLE + 1, Math.min(scroll, selected));
         getState(AudioState.class).page();
         refresh();
@@ -196,7 +244,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         boolean wanted = mode.mode() == ModeState.Mode.JOURNAL;
         if (wanted != open) {
             open = wanted;
-            confirming = false;
+            question = Question.NONE;
             getState(AudioState.class).page();
             if (open) {
                 show();
@@ -219,7 +267,10 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         List<Page> before = pages;
         pages = write();
         int count = pages.size();
-        if (count != seen) { // open at whatever is new, which for a mended pot need not be the end
+        if (notebook().unread() > 0) {
+            selected = 0;
+            scroll = 0;
+        } else if (count != seen) { // open at whatever is new, which for a mended pot need not be the end
             seen = count;
             selected = count - 1;
             if (!before.isEmpty()) {
@@ -232,17 +283,19 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             }
             scroll = Math.max(0, Math.min(selected, count - VISIBLE));
         }
+        selected = Math.min(selected, count - 1);
         refresh();
     }
 
     /**
-     * Finds in the order they were made, discoveries where they fell among them, each pot after its last
+     * The old notebook, then finds in the order they were made, discoveries where they fell among them, each pot after its last
      * piece, and a look back at the end of every season that brought something.
      */
     private List<Page> write() {
         GameSession session = getState(GameSession.class);
         List<Page> all = gather();
         List<Page> bound = new ArrayList<>();
+        bound.add(NOTEBOOK);
         for (int i = 0; i < all.size(); i++) {
             bound.add(all.get(i));
             long season = all.get(i).season();
@@ -273,10 +326,15 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private void refresh() {
+        Page page = pages.get(selected);
+        if (page == NOTEBOOK) {
+            int unread = notebook().unread();
+            leaf = unread > 0 ? unread : leaf < 0 ? notebook().pagesRead() : leaf;
+            notebook().read(leaf);
+        }
         paint();
-        Page page = pages.isEmpty() ? null : pages.get(selected);
         AssetRegistry registry = getState(GameSession.class).registry();
-        if (page == null || page.discovery != null || page.closing != null && page.closing.best() == null) { // drawn, not carried home
+        if (page == NOTEBOOK || page.discovery != null || page.closing != null && page.closing.best() == null) { // drawn, not carried home
             portrait.setVisible(false);
         } else if (page.pot != null) {
             portrait.show(registry.reassembled(page.pot.vessel(), page.pot.specimens()));
@@ -319,14 +377,17 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.right(g, learned, LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, LIST_X, LIST_X + LIST_W, 134);
 
-        if (pages.isEmpty()) {
-            Style.paragraph(g, "Nothing yet. The meadow is quiet, the light is good, and somewhere under the turf "
-                    + "there are things waiting to be noticed.", LIST_X + 8, 200, LIST_W - 30, 32, Style.font(Font.PLAIN, 22), Style.INK);
+        paintList(g);
+        Page page = pages.get(selected);
+        if (pages.size() == 1) {
+            float y = Style.paragraph(g, "Nothing yet. The meadow is quiet, the light is good, and somewhere under the turf "
+                    + "there are things waiting to be noticed.", LIST_X + 8, 270, LIST_W - 30, 32, Style.font(Font.PLAIN, 22), Style.INK);
             Style.paragraph(g, "Try the earthwork at the end of the path first. Soldiers were always dropping things.",
-                    RIGHT_X, 200, RIGHT_W - 20, 32, Style.font(Font.ITALIC, 22), Style.FADED);
+                    LIST_X + 8, y + 20, LIST_W - 30, 32, Style.font(Font.ITALIC, 22), Style.FADED);
+        }
+        if (page == NOTEBOOK) {
+            paintNotebook(g);
         } else {
-            paintList(g);
-            Page page = pages.get(selected);
             if (page.closing == null) {
                 Style.right(g, "Season " + page.season(), RIGHT_X + RIGHT_W, 66, Style.font(Font.ITALIC, 20), Style.FADED);
             }
@@ -355,8 +416,21 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         if (!scrap.isEmpty()) {
             button(g, SCRAP_BUTTON, "Sell all scrap for " + Style.pounds(FindLog.worth(scrap)), false);
         }
-        if (!confirming) {
-            Style.text(g, "Arrow keys to browse   \u00b7   Tab to close", RIGHT_X, 745, Style.font(Font.ITALIC, 18), Style.FADED);
+        if (question == Question.NONE) {
+            boolean crowded = page.find != null && page.find.isCleaned() && !page.find.isSold(); // the buttons need the room
+            Style.text(g, (crowded ? "" : "Arrow keys to browse   \u00b7   ") + "Tab to close", RIGHT_X, 745, Style.font(Font.ITALIC, 18), Style.FADED);
+        }
+    }
+
+    private void paintNotebook(Graphics2D g) {
+        Style.text(g, "The pages have been wet. They come apart when they're ready.", RIGHT_X, 66, Style.font(Font.ITALIC, 19), Style.FADED);
+        NotebookPage.paint(g, notebook(), leaf, LEAF_X, LEAF_Y);
+        Font arrow = Style.font(Font.PLAIN, 40);
+        if (leaf > 0) {
+            Style.text(g, "\u2039", RIGHT_X - 4, LEAF_Y + NotebookPage.H / 2f, arrow, Style.FADED);
+        }
+        if (leaf < notebook().last()) {
+            Style.right(g, "\u203a", RIGHT_X + RIGHT_W + 4, LEAF_Y + NotebookPage.H / 2f, arrow, Style.FADED);
         }
     }
 
@@ -374,6 +448,18 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             if (index == selected) {
                 g.setColor(new Color(185, 138, 60, 62));
                 g.fill(new RoundRectangle2D.Float(LIST_X, y - 2, LIST_W, ROW - 4, 14, 14));
+            }
+            if (page == NOTEBOOK) {
+                g.setColor(new Color(0x5A6B62)); // a small cloth-bound book, with something new in it or not
+                g.fill(new RoundRectangle2D.Float(LIST_X + 15, y + 9, 15, 20, 3, 3));
+                g.setColor(Style.CREAM);
+                g.fill(new Rectangle2D.Float(LIST_X + 19, y + 13, 8, 4));
+                Style.text(g, "The old notebook", LIST_X + 44, y + 27, Style.font(Font.ITALIC, 21), Style.INK);
+                if (notebook().unread() > 0) {
+                    g.setColor(Style.RUST);
+                    g.fill(new Ellipse2D.Float(LIST_X + LIST_W - 26, y + 15, 10, 10));
+                }
+                continue;
             }
             if (page.closing != null) {
                 g.setColor(Style.BRASS);
@@ -405,8 +491,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name, entry.isForSale() ? Style.INK : Style.FADED);
             if (entry.isCleaned()) {
                 Style.text(g, d.era().label, LIST_X + 348, y + 26, meta, Style.FADED);
-                if (entry.isSold()) {
-                    Style.right(g, "sold", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
+                if (entry.isSold() || entry.isReturned()) {
+                    Style.right(g, entry.isSold() ? "sold" : "returned", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
                 } else {
                     Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
                 }
@@ -540,7 +626,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.centred(g, Style.fit(g, title, bold, RIGHT_W), cx, 436, bold, Style.INK);
         Style.centred(g, below, cx, 466, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
-        Style.paragraph(g, note, RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
+        Style.note(g, note, RIGHT_X + 4, 518, RIGHT_W - 8);
     }
 
     private static void facts(Graphics2D g, String[] labels, String[] values) {
@@ -571,12 +657,19 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.centred(g, entry.specimen().condition().label + "  \u00b7  " + d.era().label + ", " + d.era().span, cx, 466,
                 Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
-        Style.paragraph(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
+        Style.note(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8);
 
+        if (question == Question.LAY_BACK) {
+            Style.paragraph(g, "It goes back where you found it, for good. Nobody pays you, and nobody needs to know.", RIGHT_X + 4, 664,
+                    RIGHT_W - 60, 27, Style.font(Font.ITALIC, 20), Style.RUST);
+            button(g, LAY_CONFIRM, "Lay it back", false);
+            button(g, SELL_BUTTON, "Keep it", true);
+            return;
+        }
         String price = Style.pounds(entry.isSold() ? entry.soldFor() : entry.specimen().value());
         facts(g, new String[] {"Material", "Reading", "Depth", entry.isSold() ? "Sold for" : "Value"},
-                new String[] {d.material().label, reading(d), entry.depthCm() + " cm", price});
-        if (confirming) {
+                new String[] {d.material().label, reading(d), entry.depthCm() + " cm", entry.isReturned() ? "Returned" : price});
+        if (question == Question.SELL) {
             Style.text(g, "Part with a treasure for good? You keep its story, not the thing itself.", RIGHT_X, 703,
                     Style.font(Font.ITALIC, 17), Style.RUST);
             button(g, CONFIRM_BUTTON, "Yes, for " + price, false);
@@ -585,7 +678,10 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
         foundLine(g, entry);
         if (entry.isForSale()) {
+            button(g, LAY_BUTTON, "Lay it back", false);
             button(g, SELL_BUTTON, "Sell for " + price, true);
+        } else if (entry.isReturned()) {
+            Style.right(g, "Back where it was, with the turf pressed down.", RIGHT_X + RIGHT_W, 745, Style.font(Font.ITALIC, 18), Style.FADED);
         }
     }
 

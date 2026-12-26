@@ -130,6 +130,13 @@ public final class Style {
         return y;
     }
 
+    /** A story of two or three sentences, in slightly smaller type if it would run past four lines. */
+    static void note(Graphics2D g, String s, float x, float y, float width) {
+        Font f = font(Font.PLAIN, 21);
+        boolean roomy = wrap(g, s, f, width).size() <= 4;
+        paragraph(g, s, x, y, width, roomy ? 29 : 25, roomy ? f : font(Font.PLAIN, 19), INK);
+    }
+
     private static List<String> wrap(Graphics2D g, String s, Font f, float width) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();

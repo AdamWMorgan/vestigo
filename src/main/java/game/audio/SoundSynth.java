@@ -349,6 +349,87 @@ final class SoundSynth {
         return finish(soften(echo(echo(lowPass(out, 900)))), 0.5f);
     }
 
+    /** Many boots in step on a hard road, coming no nearer and then gone. */
+    float[] march() {
+        float[] out = seconds(5.6);
+        double gap = 0.54;
+        for (int s = 0; s < 9; s++) {
+            double near = Math.sin(Math.PI * (s + 1) / 10.0);
+            for (int man = 0; man < 26; man++) { // never perfectly together
+                double at = 0.05 + s * gap + 0.030 * rnd.nextGaussian() * 0.6 + 0.03;
+                double loud = near * (0.5 + 0.5 * rnd.nextDouble());
+                double hz = (s % 2 == 0 ? 118 : 104) + 26 * rnd.nextDouble();
+                int start = (int) (Math.max(0, at) * RATE);
+                for (int i = 0; i < 0.16 * RATE && start + i < out.length; i++) {
+                    double t = i / (double) RATE;
+                    out[start + i] += (float) (loud * Math.sin(TAU * hz * t) * Math.min(1, t / 0.003) * Math.exp(-t / 0.032));
+                }
+                grain(out, Math.max(0, at), 900 + 1500 * rnd.nextDouble(), 0.9 * loud); // hobnails
+            }
+        }
+        return finish(soften(echo(echo(lowPass(out, 1100)))), 0.5f);
+    }
+
+    /** Coins put down one by one on a wooden table, by somebody taking care over it. */
+    float[] counting() {
+        float[] out = seconds(5.0);
+        double at = 0.05;
+        for (int c = 0; c < 7; c++) {
+            double hz = 2250 + 520 * rnd.nextDouble();
+            double loud = 0.75 + 0.25 * rnd.nextDouble();
+            for (int i = (int) (at * RATE); i < out.length; i++) {
+                double t = i / (double) RATE - at;
+                out[i] += (float) (loud * Math.min(1, t / 0.0015) * (0.42 * Math.sin(TAU * hz * t) * Math.exp(-t / 0.060)
+                        + 0.22 * Math.sin(TAU * hz * 1.53 * t) * Math.exp(-t / 0.034)
+                        + 0.80 * Math.sin(TAU * 205 * t) * Math.exp(-t / 0.026) + 0.35 * Math.sin(TAU * 447 * t) * Math.exp(-t / 0.016)));
+            }
+            at += c == 4 ? 0.95 : 0.50 + 0.10 * rnd.nextDouble(); // loses count, and carries on
+        }
+        return finish(soften(echo(lowPass(out, 3000))), 0.5f);
+    }
+
+    /** The river going by, and something small going in. */
+    float[] riverSplash() {
+        float[] out = seconds(5.4);
+        float[] n = lowPass(noise(out.length), 1100);
+        float[] low = lowPass(n.clone(), 300);
+        for (int i = 0; i < out.length; i++) {
+            double t = i / (double) RATE;
+            out[i] = (float) ((n[i] - low[i]) * 0.20 * Math.pow(Math.sin(Math.PI * t / 5.4), 0.8));
+        }
+        for (int b = 0; b < 150; b++) {
+            double t = 0.4 + 4.4 * rnd.nextDouble();
+            bubble(out, t, 330 + 700 * rnd.nextDouble(), 0.05 * Math.sin(Math.PI * t / 5.4));
+        }
+        bubble(out, 2.10, 420, 0.75); // plop
+        bubble(out, 2.16, 610, 0.42);
+        for (int b = 0; b < 12; b++) {
+            double late = rnd.nextDouble();
+            bubble(out, 2.17 + 0.45 * late, 800 + 900 * rnd.nextDouble(), 0.20 * (1 - 0.7 * late));
+        }
+        return finish(soften(lowPass(out, 3400)), 0.5f);
+    }
+
+    /** Four drops falling into still water under a high stone vault. */
+    float[] drips() {
+        float[] out = seconds(6.4);
+        double[][] drops = {{0.10, 940}, {1.55, 1120}, {2.20, 860}, {3.85, 1010}};
+        for (double[] d : drops) {
+            bubble(out, d[0], d[1], 1);
+            bubble(out, d[0] + 0.05, d[1] * 1.32, 0.4);
+        }
+        float[] dry = out.clone();
+        for (int r = 0; r < 70; r++) { // the room answering, for longer than seems likely
+            double late = 0.03 + 2.1 * Math.pow(rnd.nextDouble(), 1.4);
+            double back = 0.20 * Math.exp(-late / 0.75) * (rnd.nextBoolean() ? 1 : -1);
+            int delay = (int) (late * RATE);
+            for (int i = delay; i < out.length; i++) {
+                out[i] += (float) (dry[i - delay] * back);
+            }
+        }
+        return finish(soften(lowPass(out, 3800)), 0.5f);
+    }
+
     // --- building blocks ---------------------------------------------------------------
 
     private static double envelope(double t, double attack, double length) {

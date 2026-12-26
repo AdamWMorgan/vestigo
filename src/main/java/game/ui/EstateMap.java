@@ -74,6 +74,7 @@ final class EstateMap {
         }
     }
 
+    private static final Color TURF = new Color(0x5F9440);
     private static final float WEST = -92;
     private static final float NORTH = -90;
     private static final float ACROSS = 184;
@@ -293,7 +294,7 @@ final class EstateMap {
         }
         for (FindLog.Entry e : entries) {
             if (e.isCleaned()) {
-                pin(g, sheetX(e.x()), sheetY(e.z()), e.definition().material(), e.isSold());
+                pin(g, sheetX(e.x()), sheetY(e.z()), e.isReturned() ? TURF : new Color(e.definition().material().accent), e.isSold());
             }
         }
         for (Anomaly place : valley.zones().all()) {
@@ -817,14 +818,17 @@ final class EstateMap {
                 Style.font(Font.ITALIC, 21), SEPIA);
     }
 
-    /** @param hollow a find that has been sold: only its place is left */
-    private static void pin(Graphics2D g, float x, float y, MaterialClass metal, boolean hollow) {
+    /**
+     * @param head   the colour of the metal, or of turf for a find laid back
+     * @param hollow a find that has been sold: only its place is left
+     */
+    private static void pin(Graphics2D g, float x, float y, Color head, boolean hollow) {
         g.setColor(new Color(50, 30, 12, 70));
         g.fill(new Ellipse2D.Float(x - 2, y - 2, 9, 4));
         g.setStroke(new BasicStroke(1.7f));
         g.setColor(Style.INK);
         g.draw(new Line2D.Float(x, y, x, y - 11));
-        g.setColor(new Color(metal.accent));
+        g.setColor(head);
         g.fill(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
         g.setStroke(new BasicStroke(1.2f));
         g.setColor(Style.INK);
@@ -886,16 +890,21 @@ final class EstateMap {
         float y = 352;
         you(g, SIDE_X + 16, y - 5, 0);
         Style.text(g, "You", SIDE_X + 42, y, f, Style.INK);
-        y += 40;
-        pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE, false);
+        y += 36;
+        pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), false);
         Style.text(g, "A find you cleaned", SIDE_X + 42, y, f, Style.INK);
         if (entries.stream().anyMatch(FindLog.Entry::isSold)) {
-            y += 40;
-            pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE, true);
+            y += 36;
+            pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), true);
             Style.text(g, "One you have sold", SIDE_X + 42, y, f, Style.INK);
         }
+        if (entries.stream().anyMatch(FindLog.Entry::isReturned)) {
+            y += 36;
+            pin(g, SIDE_X + 16, y + 4, TURF, false);
+            Style.text(g, "Returned", SIDE_X + 42, y, f, Style.INK);
+        }
         if (testing) {
-            y += 40;
+            y += 36;
             arrow(g, SIDE_X + 16, y + 3, MaterialClass.BRONZE);
             Style.text(g, "Buried things (F3)", SIDE_X + 42, y, f, Style.RUST);
         }

@@ -456,7 +456,7 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
                 nearest = away;
                 title = e.definition().name();
                 detail = e.specimen().condition().label + "  \u00b7  " + e.definition().era().label
-                        + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : "");
+                        + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : e.isReturned() ? "  \u00b7  Returned" : "");
             }
         }
         for (EstateMap.Mark m : map.marks(session.trenches().all(), session.finds().discoveries())) {

@@ -22,6 +22,7 @@ import game.ModeState;
 import game.artefact.FindLog;
 import game.artefact.Rarity;
 import game.audio.AudioState;
+import game.audio.Memory;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
@@ -432,6 +433,10 @@ public final class BenchState extends BaseAppState implements ActionListener, An
         session.finds().clean(job.entry);
         boolean mended = session.trenches().fitted() > pots;
         audio.reveal(mended ? Rarity.RARE : job.entry.definition().rarity());
+        Memory past = Memory.of(job.entry.definition().id());
+        if (past != null) {
+            audio.remember(past);
+        }
         if (mended) {
             getState(HudState.class).hint("Those broken edges fit together. There is a pot in your journal");
         }

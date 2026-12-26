@@ -8,14 +8,15 @@ public final class SaveGame {
     /** 2 added the purse and what was sold; 3 added trenches; 4 added what stays in them and the
      *  layer each find lay in; 5 added seasons; 6 added what the detector is fitted with;
      *  7 tied trenches to the plan of the buried land; 8 let them be any size, anywhere, and filled in at
-     *  any time. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 8;
+     *  any time; 9 added the old notebook and finds laid back in the ground. Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 9;
 
     int version = VERSION;
     long seed;
     long season;
     int purse;
     Detector detector = new Detector();
+    Notebook notebook = new Notebook();
     Player player = new Player();
     List<Find> finds = new ArrayList<>();
     List<Hole> holes = new ArrayList<>();
@@ -28,6 +29,14 @@ public final class SaveGame {
     static final class Detector {
         int coil;
         int pointer;
+    }
+
+    /** How many pages have come loose and how many of those have been read, and what loosened them. */
+    static final class Notebook {
+        boolean noticed;
+        int loose;
+        int read;
+        List<String> moments = new ArrayList<>();
     }
 
     static final class Player {
@@ -50,6 +59,8 @@ public final class SaveGame {
         boolean cleaned;
         boolean sold;
         int soldFor;
+        /** Laid back where it was found. Never sold as well. */
+        boolean returned;
         /** The name of the trench it came from, or empty if {@code BurialField} put it in the ground. */
         String trench;
         /** The trench layer it lay in, or empty if it was dug up on its own. */

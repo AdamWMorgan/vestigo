@@ -115,6 +115,11 @@ public final class HudState extends BaseAppState {
         hintTime = seconds;
     }
 
+    /** Nothing on screen asking to be read or dug: a good moment to mention something else. */
+    public boolean isQuiet() {
+        return hintTime < -2 && cardAge > CARD_SECONDS && detector.diggable() == null;
+    }
+
     private void present(FindLog.Entry entry) {
         cardEntry = entry;
         taughtJournal |= session.finds().kinds() > 0; // an old hand, perhaps from an earlier visit

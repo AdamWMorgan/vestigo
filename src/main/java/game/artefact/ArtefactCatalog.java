@@ -39,132 +39,154 @@ public final class ArtefactCatalog {
     public ArtefactCatalog() {
         // Roman
         add("hobnail", "Hobnail from a Soldier's Boot", "Rusty Stud?", "stud", 4, Era.ROMAN, IRON, 14, COMMON, 2,
-                "Army boots were studded with dozens of these. They worked loose on every march, "
-                        + "and a scatter of them can trace a vanished road.",
+                "Army boots were studded with dozens of these, and they worked loose on every march. A scatter of them "
+                        + "can trace a vanished road. Perhaps somebody came home with a click missing from their step.",
                 "hobnail", 0.03f, EARTHWORK, OLD_WALL);
         add("roman_nail", "Hand-forged Roman Nail", "Bent Iron Spike?", "spike", 12, Era.ROMAN, IRON, 11, COMMON, 1,
-                "Square-shanked and hammered out by hand. Timber barracks swallowed them by the thousand.",
+                "A smith hammered this square shank by hand, then reached for the next one. Timber barracks swallowed "
+                        + "them by the thousand. The bend may be from somebody levering it out again, or from somebody who missed.",
                 "iron_nail", 0.07f, EARTHWORK, MEADOW);
         add("claudian_as", "Copper As of Claudius", "Encrusted Coin?", "disc", 9, Era.ROMAN, BRONZE, 66, COMMON, 18,
-                "Small change for bread, wine or a trip to the baths. Many in Britain are local copies, "
-                        + "struck when official coin ran short.",
+                "Small change, and many in Britain are local copies. Writing on a tavern wall in Pompeii offers a drink "
+                        + "for one as, and a better one for two. Perhaps somebody here reached for theirs and went thirsty.",
                 "roman_coin", 0.036f, EARTHWORK, OLD_WALL, FORD, MEADOW);
         add("sestertius", "Sestertius of Hadrian", "Heavy Green Disc?", "disc", 24, Era.ROMAN, BRONZE, 74, UNCOMMON, 60,
-                "A big, handsome brass coin. Hadrian came to Britain in AD 122 and ordered his famous Wall.",
+                "Hadrian came to Britain in AD 122, and people still talk about his Wall. Nobody talks about whoever "
+                        + "dropped this. It is a big, heavy coin, though, so perhaps they noticed before the day was out.",
                 "roman_coin", 0.046f, EARTHWORK, MEADOW);
         add("radiate", "Radiate of the Gallic Empire", "Tiny Crusty Coin?", "disc", 3, Era.ROMAN, BRONZE, 58, COMMON, 9,
-                "From the troubled 270s, when Britain answered to breakaway emperors in Gaul "
-                        + "and the silver in the coins had all but vanished.",
+                "From the troubled 270s, when Britain answered to breakaway emperors in Gaul and the silver in the coins "
+                        + "had all but vanished. Whoever dropped this one may have watched it roll away and not bothered to bend "
+                        + "down.",
                 "roman_coin", 0.030f, EARTHWORK, OLD_WALL, MEADOW);
         add("follis", "Follis of Constantine", "Small Brown Disc?", "disc", 4, Era.ROMAN, BRONZE, 60, COMMON, 14,
-                "Troops in York hailed Constantine emperor in AD 306. Many of his bronze coins were struck "
-                        + "in London, and they travelled everywhere.",
+                "The army hailed Constantine emperor at York in AD 306, and soon his face was in purses everywhere. "
+                        + "Perhaps whoever lost this one was thinking less about emperors than about supper.",
                 "roman_coin", 0.034f, EARTHWORK, OLD_WALL, FORD);
         add("bronze_ring", "Bronze Finger Ring", "Small Green Hoop?", "small hoop", 5, Era.ROMAN, BRONZE, 57, COMMON, 22,
-                "Gold rings were for the well-to-do. Everyone else wore bronze, and put up with a green finger.",
+                "Gold rings were for the well-to-do. Everyone else wore bronze, and put up with a green finger. Somebody "
+                        + "put up with it for this one, perhaps because of who had given it to them.",
                 "bronze_ring", 0.035f, EARTHWORK, OLD_WALL, FORD, MEADOW);
         add("trumpet_brooch", "Trumpet Brooch", "Curved Bronze Pin?", "curved pin", 14, Era.ROMAN, BRONZE, 63, UNCOMMON, 85,
-                "A cloak fastener with a flared, trumpet-shaped head. The style was a favourite in "
-                        + "Wales and the north.",
+                "This pinned a heavy cloak at the shoulder, and the trumpet-headed style turns up often in Wales. Perhaps "
+                        + "somebody set out wrapped up warm, and walked home holding the cloak shut by hand. In the rain, very "
+                        + "likely.",
                 "bow_brooch", 0.08f, EARTHWORK, OLD_WALL, MEADOW);
         add("armour_hinge", "Armour Strap Fitting", "Bent Bronze Strap?", "bent strap", 10, Era.ROMAN, BRONZE, 61, UNCOMMON, 45,
-                "Part of a legionary's plate armour. These thin fittings snapped so often that "
-                        + "broken ones turn up on nearly every army site.",
+                "Part of a legionary's plate armour. These thin fittings snapped so often that they turn up on nearly "
+                        + "every army site. Perhaps one soldier stood very still at the next inspection, held together with string.",
                 "strap", 0.07f, EARTHWORK);
         add("samian_rivet", "Mended Samian Sherd", "Red Pottery, Grey Lump?", "lump on a sherd", 35, Era.ROMAN, LEAD, 55, UNCOMMON, 20,
-                "Glossy red tableware from Gaul. Pottery is silent to a detector, but somebody loved "
-                        + "this bowl enough to mend it with a lead rivet.",
+                "Glossy red tableware from Gaul. Pottery is silent to a detector, but somebody loved this bowl enough to "
+                        + "mend it with a lead rivet.",
                 "samian_sherd", 0.10f, EARTHWORK, OLD_WALL, MEADOW);
         add("ring_key", "Bronze Ring-key", "Odd Knobbly Ring?", "knobbly ring", 11, Era.ROMAN, BRONZE, 68, UNCOMMON, 70,
-                "Togas had no pockets, so the key to a strongbox was worn on the finger.",
+                "With no pockets to keep it in, the key to a strongbox was worn on the finger. Perhaps somebody stood "
+                        + "over the box that evening, considering the hammer.",
                 "key", 0.045f, EARTHWORK, OLD_WALL);
         add("cochlear", "Roman Spoon", "Thin Bronze Handle?", "thin rod", 16, Era.ROMAN, BRONZE, 64, UNCOMMON, 55,
-                "A cochlear. The pointed end was handy for winkling out shellfish, a soldier's treat.",
+                "A cochlear, from the word for a snail. The pointed end was good for winkling out shellfish. Perhaps "
+                        + "somebody had to finish their supper with their fingers, and enjoyed it more.",
                 "spoon", 0.13f, EARTHWORK, FORD);
         add("spearhead", "Iron Spearhead", "Long Rusty Blade?", "long blade", 140, Era.ROMAN, IRON, 22, RARE, 120,
-                "Leaf-shaped, with a socket for an ash shaft. Lost on exercise, perhaps, "
-                        + "and dearly paid for out of somebody's wages.",
+                "Leaf-shaped, with a socket for an ash shaft. Soldiers paid for their own weapons out of their wages. "
+                        + "Perhaps somebody searched for this until dark, then walked back slowly, working out what to say.",
                 "spearhead", 0.20f, EARTHWORK, FORD);
         add("denarius", "Denarius of Vespasian", "Bright Grey Disc?", "disc", 3, Era.ROMAN, SILVER, 86, RARE, 140,
-                "About a day's pay. The Second Augustan Legion built its fortress at Caerleon "
-                        + "in Vespasian's reign, around AD 74.",
+                "More than a day's pay, from the years when the Second Augustan Legion was building its fortress at "
+                        + "Caerleon. Perhaps somebody dug ditches from dawn to dusk for this, and never got to spend it.",
                 "roman_coin", 0.032f, EARTHWORK, FORD);
         add("aureus", "Gold Aureus of Vespasian", "Something Golden?", "disc", 7, Era.ROMAN, GOLD, 72, TREASURE, 6500,
-                "Almost a month's pay in a single coin. Dropped at the crossing, or given to the river "
-                        + "on purpose in hope of a safe journey?",
+                "More than a month's pay in one small coin. Perhaps it slipped from a purse at the crossing. Or perhaps "
+                        + "somebody stood here, afraid of the road ahead, and gave the river the best thing they had.",
                 "roman_coin", 0.034f, FORD);
         add("intaglio_ring", "Gold Ring with Engraved Gem", "Heavy Yellow Ring?", "ring", 12, Era.ROMAN, GOLD, 52, TREASURE, 4800,
-                "The gem was pressed into wax as a signature. Dozens of loose ones were found in the "
-                        + "drain of Caerleon's fortress baths, where steam had softened the glue.",
+                "Pressed into wax, the gem was a signature. Dozens of loose ones were found in the drain of Caerleon's "
+                        + "fortress baths, perhaps because steam softened the glue. This ring kept hold of its gem, and lost its "
+                        + "owner instead.",
                 "gem_ring", 0.036f, FORD);
         add("eagle_mount", "Silver Eagle Mount", "Winged Silver Lump?", "winged lump", 48, Era.ROMAN, SILVER, 91, TREASURE, 3200,
-                "The eagle was Jupiter's bird and the pride of every legion. This little one "
-                        + "probably decorated an officer's box or harness.",
+                "The eagle was Jupiter's bird, and every legion marched behind one. This little one probably decorated an "
+                        + "officer's box or harness. Perhaps its owner was too proud to be seen on hands and knees in the grass.",
                 "eagle", 0.09f, EARTHWORK);
 
         // Medieval
         add("cut_penny", "Long Cross Penny of Henry III", "Thin Silver Disc?", "disc", 1, Era.MEDIEVAL, SILVER, 83, UNCOMMON, 40,
-                "The cross on the back doubled as a guide for cutting: snip along the arms "
-                        + "and you had halfpennies and farthings.",
+                "The cross on the back doubled as a guide for cutting, if you wanted halfpennies and farthings. Nobody "
+                        + "ever cut this one. Perhaps it was being saved for something.",
                 "coin", 0.031f, OLD_WALL, FORD, MEADOW);
         add("med_buckle", "Medieval Belt Buckle", "Lopsided Metal Loop?", "loop", 15, Era.MEDIEVAL, BRONZE, 62, COMMON, 25,
-                "Cast in copper alloy, once gilded. Belts carried purse, knife and keys, "
-                        + "so a broken buckle could ruin your day.",
+                "Cast in copper alloy, once gilded. A belt carried purse, knife and keys, and did its bit for dignity "
+                        + "too. Perhaps somebody walked home with one hand busy.",
                 "buckle", 0.05f, OLD_WALL, MEADOW, FORD);
         add("spindle_whorl", "Lead Spindle Whorl", "Holed Grey Weight?", "holed weight", 32, Era.MEDIEVAL, LEAD, 59, COMMON, 15,
-                "A flywheel for spinning wool by hand, done while walking or minding the flock.",
+                "A little flywheel for spinning wool by hand, while walking or minding the flock. There was always more "
+                        + "wool. Perhaps whoever lost this had sat down for once, with nothing in their hands.",
                 "whorl", 0.036f, OLD_WALL, MEADOW);
 
         // Post-medieval
         add("musket_ball", "Lead Musket Ball", "Heavy Grey Marble?", "ball", 30, Era.POST_MEDIEVAL, LEAD, 60, COMMON, 6,
-                "Never fired, by the look of it. More likely lost from a pouch than shot in anger.",
+                "Never fired, by the look of it. Perhaps somebody carried it a long way, ready for trouble, and got home "
+                        + "without meeting any. A hole in the pouch would explain the rest.",
                 "ball", 0.03f, MEADOW, FORD, BOUNDARY);
         add("crotal_bell", "Crotal Bell", "Rattling Bronze Ball?", "hollow ball", 55, Era.POST_MEDIEVAL, BRONZE, 70, UNCOMMON, 50,
-                "It jingled on a horse's harness to warn others in narrow lanes. Give it a shake: "
-                        + "the iron pea is often still inside.",
+                "It jingled on a horse's harness to warn others in narrow lanes. Perhaps it was a mile or two before "
+                        + "anyone noticed the quiet. Give it a shake: the iron pea is often still inside.",
                 "bell", 0.045f, MEADOW, BOUNDARY);
         add("thimble", "Brass Thimble", "Dimpled Little Cup?", "little cup", 5, Era.POST_MEDIEVAL, BRONZE, 65, COMMON, 8,
-                "Sewing in the sunshine beat sewing by candlelight, so thimbles went missing out of doors.",
+                "Sewing in the sunshine beat sewing by candlelight, so thimbles went missing out of doors. Perhaps "
+                        + "somebody finished the hem without it, and said a few things to the hedge.",
                 "thimble", 0.03f, MEADOW, BOUNDARY, OLD_WALL);
 
         // Modern
         add("horseshoe", "Worn Horseshoe", "Big Curved Iron?", "curved bar", 520, Era.MODERN, IRON, 24, COMMON, 5,
-                "Cast by a plough horse not so long ago. Hang it points-up, so the luck stays in.",
+                "Cast by a plough horse, not so long ago. It surely had a name, Captain perhaps, or Blossom, and somebody "
+                        + "who stopped work to look at its foot. Hang it points-up, so the luck stays in.",
                 "horseshoe", 0.15f, BOUNDARY, MEADOW);
         add("fence_nail", "Fencing Nail", "Rusty Nail?", "spike", 9, Era.MODERN, IRON, 9, COMMON, 1,
-                "Straight off the fence. Every detectorist has a jar of these in the shed.",
+                "Straight off the fence. Perhaps somebody had a mouthful of these, and then thought of something they "
+                        + "wanted to say. Every detectorist has a jar of them in the shed.",
                 "iron_nail", 0.06f, BOUNDARY, MEADOW);
         add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 190, Era.MODERN, IRON, 18, COMMON, 4,
-                "Some farmer spent a whole afternoon looking for this.",
+                "Some farmer probably spent a whole afternoon looking for this. Perhaps they used a bent nail instead, "
+                        + "just until the weekend. Perhaps it is still in there.",
                 "linchpin", 0.10f, BOUNDARY, MEADOW);
         add("ring_pull", "Ring-pull", "Shiny Little Loop?", "loop", 1, Era.MODERN, BRONZE, 48, COMMON, 2,
-                "Aluminium, vintage 1978. Somebody had a nice picnic.",
+                "Aluminium, vintage 1978 or thereabouts. Somebody had a nice picnic. Perhaps somebody else was told to "
+                        + "make sure they'd picked everything up.",
                 "ringpull", 0.035f, BOUNDARY, FORD, MEADOW);
         add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", "disc", 9, Era.MODERN, BRONZE, 78, COMMON, 4,
-                "Named for the young Queen's hair, tied up in a bun. Struck from 1860 to 1894.",
+                "Named for the young Queen's hair, tied up in a bun. Pennies went on showing it until 1894, when she was "
+                        + "seventy-five. This one might have bought a child some sweets, so perhaps there were tears.",
                 "coin", 0.042f, BOUNDARY, MEADOW, OLD_WALL);
 
         // Pottery: silent to a detector, so only trenches yield it
         pot(new Vessel("samian_bowl", "Samian Bowl", Era.ROMAN, Surface.CERAMIC, 11,
-                        "Best tableware, shipped from Gaul by the crate. The pattern came from a mould, so somewhere "
-                                + "there is another bowl with the very same medallions."),
+                        "Best tableware, shipped from Gaul by the crate. The pattern came from a mould, so somewhere there may be "
+                                + "a twin. Perhaps it was used every day, or perhaps it stayed on the shelf while they ate from something "
+                                + "plainer."),
                 "Curved Red Sherd?", "Samian Bowl Sherd", 45, 4, 0.10f,
-                "Glossy red tableware from Gaul, thin and hard. The broken edges are still sharp enough to fit together.");
+                "Glossy red tableware from Gaul, thin and hard. The broken edges are still sharp enough to fit together. "
+                        + "Perhaps somebody carried the pieces out here in a fold of their tunic, and hoped nobody would count the "
+                        + "bowls.");
         pot(new Vessel("cooking_jar", "Black-burnished Cooking Jar", Era.ROMAN, Surface.BLACKWARE, 18,
-                        "The everyday saucepan of Roman Britain. The criss-cross was rubbed on with a smooth pebble "
-                                + "before firing, and the soot outside is from somebody\u2019s supper."),
+                        "The everyday saucepan of Roman Britain. Somebody rubbed on that criss-cross with a smooth pebble before "
+                                + "firing, though soot would soon hide it. Perhaps they simply liked to do a thing properly."),
                 "Dark Curved Sherd?", "Cooking Jar Sherd", 60, 2, 0.11f,
-                "Black, gritty and made for the fire. Its broken edges look fresh, as if the rest never went far.");
+                "Black, gritty and made for the fire. Its broken edges look fresh, as if the rest never went far. Perhaps "
+                        + "supper was late that night.");
         pot(new Vessel("green_jug", "Green-glazed Jug", Era.MEDIEVAL, Surface.GLAZE, 28,
-                        "For ale, most likely, on somebody\u2019s good table. The potter dribbled the glaze over the top half "
-                                + "and let it run where it liked."),
+                        "For ale, most likely. The potter dribbled the glaze over the top half and let it run where it liked. "
+                                + "Perhaps it went round the table until it was empty, and that is how it came to be dropped."),
                 "Shiny Green Sherd?", "Green-glazed Jug Sherd", 70, 3, 0.12f,
-                "A splash of green lead glaze on buff clay. Jugs were dropped on the way back from the well since there were wells.");
+                "A splash of green lead glaze on buff clay. Jugs have been dropped on the way back from the well since "
+                        + "there were wells. Perhaps somebody was trying to carry two.");
         pot(new Vessel("slipware_dish", "Slipware Dish", Era.POST_MEDIEVAL, Surface.GLAZE, 6,
-                        "Trailed with liquid clay like icing on a cake, then glazed honey-yellow. Cheerful, cheap, "
-                                + "and brought out for pies."),
+                        "Trailed with liquid clay like icing on a cake, then glazed honey-yellow. Cheerful, cheap, and brought "
+                                + "out for pies. Somebody cut the last one in it, perhaps, and had no idea it was the last."),
                 "Yellow Stripy Sherd?", "Slipware Dish Sherd", 50, 2, 0.11f,
-                "Brown lines trailed on yellow. Broken dishes went on the midden, and the midden went on the field.");
+                "Brown lines trailed on yellow. Broken dishes went on the midden, and the midden went on the field. "
+                        + "Perhaps somebody's worst moment at the sink helped the barley along.");
     }
 
     private void pot(Vessel vessel, String provisional, String name, int grams, int value, float size, String note) {

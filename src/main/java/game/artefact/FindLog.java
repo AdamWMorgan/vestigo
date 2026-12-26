@@ -26,6 +26,7 @@ public final class FindLog {
         private boolean cleaned;
         private boolean sold;
         private int soldFor;
+        private boolean returned;
 
         /**
          * @param x    where it came out of the ground
@@ -114,9 +115,14 @@ public final class FindLog {
             return soldFor;
         }
 
-        /** Only what has been recognised can be sold, and only once. */
+        /** Laid back in the ground where it was found, for good. */
+        public boolean isReturned() {
+            return returned;
+        }
+
+        /** Only what has been recognised and is still in hand can be sold, or laid back. */
         public boolean isForSale() {
-            return cleaned && !sold;
+            return cleaned && !sold && !returned;
         }
 
         /** The true name once cleaned, a hopeful guess before. */
@@ -164,6 +170,7 @@ public final class FindLog {
     private final List<Consumer<Entry>> listeners = new ArrayList<>();
     private final List<Consumer<Entry>> cleanListeners = new ArrayList<>();
     private final List<Runnable> saleListeners = new ArrayList<>();
+    private final List<Runnable> returnListeners = new ArrayList<>();
     private int purse;
 
     public void onFind(Consumer<Entry> listener) {
@@ -178,16 +185,21 @@ public final class FindLog {
         saleListeners.add(listener);
     }
 
+    public void onReturn(Runnable listener) {
+        returnListeners.add(listener);
+    }
+
     public void add(Entry entry) {
         entries.add(entry);
         listeners.forEach(l -> l.accept(entry));
     }
 
     /** Puts back an entry from an earlier visit, without announcing it. */
-    public void restore(Entry entry, boolean cleaned, boolean sold, int soldFor) {
+    public void restore(Entry entry, boolean cleaned, boolean sold, int soldFor, boolean returned) {
         entry.cleaned = cleaned;
         entry.sold = sold;
         entry.soldFor = soldFor;
+        entry.returned = returned && cleaned && !sold;
         entries.add(entry);
     }
 
@@ -239,6 +251,17 @@ public final class FindLog {
         }
         if (any) {
             saleListeners.forEach(Runnable::run);
+        }
+    }
+
+    /**
+     * Puts a find back where it came from. Nobody pays, and it never turns up again; the journal entry, the pin
+     * and whatever it gave away all stay.
+     */
+    public void layBack(Entry entry) {
+        if (entry.isForSale()) {
+            entry.returned = true;
+            returnListeners.forEach(Runnable::run);
         }
     }
 

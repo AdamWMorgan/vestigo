@@ -17,6 +17,7 @@ import game.trench.TrenchState;
 import game.ui.HudState;
 import game.ui.JournalState;
 import game.ui.MapState;
+import game.ui.NotebookState;
 import game.ui.PaintedPanel;
 import game.ui.Style;
 import game.world.WorldState;
@@ -69,6 +70,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new JournalState());
             states.attach(new MapState());
             states.attach(new VisionState()); // after the detector and the bench, which it puts out of sight
+            states.attach(new NotebookState());
             if (showFinds) {
                 states.attach(new FindArrows());
             }

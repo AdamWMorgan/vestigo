@@ -27,8 +27,8 @@ import java.util.logging.Logger;
 
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
- * after each find, each cleaning, each refill, each sale, each upgrade, each step of a trench, each new
- * season, and when the game closes.
+ * after each find, each cleaning, each refill, each sale, each find laid back, each upgrade, each step of a
+ * trench, each page of the notebook, each new season, and when the game closes.
  * Attached last, once everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
@@ -63,9 +63,11 @@ public final class SaveState extends BaseAppState {
         session.finds().onFind(e -> save());
         session.finds().onClean(e -> save());
         session.finds().onSale(this::save);
+        session.finds().onReturn(this::save);
         session.finds().onDiscovery(this::save);
         session.trenches().onChange(this::save);
         session.kit().onChange(this::save);
+        session.notebook().onChange(this::save);
         excavations.onRefill(this::save);
         session.onSeason(this::save);
     }
@@ -85,7 +87,7 @@ public final class SaveState extends BaseAppState {
                 strangers.add(f);
                 continue;
             }
-            session.finds().restore(entry, f.cleaned, f.sold, f.soldFor);
+            session.finds().restore(entry, f.cleaned, f.sold, f.soldFor, f.returned);
             if (!f.trench.isEmpty() || f.season != saved.season) {
                 continue; // a trench remembers what came out of it, and other seasons buried other things
             }
@@ -111,6 +113,7 @@ public final class SaveState extends BaseAppState {
         }
         session.trenches().restoreTaken(saved.taken);
         session.finds().restorePurse(saved.purse);
+        session.notebook().restore(saved.notebook.noticed, saved.notebook.loose, saved.notebook.read, saved.notebook.moments);
         session.kit().restore(Kit.Part.COIL, saved.detector.coil);
         session.kit().restore(Kit.Part.POINTER, saved.detector.pointer);
         for (SaveGame.Hole h : saved.holes) {
@@ -166,6 +169,10 @@ public final class SaveState extends BaseAppState {
         game.purse = session.finds().purse();
         game.detector.coil = session.kit().fitted(Kit.Part.COIL);
         game.detector.pointer = session.kit().fitted(Kit.Part.POINTER);
+        game.notebook.noticed = session.notebook().isNoticed();
+        game.notebook.loose = session.notebook().loose();
+        game.notebook.read = session.notebook().pagesRead();
+        game.notebook.moments = List.copyOf(session.notebook().moments());
         game.player.x = player.feet().x;
         game.player.z = player.feet().z;
         game.player.yaw = player.yaw();
@@ -183,6 +190,7 @@ public final class SaveState extends BaseAppState {
             f.cleaned = e.isCleaned();
             f.sold = e.isSold();
             f.soldFor = e.soldFor();
+            f.returned = e.isReturned();
             f.trench = e.trench();
             f.layer = e.layer();
             f.source = e.source();
