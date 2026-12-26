@@ -316,7 +316,7 @@ public final class Vision {
         List<Vector2f> all = new ArrayList<>();
         for (int i = 0; i < finds.entries().size(); i++) {
             FindLog.Entry e = finds.entries().get(i);
-            if (!e.isCleaned() || e.definition().era() != age.era()) {
+            if (!e.isCleaned() || e.isKeepsake() || e.definition().era() != age.era()) {
                 continue;
             }
             Touch touch = age.touches().stream().filter(t -> t.finds().contains(e.definition().id()) || t.finds().contains(e.definition().vessel()))

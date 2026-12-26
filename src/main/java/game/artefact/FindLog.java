@@ -23,10 +23,12 @@ public final class FindLog {
         private final String layer;
         private final String source;
         private final long season;
+        private final int keepsake;
         private boolean cleaned;
         private boolean sold;
         private int soldFor;
         private boolean returned;
+        private boolean left;
 
         /**
          * @param x    where it came out of the ground
@@ -34,17 +36,18 @@ public final class FindLog {
          * @param tidy marks a neat, well-pinpointed recovery
          */
         public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, long season) {
-            this(specimen, spot, x, z, depthCm, tidy, "", "", "", season);
+            this(specimen, spot, x, z, depthCm, tidy, "", "", "", season, BuriedArtefact.LOST);
         }
 
         /**
          * @param trench the anomaly whose trench held it, or empty for anything the season itself had buried
          * @param layer  name of the trench layer it lay in, or empty if it was dug up on its own
          * @param source id of its place in the plan of the land, or empty for anything else
-         * @param season the season it came to light
+         * @param season   the season it came to light
+         * @param keepsake which of the keepsakes it is, or {@link BuriedArtefact#LOST}
          */
         public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer, String source,
-                     long season) {
+                     long season, int keepsake) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
@@ -56,6 +59,7 @@ public final class FindLog {
             this.layer = layer;
             this.source = source;
             this.season = season;
+            this.keepsake = keepsake;
         }
 
         public Specimen specimen() {
@@ -94,6 +98,16 @@ public final class FindLog {
             return season;
         }
 
+        /** Which of the keepsakes it is, or {@link BuriedArtefact#LOST}. */
+        public int keepsake() {
+            return keepsake;
+        }
+
+        /** Somebody buried it on purpose, so it says nothing about the place, and it has no price. */
+        public boolean isKeepsake() {
+            return keepsake != BuriedArtefact.LOST;
+        }
+
         public int depthCm() {
             return depthCm;
         }
@@ -120,9 +134,18 @@ public final class FindLog {
             return returned;
         }
 
-        /** Only what has been recognised and is still in hand can be sold, or laid back. */
+        /** Buried again by somebody who was leaving, to be found by somebody else. */
+        public boolean isLeft() {
+            return left;
+        }
+
+        /** Recognised and still in the satchel, so it can be laid back or left behind. */
+        public boolean isInHand() {
+            return cleaned && !sold && !returned && !left;
+        }
+
         public boolean isForSale() {
-            return cleaned && !sold && !returned;
+            return isInHand() && !isKeepsake();
         }
 
         /** The true name once cleaned, a hopeful guess before. */
@@ -195,12 +218,18 @@ public final class FindLog {
     }
 
     /** Puts back an entry from an earlier visit, without announcing it. */
-    public void restore(Entry entry, boolean cleaned, boolean sold, int soldFor, boolean returned) {
+    public void restore(Entry entry, boolean cleaned, boolean sold, int soldFor, boolean returned, boolean left) {
         entry.cleaned = cleaned;
         entry.sold = sold;
         entry.soldFor = soldFor;
         entry.returned = returned && cleaned && !sold;
+        entry.left = left && cleaned && !sold && !entry.returned;
         entries.add(entry);
+    }
+
+    /** Out of the satchel and into the ground. Whoever does this announces it. */
+    public void leave(Entry entry) {
+        entry.left = true;
     }
 
     public void onDiscovery(Runnable listener) {
@@ -259,7 +288,7 @@ public final class FindLog {
      * and whatever it gave away all stay.
      */
     public void layBack(Entry entry) {
-        if (entry.isForSale()) {
+        if (entry.isInHand()) {
             entry.returned = true;
             returnListeners.forEach(Runnable::run);
         }
@@ -300,12 +329,12 @@ public final class FindLog {
 
     /** Different things identified so far; pieces of one sort of pot are one thing. How many more there might be is never said. */
     public int kinds() {
-        return (int) entries.stream().filter(Entry::isCleaned).map(Entry::definition)
+        return (int) entries.stream().filter(e -> e.isCleaned() && !e.isKeepsake()).map(Entry::definition)
                 .map(d -> d.vessel().isEmpty() ? d.id() : d.vessel()).distinct().count();
     }
 
     public int eras() {
-        return (int) entries.stream().filter(Entry::isCleaned).map(e -> e.definition().era()).distinct().count();
+        return (int) entries.stream().filter(e -> e.isCleaned() && !e.isKeepsake()).map(e -> e.definition().era()).distinct().count();
     }
 
     /** e.g. "3 kinds, 2 eras", or empty before anything has been recognised. */

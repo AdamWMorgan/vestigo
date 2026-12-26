@@ -27,6 +27,7 @@ import game.artefact.Vessel;
 import game.audio.AudioState;
 import game.land.Part;
 import game.notebook.Notebook;
+import game.people.Keepsake;
 import game.trench.Layer;
 import game.trench.Trenches;
 import game.world.Tint;
@@ -174,7 +175,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             turn(x < LEAF_X + NotebookPage.W / 2f ? -1 : 1);
             return;
         }
-        if (entry != null && entry.isForSale() && LAY_BUTTON.contains(x, y)) {
+        if (entry != null && entry.isInHand() && LAY_BUTTON.contains(x, y)) {
             question = Question.LAY_BACK;
             paint();
             return;
@@ -353,8 +354,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         float x = (width - book.pixelWidth()) / 2f;
         float y = (height - book.pixelHeight()) / 2f;
         book.at(x, y, 10);
-        float size = 300;
-        portrait.place(x + (RIGHT_X + (RIGHT_W - size) / 2) * scale, y + (H - 392) * scale, 11, size * scale);
+        boolean keepsake = isKeepsakePage(pages.get(selected)); // there is more to read on those
+        float size = keepsake ? 200 : 300;
+        portrait.place(x + (RIGHT_X + (RIGHT_W - size) / 2) * scale, y + (H - (keepsake ? 286 : 392)) * scale, 11, size * scale);
+    }
+
+    private static boolean isKeepsakePage(Page page) {
+        return page.find != null && page.find.isKeepsake() && page.find.isCleaned();
     }
 
     private void paintBook(Graphics2D g) {
@@ -397,6 +403,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
                 paintDiscovery(g, page.discovery);
             } else if (page.pot != null) {
                 paintPot(g, page.pot);
+            } else if (isKeepsakePage(page)) {
+                paintKeepsake(g, page.find);
             } else if (page.find.isCleaned()) {
                 paintStory(g, page.find);
             } else {
@@ -424,7 +432,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
 
     private void paintNotebook(Graphics2D g) {
         Style.text(g, "The pages have been wet. They come apart when they're ready.", RIGHT_X, 66, Style.font(Font.ITALIC, 19), Style.FADED);
-        NotebookPage.paint(g, notebook(), leaf, LEAF_X, LEAF_Y);
+        NotebookPage.paint(g, notebook(), getState(GameSession.class).people().all(), leaf, LEAF_X, LEAF_Y);
         Font arrow = Style.font(Font.PLAIN, 40);
         if (leaf > 0) {
             Style.text(g, "\u2039", RIGHT_X - 4, LEAF_Y + NotebookPage.H / 2f, arrow, Style.FADED);
@@ -488,12 +496,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             g.setStroke(new BasicStroke(1.2f));
             g.setColor(new Color(60, 40, 20, 110));
             g.draw(new Ellipse2D.Float(LIST_X + 14, y + 11, 16, 16));
-            Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name, entry.isForSale() ? Style.INK : Style.FADED);
+            Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name,
+                    entry.isInHand() ? Style.INK : Style.FADED);
             if (entry.isCleaned()) {
                 Style.text(g, d.era().label, LIST_X + 348, y + 26, meta, Style.FADED);
-                if (entry.isSold() || entry.isReturned()) {
-                    Style.right(g, entry.isSold() ? "sold" : "returned", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
-                } else {
+                if (entry.isSold() || entry.isReturned() || entry.isLeft()) {
+                    Style.right(g, entry.isSold() ? "sold" : entry.isLeft() ? "left behind" : "returned", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
+                } else if (!entry.isKeepsake()) {
                     Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
                 }
             } else {
@@ -660,15 +669,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.note(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8);
 
         if (question == Question.LAY_BACK) {
-            Style.paragraph(g, "It goes back where you found it, for good. Nobody pays you, and nobody needs to know.", RIGHT_X + 4, 664,
-                    RIGHT_W - 60, 27, Style.font(Font.ITALIC, 20), Style.RUST);
-            button(g, LAY_CONFIRM, "Lay it back", false);
-            button(g, SELL_BUTTON, "Keep it", true);
+            askToLayBack(g);
             return;
         }
         String price = Style.pounds(entry.isSold() ? entry.soldFor() : entry.specimen().value());
         facts(g, new String[] {"Material", "Reading", "Depth", entry.isSold() ? "Sold for" : "Value"},
-                new String[] {d.material().label, reading(d), entry.depthCm() + " cm", entry.isReturned() ? "Returned" : price});
+                new String[] {d.material().label, reading(d), entry.depthCm() + " cm", entry.isReturned() ? "Returned"
+                        : entry.isLeft() ? "Left behind" : price});
         if (question == Question.SELL) {
             Style.text(g, "Part with a treasure for good? You keep its story, not the thing itself.", RIGHT_X, 703,
                     Style.font(Font.ITALIC, 17), Style.RUST);
@@ -681,7 +688,71 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             button(g, LAY_BUTTON, "Lay it back", false);
             button(g, SELL_BUTTON, "Sell for " + price, true);
         } else if (entry.isReturned()) {
-            Style.right(g, "Back where it was, with the turf pressed down.", RIGHT_X + RIGHT_W, 745, Style.font(Font.ITALIC, 18), Style.FADED);
+            backWhereItWas(g);
+        }
+    }
+
+    private static void askToLayBack(Graphics2D g) {
+        Style.paragraph(g, "It goes back where you found it, for good. Nobody pays you, and nobody needs to know.", RIGHT_X + 4, 664,
+                RIGHT_W - 60, 27, Style.font(Font.ITALIC, 20), Style.RUST);
+        button(g, LAY_CONFIRM, "Lay it back", false);
+        button(g, SELL_BUTTON, "Keep it", true);
+    }
+
+    private static void backWhereItWas(Graphics2D g) {
+        Style.right(g, "Back where it was, with the turf pressed down.", RIGHT_X + RIGHT_W, 745, Style.font(Font.ITALIC, 18), Style.FADED);
+    }
+
+    /** Something somebody left on purpose: whose it was, how long ago, and the last thing they wrote. */
+    private void paintKeepsake(Graphics2D g, FindLog.Entry entry) {
+        GameSession session = getState(GameSession.class);
+        ArtefactDefinition d = entry.definition();
+        Keepsake keepsake = session.keepsakes().get(entry.keepsake());
+        boolean first = keepsake.by() == Keepsake.FIRST_WRITER;
+        float cx = RIGHT_X + RIGHT_W / 2f;
+        g.setColor(new Color(110, 78, 40, 30));
+        g.fill(new Ellipse2D.Float(cx - 98, 88, 196, 196));
+        Style.text(g, "Looked like: \u201c" + d.provisionalName() + "\u201d", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
+        Font title = Style.font(Font.BOLD, 30);
+        Style.centred(g, Style.fit(g, d.name(), title, RIGHT_W), cx, 322, title, Style.INK);
+        String whose = first ? "Left by whoever had the notebook first, some time before you"
+                : "Left " + PlainWords.number(session.season() - keepsake.left()) + " seasons ago by " + session.people().all().get(keepsake.by()).voice().who;
+        Style.centred(g, whose, cx, 350, Style.snug(g, whose, Style.font(Font.ITALIC, 20), RIGHT_W), Style.FADED);
+        Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 366);
+
+        float x = RIGHT_X + 4;
+        float w = RIGHT_W - 8;
+        String note = d.note() + (!first && session.wasFound(keepsake) ? " Somebody dug this up once already, and thought it looked better here." : "");
+        boolean roomy = Style.wrap(g, note, Style.font(Font.PLAIN, 19), w).size() <= 5; // the last line may run to three
+        float y = Style.paragraph(g, note, x, 396, w, roomy ? 26 : 22, Style.font(Font.PLAIN, roomy ? 19 : 17), Style.INK);
+        if (first) {
+            y = Style.paragraph(g, "Told you. Mostly picnics. M.", x + 30, y + 14, w - 40, 30, Hand.M.font(26), Hand.M.ink());
+            Style.paragraph(g, "Went down first thing, and it was this. Laughed until the farmer looked over. I've put it back where M. hid it. "
+                    + "Somebody else should have a turn.", x + 14, y + 10, w - 28, 29, Hand.FIRST.font(18), Hand.FIRST.ink());
+        } else {
+            Hand hand = Hand.of(session.people().all(), keepsake.by());
+            String last = session.people().all().get(keepsake.by()).last();
+            Font label = Style.font(Font.ITALIC, 18);
+            if (last.isEmpty()) {
+                Style.text(g, "They left the last page empty.", x, y + 14, label, Style.FADED);
+            } else {
+                Style.text(g, "The last thing they wrote:", x, y + 8, label, Style.FADED);
+                Font written = hand.font(Style.wrap(g, last, hand.font(21), w - 28).size() > 2 ? 17 : 21);
+                Style.paragraph(g, last, x + 14, y + 37, w - 28, 27, written, hand.ink());
+            }
+        }
+
+        if (question == Question.LAY_BACK) {
+            askToLayBack(g);
+            return;
+        }
+        facts(g, new String[] {"Material", "Reading", "Depth", "Value"}, new String[] {d.material().label, reading(d),
+                entry.depthCm() + " cm", entry.isReturned() ? "Returned" : entry.isLeft() ? "Left behind" : "Not for sale"});
+        foundLine(g, entry);
+        if (entry.isInHand()) {
+            button(g, LAY_BUTTON, "Lay it back", false);
+        } else if (entry.isReturned()) {
+            backWhereItWas(g);
         }
     }
 

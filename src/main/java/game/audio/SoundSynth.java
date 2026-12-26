@@ -181,6 +181,21 @@ final class SoundSynth {
         return finish(soften(out), 0.32f);
     }
 
+    /** Somebody stopping for a moment: in through the nose, and a longer way out. */
+    float[] breath() {
+        float[] out = seconds(2.3);
+        float[] in = noise(out.length);
+        float[] low = lowPass(in.clone(), 900);
+        float[] high = lowPass(in, 2600);
+        for (int i = 0; i < out.length; i++) {
+            double t = i / (double) RATE;
+            double drawn = t < 0.85 ? Math.pow(Math.sin(Math.PI * t / 0.85), 1.6) : 0;
+            double let = t > 1.0 ? Math.pow(Math.sin(Math.PI * Math.pow((t - 1.0) / 1.3, 0.62)), 1.4) : 0;
+            out[i] = (float) (0.55 * drawn * (high[i] - 0.8 * low[i]) + let * (0.7 * low[i] + 0.25 * high[i]));
+        }
+        return finish(soften(out), 0.40f);
+    }
+
     /** Polite wooden knock: nothing to dig here. */
     float[] knock() {
         float[] out = seconds(0.16);

@@ -21,7 +21,8 @@ import java.util.logging.Logger;
  * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen}, {@code --no-headbob} to
  * start with a steady view, {@code --new} to leave the saved land behind and start again. For test runs,
  * which never touch the save: {@code --seed=1234} for the same land every time, {@code --season=2} for
- * another year's finds in it, {@code --show-finds} to mark every find.
+ * another year's finds in it, {@code --last-season} to start in the season the detector is handed on,
+ * {@code --show-finds} to mark every find.
  */
 public class Main extends SimpleApplication {
     private static final Logger LOG = Logger.getLogger(Main.class.getName());
@@ -30,15 +31,17 @@ public class Main extends SimpleApplication {
 
     private final long seed;
     private final long season;
+    private final boolean lastSeason;
     private final boolean headBob;
     private final boolean showFinds;
     private final SaveSlot slot;
 
     /** @param slot where to restore from and save to, or null for a test run that does neither */
-    public Main(long seed, long season, boolean headBob, boolean showFinds, SaveSlot slot) {
+    public Main(long seed, long season, boolean lastSeason, boolean headBob, boolean showFinds, SaveSlot slot) {
         super(new AudioListenerState());
         this.seed = seed;
         this.season = season;
+        this.lastSeason = lastSeason;
         this.headBob = headBob;
         this.showFinds = showFinds;
         this.slot = slot;
@@ -55,7 +58,8 @@ public class Main extends SimpleApplication {
         long season = number(args, "--season", 1);
         boolean showFinds = options.contains("--show-finds");
         SaveSlot slot = null;
-        if (showFinds || options.stream().anyMatch(o -> o.startsWith("--seed") || o.startsWith("--season"))) {
+        boolean lastSeason = options.contains("--last-season");
+        if (showFinds || lastSeason || options.stream().anyMatch(o -> o.startsWith("--seed") || o.startsWith("--season"))) {
             LOG.info("Test run: nothing will be loaded or saved");
         } else {
             slot = SaveSlot.open(options.contains("--new"));
@@ -64,7 +68,7 @@ public class Main extends SimpleApplication {
                 season = slot.saved().season();
             }
         }
-        Main app = new Main(seed, season, !options.contains("--no-headbob"), showFinds, slot);
+        Main app = new Main(seed, season, lastSeason, !options.contains("--no-headbob"), showFinds, slot);
         app.setSettings(windowSettings(options.contains("--fullscreen")));
         app.setShowSettings(false);
         app.start();
@@ -119,7 +123,7 @@ public class Main extends SimpleApplication {
         renderManager.setPreferredLightMode(TechniqueDef.LightMode.SinglePass);
         renderManager.setSinglePassLightBatchSize(4);
         viewPort.setBackgroundColor(ColorRGBA.Black);
-        stateManager.attach(new LoadingState(seed, season, headBob, showFinds, slot));
+        stateManager.attach(new LoadingState(seed, season, lastSeason, headBob, showFinds, slot));
     }
 
     @Override

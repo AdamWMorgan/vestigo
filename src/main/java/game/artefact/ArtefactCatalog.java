@@ -26,7 +26,13 @@ import static game.artefact.Rarity.UNCOMMON;
 /** The pool of losses for a river meadow below a legionary fortress much like Isca (Caerleon). */
 public final class ArtefactCatalog {
     /** Finds that look unlike what the detector hears: a lead rivet in a red pot, a tin-bright ring-pull. */
-    private static final Map<String, Surface> LOOKS = Map.of("samian_rivet", Surface.CERAMIC, "ring_pull", Surface.ALUMINIUM);
+    private static final Map<String, Surface> LOOKS = Map.of("samian_rivet", Surface.CERAMIC, "ring_pull", Surface.ALUMINIUM,
+            "kept_cup", Surface.ALUMINIUM, "flat_tin", Surface.ALUMINIUM);
+
+    /** What somebody might leave of their own, in the order they are offered. */
+    public static final List<String> OWN = List.of("kept_ring", "kept_knife", "kept_tin", "kept_cup");
+    /** What the first writer of the notebook left. */
+    public static final String FLAT_TIN = "flat_tin";
 
     /** Nobody's treasure, but the scrap dealer takes it. */
     private static final Set<String> SCRAP = Set.of("fence_nail", "tractor_pin", "ring_pull");
@@ -35,6 +41,8 @@ public final class ArtefactCatalog {
     private final List<Vessel> vessels = new ArrayList<>();
     /** Kept apart from everything else: nothing here is ever drawn for the season's burials. */
     private final List<ArtefactDefinition> sherds = new ArrayList<>();
+    /** People's own things, only ever in the ground because somebody put them there. */
+    private final List<ArtefactDefinition> keepsakes = new ArrayList<>();
 
     public ArtefactCatalog() {
         // Roman
@@ -187,6 +195,32 @@ public final class ArtefactCatalog {
                 "Yellow Stripy Sherd?", "Slipware Dish Sherd", 50, 2, 0.11f,
                 "Brown lines trailed on yellow. Broken dishes went on the midden, and the midden went on the field. "
                         + "Perhaps somebody's worst moment at the sink helped the barley along.");
+
+        // Left on purpose
+        keep("kept_ring", "Somebody's Ring", "Plain Little Hoop?", "hoop", 4, SILVER, 84,
+                "Worn thin on the palm side, so whoever had it worked with their hands. It wasn't dropped. It was set down "
+                        + "flat, and covered over carefully.",
+                "plain_ring", 0.032f);
+        keep("kept_knife", "Somebody's Pocket Knife", "Folded Lump of Rust?", "lump", 62, IRON, 20,
+                "One blade has been sharpened until there's hardly any left. The other looks as good as new. Perhaps they "
+                        + "were saving it.",
+                "pocket_knife", 0.085f);
+        keep("kept_tin", "Somebody's Tobacco Tin", "Flat Rusty Box?", "box", 70, IRON, 26,
+                "Inside are a bent pin, a button and an inch of pencil. Somebody once knew exactly where each of them was.",
+                "tobacco_tin", 0.095f);
+        keep("kept_cup", "The Cup off a Flask", "Dented Metal Cup?", "cup", 48, BRONZE, 58,
+                "Dented on one side, where it was always put down too hard. It must have been good tea, or good company.",
+                "flask_cup", 0.085f);
+        keep(FLAT_TIN, "A Flat Tin", "Not Quite Anything?", "box", 40, BRONZE, 30,
+                "Inside is a ring-pull, wrapped in a page from a notebook. There are two people's writing on it.",
+                "flat_tin", 0.09f);
+    }
+
+    private void keep(String id, String name, String provisional, String shape, int grams, MaterialClass material, int vdi, String note,
+                      String meshKey, float size) {
+        Surface surface = LOOKS.getOrDefault(id, Surface.valueOf(material.name()));
+        keepsakes.add(new ArtefactDefinition(id, name, provisional, shape, grams, Era.MODERN, material, surface, vdi, COMMON, 0, false, note,
+                meshKey, size, Set.of(), ""));
     }
 
     private void pot(Vessel vessel, String provisional, String name, int grams, int value, float size, String note) {
@@ -213,12 +247,16 @@ public final class ArtefactCatalog {
         return List.copyOf(sherds);
     }
 
+    public List<ArtefactDefinition> keepsakes() {
+        return List.copyOf(keepsakes);
+    }
+
     public List<Vessel> vessels() {
         return List.copyOf(vessels);
     }
 
     public ArtefactDefinition byId(String id) {
-        return Stream.concat(all.stream(), sherds.stream()).filter(d -> d.id().equals(id)).findFirst()
+        return Stream.of(all, sherds, keepsakes).flatMap(List::stream).filter(d -> d.id().equals(id)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No artefact called " + id));
     }
 

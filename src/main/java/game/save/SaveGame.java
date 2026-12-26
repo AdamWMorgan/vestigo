@@ -8,8 +8,9 @@ public final class SaveGame {
     /** 2 added the purse and what was sold; 3 added trenches; 4 added what stays in them and the
      *  layer each find lay in; 5 added seasons; 6 added what the detector is fitted with;
      *  7 tied trenches to the plan of the buried land; 8 let them be any size, anywhere, and filled in at
-     *  any time; 9 added the old notebook and finds laid back in the ground. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 9;
+     *  any time; 9 added the old notebook and finds laid back in the ground; 10 added everyone who has had the
+     *  detector, and what they left behind. Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 10;
 
     int version = VERSION;
     long seed;
@@ -17,6 +18,10 @@ public final class SaveGame {
     int purse;
     Detector detector = new Detector();
     Notebook notebook = new Notebook();
+    /** Everyone who has had the detector, the first of them first. The last one is the player. */
+    List<Person> people = new ArrayList<>();
+    /** Left in the ground on purpose. Not one of them belongs to a season, so {@code BurialField} knows nothing of them. */
+    List<Keepsake> keepsakes = new ArrayList<>();
     Player player = new Player();
     List<Find> finds = new ArrayList<>();
     List<Hole> holes = new ArrayList<>();
@@ -37,6 +42,32 @@ public final class SaveGame {
         int loose;
         int read;
         List<String> moments = new ArrayList<>();
+        /** How many of the detectorists' own sections have been read. */
+        int chapters;
+    }
+
+    static final class Person {
+        String voice;
+        /** Their first season, and how many they get. */
+        long came;
+        int seasons;
+        /** What they wrote about themselves, and then the last thing they wrote. Empty while they are still here. */
+        List<String> lines;
+        String last;
+    }
+
+    static final class Keepsake {
+        String id;
+        String condition;
+        int grain;
+        String spot;
+        float x;
+        float z;
+        /** In metres. */
+        float depth;
+        /** The season it was left, and whose it was: a place in the list of people, or -1 for the first writer. */
+        long left;
+        int by;
     }
 
     static final class Player {
@@ -61,6 +92,10 @@ public final class SaveGame {
         int soldFor;
         /** Laid back where it was found. Never sold as well. */
         boolean returned;
+        /** Buried again by somebody who was leaving. Neither sold nor returned as well. */
+        boolean left;
+        /** Its place in the list of keepsakes, or -1 for anything nobody meant to leave. */
+        int keepsake;
         /** The name of the trench it came from, or empty if {@code BurialField} put it in the ground. */
         String trench;
         /** The trench layer it lay in, or empty if it was dug up on its own. */

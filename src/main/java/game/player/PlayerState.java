@@ -13,8 +13,10 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import game.GameSession;
 import game.ModeState;
 import game.audio.AudioState;
+import game.people.Sign;
 import game.ui.HudState;
 import game.world.Heightfield;
 import game.world.Surface;
@@ -31,6 +33,8 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     private static final float EYE = 1.66f;
     private static final float WALK = 3.3f;
     private static final float STRIDE = 5.4f;
+    /** What the years take off that stride by the end. Never enough to call it slow. */
+    private static final float AGED = 0.15f;
     private static final float LOOK_SPEED = 1.7f;
     /** Head-bob in metres of rise per step; the sideways sway follows it. Toggled in play with B. */
     private static final float HEAD_BOB = 0.032f;
@@ -45,6 +49,7 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
     private Heightfield ground;
     private WorldState world;
     private AudioState audio;
+    private GameSession session;
     private float yaw;
     private float pitch;
     private float eyeHeight;
@@ -67,6 +72,7 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
         setLens(FOV);
         world = getState(WorldState.class);
         audio = getState(AudioState.class);
+        session = getState(GameSession.class);
         ground = world.ground();
         place(Valley.START.x, Valley.START.y, 0, -0.27f);
 
@@ -134,7 +140,8 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
         }
         float depth = Valley.WATER_LEVEL - feet.y;
         float wading = depth > 0.04f ? FastMath.clamp(1 - depth * 0.95f, 0.42f, 0.9f) : 1;
-        wish.multLocal((held.contains("walk.brisk") ? STRIDE : WALK) * speedFactor * wading);
+        wish.multLocal((held.contains("walk.brisk") ? STRIDE * (1 - AGED * session.people().showing(Sign.PACE, session.season())) : WALK)
+                * speedFactor * wading);
         velocity.interpolateLocal(wish, 1 - FastMath.exp(-9 * dt));
         if (velocity.lengthSquared() < 1e-4f) {
             velocity.zero();

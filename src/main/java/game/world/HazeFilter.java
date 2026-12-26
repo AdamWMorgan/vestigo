@@ -3,6 +3,7 @@ package game.world;
 import com.jme3.asset.AssetManager;
 import com.jme3.material.Material;
 import com.jme3.math.FastMath;
+import com.jme3.math.Vector3f;
 import com.jme3.post.Filter;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
@@ -13,6 +14,7 @@ final class HazeFilter extends Filter {
     static final float CLEAR = 0.0036f;
 
     private Camera camera;
+    private Vector3f towards = Daylight.SUN_DIR;
 
     HazeFilter() {
         super("Valley haze");
@@ -22,7 +24,16 @@ final class HazeFilter extends Filter {
     protected void initFilter(AssetManager am, RenderManager rm, ViewPort vp, int w, int h) {
         camera = vp.getCamera();
         material = Daylight.light(new Material(am, "Shaders/Haze.j3md"));
+        sun(towards);
         past(0, null);
+    }
+
+    /** Where the sun stands, so the far hills glow on the right side. */
+    void sun(Vector3f towards) {
+        this.towards = towards;
+        if (material != null) {
+            material.setVector3("SunDir", towards);
+        }
     }
 
     /** @param blend 0 for today's air, 1 for the other */

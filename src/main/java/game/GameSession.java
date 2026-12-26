@@ -5,10 +5,16 @@ import com.jme3.app.state.BaseAppState;
 import game.artefact.ArtefactCatalog;
 import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
+import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
+import game.artefact.Specimen;
 import game.land.LandPlan;
 import game.notebook.Notebook;
 import game.past.Age;
+import game.people.Keepsake;
+import game.people.Keepsakes;
+import game.people.People;
+import game.people.Voice;
 import game.player.Kit;
 import game.trench.Trenches;
 import game.world.WorldState;
@@ -23,19 +29,26 @@ public final class GameSession extends BaseAppState {
 
     private final long seed;
     private final List<Runnable> seasonListeners = new ArrayList<>();
-    private final Notebook notebook = new Notebook();
+    private final Notebook notebook;
+    private final People people;
     private long season;
     private ArtefactCatalog catalog;
     private BurialField burials;
+    private Keepsakes keepsakes;
+    private List<BuriedArtefact> buried = List.of();
+    private boolean remembered;
     private FindLog finds;
     private AssetRegistry registry;
     private LandPlan plan;
     private Trenches trenches;
     private Kit kit;
 
-    GameSession(long seed, long season) {
+    /** @param lastSeason start in somebody's last season, for test runs */
+    GameSession(long seed, long season, boolean lastSeason) {
         this.seed = seed;
         this.season = season;
+        this.people = new People(seed, season, lastSeason);
+        this.notebook = new Notebook(people);
     }
 
     @Override
@@ -43,6 +56,12 @@ public final class GameSession extends BaseAppState {
         WorldState world = getState(WorldState.class);
         catalog = new ArtefactCatalog();
         finds = new FindLog();
+        keepsakes = new Keepsakes(world.valley(), world.obstacles(), catalog, seed);
+        notebook.onChange(() -> {
+            if (remembered != notebook.isFinished()) {
+                gather();
+            }
+        });
         kit = new Kit(finds);
         registry = new AssetRegistry(app.getAssetManager(), catalog, Age.pieces());
         plan = new LandPlan(world.valley(), catalog, seed);
@@ -53,8 +72,45 @@ public final class GameSession extends BaseAppState {
     private void bury() {
         WorldState world = getState(WorldState.class);
         burials = new BurialField(world.valley(), world.obstacles(), catalog, seed, season);
-        trenches.begin(season, burials);
+        gather();
         LOG.info(() -> "World ready (replay with --seed=" + seed + " --season=" + season + ")");
+    }
+
+    /** Everything there is to find just now: what the season buried, and whatever was left here long enough ago. */
+    public void gather() {
+        remembered = notebook.isFinished();
+        List<BuriedArtefact> all = new ArrayList<>(burials.all());
+        all.addAll(keepsakes.audible(season, remembered, finds));
+        buried = List.copyOf(all);
+        trenches.begin(season, buried);
+    }
+
+    /**
+     * The player leaves something behind and somebody new comes through the gate, with a new season. Like any
+     * other new season it all happens at once, and is told once.
+     *
+     * @param legacy what is left, and where
+     * @param lines  what the notebook will say about the one who is leaving
+     * @param last   the last thing they wrote, or nothing
+     */
+    public void handOn(Legacy legacy, List<String> lines, String last, Voice next) {
+        if (legacy.find() != null) {
+            finds.leave(legacy.find());
+        }
+        keepsakes.leave(legacy.specimen(), Keepsakes.spot(getState(WorldState.class).valley(), legacy.x(), legacy.z()),
+                legacy.x(), legacy.z(), season, people.all().size() - 1);
+        people.handOn(lines, last, next, season + 1);
+        nextSeason();
+    }
+
+    /** Whether somebody had dug this up before it was left, rather than bringing it with them. */
+    public boolean wasFound(Keepsake keepsake) {
+        return finds.entries().stream().anyMatch(e -> e.isLeft() && e.definition().id().equals(keepsake.specimen().definition().id())
+                && e.specimen().grain() == keepsake.specimen().grain());
+    }
+
+    /** @param find the find being left, or null for something of the player's own */
+    public record Legacy(Specimen specimen, FindLog.Entry find, float x, float z) {
     }
 
     /**
@@ -69,7 +125,7 @@ public final class GameSession extends BaseAppState {
         seasonListeners.forEach(Runnable::run);
     }
 
-    /** Told once a new season is in place. Whatever was read from {@link #burials} before is out of date. */
+    /** Told once a new season is in place. Whatever was read from {@link #buried} before is out of date. */
     public void onSeason(Runnable listener) {
         seasonListeners.add(listener);
     }
@@ -82,9 +138,26 @@ public final class GameSession extends BaseAppState {
         return season;
     }
 
-    /** Ask again each time rather than keep it: every season has its own. */
+    /** What the season itself put in the ground. {@link #buried} has everything. */
     public BurialField burials() {
         return burials;
+    }
+
+    /** Ask again each time rather than keep it: every season has its own, and more can join them. */
+    public List<BuriedArtefact> buried() {
+        return buried;
+    }
+
+    public Keepsakes keepsakes() {
+        return keepsakes;
+    }
+
+    public People people() {
+        return people;
+    }
+
+    public ArtefactCatalog catalog() {
+        return catalog;
     }
 
     public FindLog finds() {

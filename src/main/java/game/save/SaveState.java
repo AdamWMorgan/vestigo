@@ -12,6 +12,9 @@ import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
 import game.land.Part;
+import game.people.Keepsake;
+import game.people.Person;
+import game.people.Voice;
 import game.player.Kit;
 import game.player.PlayerState;
 import game.trench.Layer;
@@ -74,6 +77,11 @@ public final class SaveState extends BaseAppState {
 
     private void restore(SaveGame saved) {
         ArtefactCatalog catalog = new ArtefactCatalog();
+        session.people().restore(saved.people.stream()
+                .map(p -> new Person(Voice.valueOf(p.voice), p.came, p.seasons, p.lines, p.last)).toList());
+        session.keepsakes().restore(saved.keepsakes.stream().map(k -> new Keepsake(
+                new Specimen(catalog.byId(k.id), ConditionGrade.valueOf(k.condition), k.grain), FindSpot.valueOf(k.spot), k.x, k.z, k.depth,
+                k.left, k.by)).toList());
         int moved = 0;
         for (SaveGame.Find f : saved.finds) {
             FindLog.Entry entry;
@@ -81,15 +89,15 @@ public final class SaveState extends BaseAppState {
                 Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
                 String layer = f.layer.isEmpty() ? "" : Layer.valueOf(f.layer).name();
                 entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer, f.source,
-                        f.season);
+                        f.season, f.keepsake);
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
                 strangers.add(f);
                 continue;
             }
-            session.finds().restore(entry, f.cleaned, f.sold, f.soldFor, f.returned);
-            if (!f.trench.isEmpty() || f.season != saved.season) {
-                continue; // a trench remembers what came out of it, and other seasons buried other things
+            session.finds().restore(entry, f.cleaned, f.sold, f.soldFor, f.returned, f.left);
+            if (!f.trench.isEmpty() || f.season != saved.season || entry.isKeepsake()) {
+                continue; // a trench remembers what came out of it, other seasons buried other things, and keepsakes belong to none
             }
             BuriedArtefact buried = stillBuried(f.id, f.x, f.z);
             if (buried != null) {
@@ -113,7 +121,9 @@ public final class SaveState extends BaseAppState {
         }
         session.trenches().restoreTaken(saved.taken);
         session.finds().restorePurse(saved.purse);
-        session.notebook().restore(saved.notebook.noticed, saved.notebook.loose, saved.notebook.read, saved.notebook.moments);
+        session.notebook().restore(saved.notebook.noticed, saved.notebook.loose, saved.notebook.read, saved.notebook.moments,
+                saved.notebook.chapters);
+        session.gather();
         session.kit().restore(Kit.Part.COIL, saved.detector.coil);
         session.kit().restore(Kit.Part.POINTER, saved.detector.pointer);
         for (SaveGame.Hole h : saved.holes) {
@@ -173,6 +183,29 @@ public final class SaveState extends BaseAppState {
         game.notebook.loose = session.notebook().loose();
         game.notebook.read = session.notebook().pagesRead();
         game.notebook.moments = List.copyOf(session.notebook().moments());
+        game.notebook.chapters = session.notebook().chaptersRead();
+        for (Person p : session.people().all()) {
+            SaveGame.Person s = new SaveGame.Person();
+            s.voice = p.voice().name();
+            s.came = p.came();
+            s.seasons = p.seasons();
+            s.lines = p.lines();
+            s.last = p.last();
+            game.people.add(s);
+        }
+        for (Keepsake k : session.keepsakes().all()) {
+            SaveGame.Keepsake s = new SaveGame.Keepsake();
+            s.id = k.specimen().definition().id();
+            s.condition = k.specimen().condition().name();
+            s.grain = k.specimen().grain();
+            s.spot = k.spot().name();
+            s.x = k.x();
+            s.z = k.z();
+            s.depth = k.depth();
+            s.left = k.left();
+            s.by = k.by();
+            game.keepsakes.add(s);
+        }
         game.player.x = player.feet().x;
         game.player.z = player.feet().z;
         game.player.yaw = player.yaw();
@@ -191,6 +224,8 @@ public final class SaveState extends BaseAppState {
             f.sold = e.isSold();
             f.soldFor = e.soldFor();
             f.returned = e.isReturned();
+            f.left = e.isLeft();
+            f.keepsake = e.keepsake();
             f.trench = e.trench();
             f.layer = e.layer();
             f.source = e.source();

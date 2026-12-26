@@ -25,6 +25,7 @@ import game.world.WorldState;
 
 import java.nio.FloatBuffer;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,13 +41,13 @@ public final class FindArrows extends BaseAppState implements ActionListener {
 
     private final Node node = new Node("Find arrows");
     private final Map<BuriedArtefact, Spatial> arrows = new LinkedHashMap<>();
+    private List<BuriedArtefact> pointedAt;
     private boolean wanted = true;
     private float clock;
 
     @Override
     protected void initialize(Application app) {
-        point();
-        getState(GameSession.class).onSeason(this::point);
+
         // Drawn after the haze and colour grading, over anything in the way.
         node.setQueueBucket(RenderQueue.Bucket.Translucent);
         node.setShadowMode(RenderQueue.ShadowMode.Off);
@@ -55,12 +56,13 @@ public final class FindArrows extends BaseAppState implements ActionListener {
         app.getInputManager().addListener(this, TOGGLE);
     }
 
-    /** Starts afresh over whatever this season has buried. */
+    /** Starts afresh over whatever there is to find now. */
     private void point() {
+        pointedAt = getState(GameSession.class).buried();
         node.detachAllChildren();
         arrows.clear();
         WorldState world = getState(WorldState.class);
-        for (BuriedArtefact b : getState(GameSession.class).burials().all()) {
+        for (BuriedArtefact b : pointedAt) {
             Geometry arrow = arrow(getApplication(), Tint.linear(b.definition.material().accent));
             arrow.setLocalTranslation(b.x, world.ground().height(b.x, b.z) + HOVER, b.z);
             arrow.addControl(new BillboardControl());
@@ -121,6 +123,9 @@ public final class FindArrows extends BaseAppState implements ActionListener {
     @Override
     public void update(float tpf) {
         clock += tpf;
+        if (pointedAt != getState(GameSession.class).buried()) {
+            point();
+        }
         arrows.entrySet().removeIf(e -> e.getKey().isRecovered() && e.getValue().removeFromParent());
         ModeState.Mode mode = getState(ModeState.class).mode();
         boolean shown = wanted && mode != ModeState.Mode.BENCH && mode != ModeState.Mode.TRENCH && mode != ModeState.Mode.SEASON

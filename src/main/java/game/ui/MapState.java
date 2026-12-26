@@ -425,7 +425,7 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
     }
 
     private List<BuriedArtefact> buried() {
-        return !arrowsShown ? List.of() : session.burials().all().stream().filter(b -> !b.isRecovered()).toList();
+        return !arrowsShown ? List.of() : session.buried().stream().filter(b -> !b.isRecovered()).toList();
     }
 
     private void paint() {
@@ -456,7 +456,8 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
                 nearest = away;
                 title = e.definition().name();
                 detail = e.specimen().condition().label + "  \u00b7  " + e.definition().era().label
-                        + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : e.isReturned() ? "  \u00b7  Returned" : "");
+                        + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : e.isReturned() ? "  \u00b7  Returned"
+                        : e.isLeft() ? "  \u00b7  Left behind" : e.isKeepsake() ? "  \u00b7  Not for sale" : "");
             }
         }
         for (EstateMap.Mark m : map.marks(session.trenches().all(), session.finds().discoveries())) {

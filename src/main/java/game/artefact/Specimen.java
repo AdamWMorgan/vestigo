@@ -15,6 +15,16 @@ public record Specimen(ArtefactDefinition definition, ConditionGrade condition, 
         return new Specimen(definition, ConditionGrade.draw(definition.surface(), rnd), rnd.nextInt());
     }
 
+    /** The same object after more years in the ground: that many grades worse, as far as its metal can go. */
+    public Specimen aged(int grades) {
+        ConditionGrade[] all = ConditionGrade.values();
+        int grade = condition.ordinal();
+        for (int i = 0; i < grades && grade + 1 < all.length && definition.surface().odds[grade + 1] > 0; i++) {
+            grade++;
+        }
+        return new Specimen(definition, all[grade], grain);
+    }
+
     public int value() {
         return condition.value(definition.valuePounds());
     }

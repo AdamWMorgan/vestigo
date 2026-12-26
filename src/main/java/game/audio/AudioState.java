@@ -54,6 +54,11 @@ public final class AudioState extends BaseAppState {
     private static final float HORNS = 0.34f;
     /** What a rare find remembers, with the birds hushed for it. */
     private static final float REMEMBERED = 0.30f;
+    private static final float BREATH = 0.22f;
+    /** What is left of the birds and the breeze in somebody's last season. */
+    private static final float QUIET_BIRDS = 0.70f;
+    private static final float QUIET_BREEZE = 0.65f;
+    private static final float BIRDS_REST = 2.4f;
     private static final float HUSH_SECONDS = 9;
     /** Lets the chime of a finished cleaning go first. */
     private static final float BEFORE_MEMORY = 2.2f;
@@ -86,6 +91,8 @@ public final class AudioState extends BaseAppState {
     private float hushed;
     private AudioNode horn;
     private AudioNode fire;
+    private AudioNode breath;
+    private boolean quiet;
     private float past;
     private float nextHammer;
     private float nextHorn;
@@ -138,6 +145,7 @@ public final class AudioState extends BaseAppState {
         memories.put(Memory.SPLASH, node("river", synth.riverSplash()));
         memories.put(Memory.DRIPS, node("drips", synth.drips()));
         memories.put(Memory.HORN, node("far horn", synth.horn()));
+        breath = node("breath", synth.breath()); // last, so that everything above keeps the sound it always had
         app.getListener().setVolume(MASTER);
         breeze.setVolume(BREEZE);
         breeze.play();
@@ -302,6 +310,18 @@ public final class AudioState extends BaseAppState {
         hush = HUSH_SECONDS;
     }
 
+    /** In, and out again. */
+    public void breath() {
+        if (audible) {
+            shot(breath, BREATH, 0.96f + 0.08f * FastMath.nextRandomFloat());
+        }
+    }
+
+    /** Fewer birds and less wind. */
+    public void setQuiet(boolean quiet) {
+        this.quiet = quiet;
+    }
+
     /** Bristles on dry soil; 0 fades them out. Call every frame. */
     public void brush(float level, float tpf) {
         if (!audible) {
@@ -396,19 +416,19 @@ public final class AudioState extends BaseAppState {
 
         // A slower drift over the loop's own swells, so sixteen seconds never sounds like sixteen seconds.
         weather += tpf;
-        breeze.setVolume(FastMath.interpolateLinear(past, BREEZE, OLD_WIND) * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1))
+        breeze.setVolume(FastMath.interpolateLinear(past, BREEZE * (quiet ? QUIET_BREEZE : 1), OLD_WIND) * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1))
                 * (1 - 0.65f * hushed));
         breeze.setPitch(1 - 0.20f * past);
 
         nextBird -= past > 0 || hush > 0 ? 0 : tpf;
         if (nextBird < 0) {
-            nextBird = 6 + 11 * FastMath.nextRandomFloat();
+            nextBird = (6 + 11 * FastMath.nextRandomFloat()) * (quiet ? BIRDS_REST : 1);
             AudioNode bird = birds[FastMath.nextRandomInt(0, birds.length - 1)];
             float a = FastMath.nextRandomFloat() * FastMath.TWO_PI;
             float r = 35 + 45 * FastMath.nextRandomFloat();
             bird.setLocalTranslation(ear.x + FastMath.cos(a) * r, ear.y + 6, ear.z + FastMath.sin(a) * r);
             bird.updateGeometricState();
-            shot(bird, BIRDS, 0.94f + 0.12f * FastMath.nextRandomFloat());
+            shot(bird, BIRDS * (quiet ? QUIET_BIRDS : 1), 0.94f + 0.12f * FastMath.nextRandomFloat());
         }
     }
 

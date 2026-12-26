@@ -36,6 +36,7 @@ final class ProceduralModels {
         MeshBuilder accent = new MeshBuilder();
         Material accentLook = null;
         Surface accentSurface = Surface.INERT;
+        float tilt = 0;
         switch (key) {
             case "roman_coin", "coin" -> coin(main);
             case "bronze_ring" -> { // worn thin at the back, with a plain flat bezel
@@ -174,6 +175,51 @@ final class ProceduralModels {
                 Shapes.rock(main, v(0, -0.46f, -0.05f), v(0.16f, 0.20f, 0.04f), UPRIGHT, 0.5f, 0.01f, 5, 1, NONE);
                 Shapes.rod(main, v(0, -0.62f, 0), v(0, -0.70f, 0), 0.26f, 0.30f, 16, NONE);
             }
+            case "plain_ring" -> { // worn thin on the palm side
+                float[] r = new float[41];
+                for (int i = 0; i <= 40; i++) {
+                    r[i] = 0.058f + 0.026f * FastMath.sin(FastMath.TWO_PI * i / 40);
+                }
+                Shapes.tube(main, arc(0, 0, 0.45f, 0.44f, 0, FastMath.TWO_PI, 40, false), r, 12, 1.7f, NONE, NONE);
+            }
+            case "pocket_knife" -> { // shut, with the edge of each blade showing
+                Shapes.rock(main, Vector3f.ZERO, v(1, 0.23f, 0.09f), UPRIGHT, 0.45f, 0, 8, 1, NONE);
+                for (int side = -1; side <= 1; side += 2) {
+                    Shapes.rock(accent, v(0, -0.01f, side * 0.085f), v(0.70f, 0.19f, 0.07f), UPRIGHT, 0.55f, 0.008f, 7, 5, NONE);
+                    Shapes.rod(main, v(-0.42f, 0, side * 0.10f), v(-0.42f, 0, side * 0.165f), 0.035f, 0.035f, 8, NONE);
+                    Shapes.rod(main, v(0.42f, 0, side * 0.10f), v(0.42f, 0, side * 0.165f), 0.035f, 0.035f, 8, NONE);
+                }
+                Shapes.box(main, v(-0.10f, 0.235f, 0.035f), v(0.70f, 0.045f, 0.013f), UPRIGHT, NONE);
+                Shapes.box(main, v(0.22f, 0.215f, -0.035f), v(0.46f, 0.028f, 0.013f), UPRIGHT, NONE);
+                hoop(main, 1.06f, 0, 0.10f, 0.10f, 0.026f);
+                accentLook = Materials.pbr(assets, Tint.linear(0x6E5338), 0, 0.55f); // horn
+            }
+            case "tobacco_tin", "flat_tin" -> {
+                boolean flat = key.equals("flat_tin");
+                float across = flat ? 0.60f : 0.68f;
+                Shapes.rock(main, v(0, 0, -0.02f), v(1, across, flat ? 0.13f : 0.20f), UPRIGHT, 0.24f, 0.004f, 9, 3, NONE);
+                Shapes.rock(main, v(0, 0, flat ? 0.06f : 0.10f), v(1.035f, across + 0.035f, flat ? 0.085f : 0.12f), UPRIGHT, 0.24f, 0.004f, 9, 7, NONE);
+                float face = flat ? 0.142f : 0.217f;
+                Shapes.tube(main, arc(0, 0, 0.74f, across * 0.70f, 0, FastMath.TWO_PI, 36, false).stream().map(p -> p.add(0, 0, face)).toList(),
+                        fill(37, 0.014f), 6, 1, NONE, NONE); // pressed into the lid
+                for (int side = -1; side <= 1; side += 2) {
+                    Shapes.rod(main, v(side * 0.5f - 0.13f, across + 0.045f, 0.03f), v(side * 0.5f + 0.13f, across + 0.045f, 0.03f), 0.035f, 0.035f, 8, NONE);
+                }
+            }
+            case "flask_cup" -> { // tipped forward to show the inside
+                Shapes.tube(main, List.of(v(0, -0.46f, 0), v(0, -0.42f, 0), v(0.015f, -0.10f, 0), v(0, 0.36f, 0), v(0, 0.42f, 0)),
+                        new float[] {0.36f, 0.40f, 0.425f, 0.47f, 0.475f}, 32, 1, NONE, NONE);
+                for (float y : new float[] {-0.28f, 0.18f}) {
+                    float r = 0.425f + 0.05f * (y + 0.28f);
+                    Shapes.tube(main, arc(0, y, r, r, 0, FastMath.TWO_PI, 36, true), fill(37, 0.014f), 6, 1, NONE, NONE);
+                }
+                Shapes.tube(main, arc(0, 0.42f, 0.475f, 0.475f, 0, FastMath.TWO_PI, 36, true), fill(37, 0.03f), 8, 1, NONE, NONE);
+                Shapes.rod(accent, v(0, 0.40f, 0), v(0, 0.432f, 0), 0.45f, 0.455f, 32, NONE);
+                Shapes.tube(main, List.of(v(0.44f, 0.22f, 0), v(0.66f, 0.20f, 0), v(0.74f, 0.02f, 0), v(0.64f, -0.16f, 0), v(0.42f, -0.20f, 0)),
+                        new float[] {0.035f, 0.035f, 0.035f, 0.035f, 0.035f}, 8, 1, NONE, NONE);
+                accentLook = Materials.pbr(assets, Tint.linear(0x3A342C), 0.3f, 0.9f);
+                tilt = 0.55f;
+            }
             default -> Shapes.rock(main, Vector3f.ZERO, v(0.5f, 0.38f, 0.42f), UPRIGHT, 0.85f, 0.07f, 7, 11, NONE);
         }
         Node node = new Node(key);
@@ -181,6 +227,7 @@ final class ProceduralModels {
         if (accentLook != null) {
             attach(node, accent, accentLook).setUserData(ModelFitter.SURFACE, accentSurface.name());
         }
+        node.setLocalRotation(new Quaternion().fromAngleAxis(tilt, Vector3f.UNIT_X));
         return node;
     }
 

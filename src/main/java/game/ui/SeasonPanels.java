@@ -207,6 +207,17 @@ public final class SeasonPanels {
         line.setOpacity(soft(season * 1.4f - 4.4f));
     }
 
+    /** Only the dark is left, for whoever is about to walk out of it. */
+    public void updateMeeting(float tpf) {
+        measure();
+        ease(page, 0, tpf * 2);
+        portrait.setOpacity(page.getOpacity());
+        for (PaintedPanel p : pictures) {
+            ease(p, 0, tpf);
+        }
+        ease(line, 0, tpf);
+    }
+
     public void lighten(float tpf, float progress) {
         float left = 1 - soft(progress);
         ease(page, 0, tpf * 2);

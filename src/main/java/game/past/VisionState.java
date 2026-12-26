@@ -90,7 +90,7 @@ public final class VisionState extends BaseAppState implements ActionListener {
         if (along > 0.22f) {
             detector.setOutOfSight(true);
             world.setCoilPosition(NOWHERE);
-        } else if (gone) {
+        } else if (gone && !mode.isHandsFull()) {
             detector.setOutOfSight(false);
         }
     }

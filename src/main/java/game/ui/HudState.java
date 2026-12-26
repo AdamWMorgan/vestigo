@@ -15,6 +15,7 @@ import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.season.HandoverState;
 import game.season.SeasonState;
 import game.trench.Layer;
 import game.trench.TrenchState;
@@ -180,7 +181,7 @@ public final class HudState extends BaseAppState {
         pause.setOpacity(paused ? 1 : 0);
         boolean dreaming = mode.isDreaming();
         dot.setOpacity(mode.isPlaying() && !busy && !dreaming ? 0.85f : 0);
-        plate.setOpacity(journal || dreaming ? 0 : 1);
+        plate.setOpacity(journal || dreaming || getState(HandoverState.class).isCarrying() ? 0 : 1);
         updateTally();
         tally.setOpacity(journal || dreaming || tallyPainted.isEmpty() ? 0 : 1);
 
@@ -206,6 +207,8 @@ public final class HudState extends BaseAppState {
         int waiting = 0;
         if (mode.isDreaming()) {
             text = ""; // none of it is there to be used
+        } else if (getState(HandoverState.class).isCarrying()) {
+            text = getState(HandoverState.class).prompt();
         } else if (getState(BenchState.class).isWithinReach()) {
             text = "[E] Use Restoration Bench";
             waiting = session.finds().uncleaned().size();
@@ -340,7 +343,7 @@ public final class HudState extends BaseAppState {
             hintTime -= tpf;
         }
         String text = hintTime > 0 ? hintText : "";
-        boolean canDig = detector.diggable() != null && !busy && !getState(BenchState.class).isWithinReach()
+        boolean canDig = detector.diggable() != null && !busy && !getState(HandoverState.class).isCarrying() && !getState(BenchState.class).isWithinReach()
                 && getState(TrenchState.class).withinReach() == null;
         if (canDig) {
             text = detector.isPinpointing() || taughtPinpoint

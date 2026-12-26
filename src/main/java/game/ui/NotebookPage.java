@@ -1,13 +1,13 @@
 package game.ui;
 
 import game.notebook.Notebook;
+import game.people.Person;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.GraphicsEnvironment;
 import java.awt.RadialGradientPaint;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
@@ -15,11 +15,8 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 
 /** Draws one leaf of the old notebook: cheap ruled paper that has been rained on, in somebody else's hand. */
 final class NotebookPage {
@@ -28,25 +25,16 @@ final class NotebookPage {
     private static final int MARGIN = 58;
     private static final int LINE = 40;
     private static final int FIRST = 104;
-    private static final Color BIRO = new Color(0x2B3550);
-    private static final String HAND = pickHand();
+    /** Those who came later wrote smaller, on paper with narrower lines, further into the book. */
+    private static final int NARROW = 30;
+    private static final int MOST_LINES = 16;
 
     private NotebookPage() {
     }
 
-    private static String pickHand() {
-        Set<String> installed = new HashSet<>(Arrays.asList(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
-        return List.of("Segoe Print", "Ink Free", "Bradley Hand ITC", "Bradley Hand", "Noteworthy", "Chalkboard", "Comic Neue", "Purisa")
-                .stream().filter(installed::contains).findFirst().orElse(null);
-    }
-
-    private static Font hand(float size) {
-        return HAND == null ? Style.font(Font.ITALIC, size) : new Font(HAND, Font.PLAIN, 1).deriveFont(size);
-    }
-
     /** @param leaf 0 for the inside of the cover */
-    static void paint(Graphics2D g, Notebook notebook, int leaf, float x, float y) {
+    static void paint(Graphics2D g, Notebook notebook, List<Person> people, int leaf, float x, float y) {
+        Notebook.Leaf theirs = notebook.leaf(leaf);
         Random rnd = new Random(leaf * 7919L + 5);
         AffineTransform flat = g.getTransform();
         g.translate(x + W / 2f, y + H / 2f);
@@ -68,18 +56,43 @@ final class NotebookPage {
         } else {
             g.setStroke(new BasicStroke(1));
             g.setColor(new Color(90, 120, 150, 70));
-            for (float line = FIRST + 9; line < H - 16; line += LINE) {
+            for (float line = FIRST + 9; line < H - 16; line += theirs == null ? LINE : NARROW) {
                 g.draw(new Line2D.Float(0, line, W, line));
             }
             g.setColor(new Color(176, 84, 74, 80));
             g.draw(new Line2D.Float(MARGIN - 14, 0, MARGIN - 14, H));
-            Style.paragraph(g, notebook.page(leaf), MARGIN, FIRST, W - MARGIN - 22, LINE, hand(23.5f), BIRO);
+            if (theirs == null) {
+                Style.paragraph(g, notebook.page(leaf), MARGIN, FIRST, W - MARGIN - 22, LINE, Hand.FIRST.font(23.5f), Hand.FIRST.ink());
+            } else {
+                section(g, theirs, Hand.of(people, theirs.who()));
+            }
         }
         g.setClip(clip);
         g.setStroke(new BasicStroke(1));
         g.setColor(new Color(90, 62, 30, 90));
         g.draw(paper);
         g.setTransform(flat);
+    }
+
+    /** A few lines about somebody's time here. The last thing they wrote has a leaf to itself, even if it is nothing. */
+    private static void section(Graphics2D g, Notebook.Leaf leaf, Hand hand) {
+        if (leaf.closing()) {
+            Style.paragraph(g, leaf.person().last(), MARGIN, FIRST + 4 * NARROW, W - MARGIN - 30, NARROW, hand.font(22), hand.ink());
+            return;
+        }
+        float width = W - MARGIN - 22;
+        float size = 21;
+        while (size > 15 && lines(g, leaf.person().lines(), hand.font(size), width) > MOST_LINES) {
+            size -= 0.5f;
+        }
+        float y = FIRST;
+        for (String line : leaf.person().lines()) {
+            y = Style.paragraph(g, line, MARGIN, y, width, NARROW, hand.font(size), hand.ink());
+        }
+    }
+
+    private static int lines(Graphics2D g, List<String> text, Font f, float width) {
+        return text.stream().mapToInt(t -> Style.wrap(g, t, f, width).size()).sum();
     }
 
     /** Never quite straight, after the wet. */
@@ -114,7 +127,7 @@ final class NotebookPage {
 
     /** A name and an address went here once. */
     private static void cover(Graphics2D g, Random rnd) {
-        Style.text(g, Notebook.COVER, 46, 176, hand(27), BIRO);
+        Style.text(g, Notebook.COVER, 46, 176, Hand.FIRST.font(27), Hand.FIRST.ink());
         for (int row = 0; row < 3; row++) { // still handwriting, if you squint
             Path2D line = new Path2D.Float();
             float y = 232 + row * 46;
@@ -129,7 +142,7 @@ final class NotebookPage {
                     line.moveTo(x + 9, y);
                 }
             }
-            g.setColor(Style.alpha(BIRO, 0.035f));
+            g.setColor(Style.alpha(Hand.FIRST.ink(), 0.035f));
             for (int run = 0; run < 46; run++) {
                 float far = run / 46f;
                 g.setStroke(new BasicStroke(2 + 7 * far, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));

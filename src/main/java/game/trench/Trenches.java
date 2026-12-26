@@ -2,7 +2,6 @@ package game.trench;
 
 import com.jme3.math.Vector2f;
 import game.artefact.ArtefactCatalog;
-import game.artefact.BurialField;
 import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
@@ -69,7 +68,7 @@ public final class Trenches {
     private final List<Consumer<Trench>> pegged = new ArrayList<>();
     private final List<Consumer<Trench>> filled = new ArrayList<>();
     private Runnable changed = () -> { };
-    private BurialField burials;
+    private List<BuriedArtefact> burials = List.of();
     private long season;
 
     public Trenches(LandPlan plan, SurveyZones zones, TrenchSites sites, ArtefactCatalog catalog, FindLog finds) {
@@ -81,10 +80,10 @@ public final class Trenches {
     }
 
     /**
-     * What the season has buried, which includes whatever lies under a trench. Something new under one that
+     * What there is to find this season, which includes whatever lies under a trench. Something new under one that
      * is still open comes out with the soil there; one that has been filled in leaves it to the detector.
      */
-    public void begin(long season, BurialField burials) {
+    public void begin(long season, List<BuriedArtefact> burials) {
         this.season = season;
         this.burials = burials;
     }
@@ -244,9 +243,10 @@ public final class Trenches {
                 loose.add(new Loose(d, d.specimen(), inside(trench.site(), d.x(), d.z()), d.depthCm(), null));
             }
         }
-        for (BuriedArtefact b : burials.all()) {
+        for (BuriedArtefact b : burials) {
             // Things the plough dragged about lie with their own age here; nothing is left behind in a layer already gone.
-            int layer = Math.max(Layer.of(b.definition.era()).ordinal(), trench.layers);
+            // Whoever left a keepsake only dug a small hole for it, however old it was.
+            int layer = Math.max(b.keepsake != BuriedArtefact.LOST ? 0 : Layer.of(b.definition.era()).ordinal(), trench.layers);
             if (!b.isRecovered() && layer == trench.layers && trench.site().distance(b.x, b.z) < CLAIM) {
                 int depth = Math.round(100 * (layer + 0.5f) * TrenchWorks.LAYER_DEPTH) + 3;
                 loose.add(new Loose(null, b.specimen, inside(trench.site(), b.x, b.z), depth, b));
@@ -269,12 +269,12 @@ public final class Trenches {
         if (find.buried != null) { // still one of the season's own burials, and saved as such
             find.buried.markRecovered();
             finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer, "",
-                    season));
+                    season, find.buried.keepsake));
             return;
         }
         if (taken.add(find.laid.id())) {
             finds.add(new FindLog.Entry(find.specimen, spot(find.laid.x(), find.laid.z()), find.laid.x(), find.laid.z(), find.depthCm, true,
-                    trench.site().name(), layer, find.laid.id(), season));
+                    trench.site().name(), layer, find.laid.id(), season, BuriedArtefact.LOST));
         }
     }
 

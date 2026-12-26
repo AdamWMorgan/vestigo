@@ -137,7 +137,7 @@ public final class Style {
         paragraph(g, s, x, y, width, roomy ? 29 : 25, roomy ? f : font(Font.PLAIN, 19), INK);
     }
 
-    private static List<String> wrap(Graphics2D g, String s, Font f, float width) {
+    static List<String> wrap(Graphics2D g, String s, Font f, float width) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : s.split(" ")) {

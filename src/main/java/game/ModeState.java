@@ -24,6 +24,7 @@ public final class ModeState extends BaseAppState implements ActionListener {
     private Mode mode = Mode.PLAYING;
     private float sinceChange;
     private boolean dreaming;
+    private boolean handsFull;
 
     @Override
     protected void initialize(Application app) {
@@ -44,7 +45,11 @@ public final class ModeState extends BaseAppState implements ActionListener {
         }
         switch (name) {
             case ESCAPE -> set(mode == Mode.PLAYING ? Mode.PAUSED : Mode.PLAYING);
-            case JOURNAL -> set(mode == Mode.JOURNAL || mode == Mode.BENCH || mode == Mode.TRENCH ? Mode.PLAYING : Mode.JOURNAL);
+            case JOURNAL -> {
+                if (!handsFull) {
+                    set(mode == Mode.JOURNAL || mode == Mode.BENCH || mode == Mode.TRENCH ? Mode.PLAYING : Mode.JOURNAL);
+                }
+            }
             case MAP -> {
                 if (mode != Mode.BENCH && mode != Mode.TRENCH) { // hands full
                     set(mode == Mode.MAP ? Mode.PLAYING : Mode.MAP);
@@ -123,7 +128,26 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     /** True once play has settled, so the click that resumes the game does not also dig. */
     public boolean acceptsActions() {
+        return isSettled() && !handsFull;
+    }
+
+    private boolean isSettled() {
         return isPlaying() && !dreaming && sinceChange > 0.12f;
+    }
+
+    /** Carrying something to where it will be left: walking, looking and setting it down are all there is to do. */
+    public void setHandsFull(boolean full) {
+        handsFull = full;
+        sinceChange = 0;
+    }
+
+    public boolean isHandsFull() {
+        return handsFull;
+    }
+
+    /** The same as {@link #acceptsActions}, for whoever is carrying something. */
+    public boolean acceptsBurying() {
+        return isSettled() && handsFull;
     }
 
     /** While the past shows, the player can walk and look, and nothing else. */

@@ -42,8 +42,12 @@ public final class WorldState extends BaseAppState {
     /** What the whole world is told while it shows another age. Switched off, they cost nothing. */
     private final MatParamOverride[] air = {
         new MatParamOverride(VarType.Float, "Past", 0f), new MatParamOverride(VarType.Vector4, "PastMist", null),
-        new MatParamOverride(VarType.Vector4, "PastGlow", null), new MatParamOverride(VarType.Vector4, "SunColor", null),
-        new MatParamOverride(VarType.Vector4, "SkyAmbient", null), new MatParamOverride(VarType.Vector4, "GroundAmbient", null)};
+        new MatParamOverride(VarType.Vector4, "PastGlow", null)};
+    /** And while the light is not the ordinary light, for either reason. */
+    private final MatParamOverride[] light = {
+        new MatParamOverride(VarType.Vector4, "SunColor", null), new MatParamOverride(VarType.Vector4, "SkyAmbient", null),
+        new MatParamOverride(VarType.Vector4, "GroundAmbient", null), new MatParamOverride(VarType.Vector3, "SunDir", null)};
+    private boolean evening;
     private final MatParamOverride going = new MatParamOverride(VarType.Vector2, "Fade", null);
     private final MatParamOverride coming = new MatParamOverride(VarType.Vector2, "Fade", null);
     private final Vector3f coil = new Vector3f(0, -100, 0);
@@ -137,6 +141,9 @@ public final class WorldState extends BaseAppState {
         for (MatParamOverride o : air) {
             world.addMatParamOverride(o);
         }
+        for (MatParamOverride o : light) {
+            world.addMatParamOverride(o);
+        }
         recent.addMatParamOverride(going);
         oldWood.addMatParamOverride(coming);
         setPast(0, null);
@@ -161,16 +168,46 @@ public final class WorldState extends BaseAppState {
         // Shadows can't dissolve, so they thin out while everything changes places.
         float changing = 4 * blend * (1 - blend);
         shadows.setShadowIntensity(FastMath.interpolateLinear(blend, SHADOW, PAST_SHADOW) * (1 - 0.75f * changing));
-        sun.setColor(today ? Daylight.SUN.clone() : between(Daylight.SUN, then.sun(), blend));
+        light(blend, then);
         workbench.setPresence(1 - blend);
         if (!today) {
-            Object[] values = {blend, then.mist(), then.glow(), between(Daylight.SUN, then.sun(), blend),
-                between(Daylight.SKY_AMBIENT, then.sky(), blend), between(Daylight.GROUND_AMBIENT, then.ground(), blend)};
+            Object[] values = {blend, then.mist(), then.glow()};
             for (int i = 0; i < air.length; i++) {
                 air[i].setValue(values[i]);
             }
             going.setValue(new Vector2f(blend / GONE, 1));
             coming.setValue(new Vector2f(blend, -1));
+        }
+    }
+
+    /** The present may be in its last evening. The past has a light of its own, the same for everyone. */
+    private void light(float blend, Air then) {
+        ColorRGBA shine = evening ? Daylight.EVENING_SUN : Daylight.SUN;
+        ColorRGBA sky = evening ? Daylight.EVENING_SKY : Daylight.SKY_AMBIENT;
+        ColorRGBA below = evening ? Daylight.EVENING_GROUND : Daylight.GROUND_AMBIENT;
+        Vector3f towards = evening ? Daylight.EVENING_DIR : Daylight.SUN_DIR;
+        if (blend > 0) {
+            shine = between(shine, then.sun(), blend);
+            sky = between(sky, then.sky(), blend);
+            below = between(below, then.ground(), blend);
+            towards = new Vector3f().interpolateLocal(towards, Daylight.SUN_DIR, blend).normalizeLocal();
+        }
+        Object[] values = {shine, sky, below, towards};
+        for (int i = 0; i < light.length; i++) {
+            light[i].setEnabled(evening || blend > 0);
+            light[i].setValue(values[i]);
+        }
+        sun.setColor(shine.clone());
+        sun.setDirection(towards.negate());
+        haze.sun(towards);
+        grade.evening(evening ? 1 - blend : 0);
+    }
+
+    /** Lower, longer light, for as long as somebody's last season runs. */
+    public void setEvening(boolean evening) {
+        if (evening != this.evening) {
+            this.evening = evening;
+            setPast(0, null);
         }
     }
 

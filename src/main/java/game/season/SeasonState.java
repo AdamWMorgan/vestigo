@@ -44,7 +44,7 @@ public final class SeasonState extends BaseAppState implements ActionListener {
     private static final float SETTLE = 0.5f;
 
     private enum Phase {
-        AWAY, ASKING, STAYING, DARKENING, READING, TURNING, LIGHTENING
+        AWAY, ASKING, STAYING, DARKENING, READING, TURNING, MEETING, LIGHTENING
     }
 
     private Phase phase = Phase.AWAY;
@@ -53,6 +53,8 @@ public final class SeasonState extends BaseAppState implements ActionListener {
     private PlayerState player;
     private GameSession session;
     private SeasonPanels panels;
+    /** Somebody is leaving for good, and somebody else is on their way. */
+    private boolean handingOn;
 
     @Override
     protected void initialize(Application app) {
@@ -70,11 +72,36 @@ public final class SeasonState extends BaseAppState implements ActionListener {
 
     /** Standing at the farm gate and looking over it, with nothing better to do there. */
     public boolean isAtGate() {
-        Vector3f feet = player.feet();
-        return mode.isPlaying() && Math.abs(feet.x - Valley.GATE.x) < HALF_GATE && Math.abs(Valley.GATE.y - feet.z) < REACH
-                && player.forward().z > FACING
+        return mode.isPlaying() && isBesideGate()
                 && getState(ExcavationState.class).isIdle() && getState(TrenchState.class).withinReach() == null
                 && getState(DetectorState.class).diggable() == null; // something by the gate comes first
+    }
+
+    boolean isBesideGate() {
+        Vector3f feet = player.feet();
+        return Math.abs(feet.x - Valley.GATE.x) < HALF_GATE && Math.abs(Valley.GATE.y - feet.z) < REACH && player.forward().z > FACING;
+    }
+
+    /** The one leaving has done everything they wanted to. The year turns as it always has, up to the gate. */
+    void shutGate() {
+        handingOn = true;
+        panels.ask(session.season());
+        go(Phase.DARKENING);
+    }
+
+    /** Somebody new is here, and so is the new season. */
+    void welcome() {
+        go(Phase.LIGHTENING);
+    }
+
+    /** Into the new season, or first to whoever is standing at the gate. */
+    private void open() {
+        if (handingOn) {
+            go(Phase.MEETING);
+            getState(HandoverState.class).meet();
+        } else {
+            go(Phase.LIGHTENING);
+        }
     }
 
     @Override
@@ -85,9 +112,13 @@ public final class SeasonState extends BaseAppState implements ActionListener {
         if (phase == Phase.AWAY) {
             if (name.equals(USE) && mode.acceptsActions() && isAtGate()) {
                 mode.enterSeason();
+                getState(AudioState.class).page();
+                if (session.people().isLast(session.season())) {
+                    getState(HandoverState.class).ask();
+                    return;
+                }
                 go(Phase.ASKING);
                 panels.ask(session.season());
-                getState(AudioState.class).page();
             }
             return;
         }
@@ -103,7 +134,7 @@ public final class SeasonState extends BaseAppState implements ActionListener {
                 go(Phase.TURNING);
                 getState(AudioState.class).page();
             } else if (phase == Phase.TURNING) {
-                go(Phase.LIGHTENING);
+                open();
             }
         }
     }
@@ -134,14 +165,18 @@ public final class SeasonState extends BaseAppState implements ActionListener {
             case TURNING -> {
                 panels.updateTurning(tpf, clock / PICTURE);
                 if (clock > YEAR) {
-                    go(Phase.LIGHTENING);
+                    open();
                 }
             }
+            case MEETING -> panels.updateMeeting(tpf);
             default -> {
                 panels.lighten(tpf, clock / LIGHTEN);
                 if (clock > LIGHTEN) {
                     leave();
-                    getState(HudState.class).hint("Season " + session.season() + ". The plough has been over, and the turf is whole again", 7);
+                    getState(HudState.class).hint(handingOn ? "The same bag, and the same old notebook. The writing at the end is new."
+                            : session.people().isLast(session.season()) ? "The plough has been over. The light seems to be staying later this year"
+                            : "Season " + session.season() + ". The plough has been over, and the turf is whole again", 7);
+                    handingOn = false;
                 }
             }
         }
@@ -155,6 +190,9 @@ public final class SeasonState extends BaseAppState implements ActionListener {
 
     private void turn() {
         panels.close(session.season()); // while the old season is still the one to look back on
+        if (handingOn) {
+            return; // it stays so until somebody else has the detector
+        }
         player.place(player.feet().x, player.feet().z, 0, -0.12f); // back through the gate, facing the meadow
         session.nextSeason();
     }

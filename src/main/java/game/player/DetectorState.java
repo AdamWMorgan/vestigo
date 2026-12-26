@@ -203,7 +203,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         float plainStrength = 0;
         BuriedArtefact plainLoudest = null;
         BuriedArtefact loudest = null;
-        for (BuriedArtefact b : session.burials().all()) {
+        for (BuriedArtefact b : session.buried()) {
             if (b.isRecovered()) {
                 continue;
             }

@@ -64,6 +64,18 @@ These work the same way.
 | `linchpin` | Tractor linchpin |
 | `ringpull` | Ring-pull |
 
+## Things people leave behind
+
+Each detectorist leaves one thing in the ground on purpose. These are the ones that aren't finds.
+
+| Name | Used for |
+| --- | --- |
+| `plain_ring` | A plain ring, worn thin on one side |
+| `pocket_knife` | A folding knife with two blades, closed |
+| `tobacco_tin` | A hinged tobacco tin, closed |
+| `flask_cup` | The cup from the top of a flask |
+| `flat_tin` | The flat tin the notebook's first writer left, closed |
+
 ## Pottery
 
 Each pot has one model for the whole vessel and one for each of its eight pieces: `_sherd_0` is the base, `1` to `3` the body and `4` to `7` the rim.

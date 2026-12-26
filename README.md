@@ -25,6 +25,7 @@ Options go through `--args`:
 | `--fullscreen` | Fills the screen |
 | `--seed=1234` | Test run. The same land every time: hidden sites, clusters and what people there tended to lose. The log prints the seed of every run |
 | `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
+| `--last-season` | Test run. This is the detectorist's last season, so the farm gate offers the handover straight away. Works with `--season` and `--seed` |
 | `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. The map also shows the whole plan of the buried land: walls red, floors yellow, roads grey, ditches blue, mosaics pink, hearths orange, kilns purple, and dots for small things in the topsoil (green), medieval (teal) and Roman (black) layers. `F3` hides and shows it all |
 
 Test runs never load your save and never write to it.
@@ -38,7 +39,9 @@ The game picks up where you left off. It saves after each find, each finished cl
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. Trenches from before you could draw your own stay where they were, 4 x 3 m, and an unfinished one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
+Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. Trenches from before you could draw your own stay where they were, 4 x 3 m, and an unfinished one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them. Handing on works the same way: until you have chosen who comes next, nothing has happened, and quitting puts you back in your last season with everything still in your satchel.
+
+A save from before anyone grew old carries on as the first detectorist's life, with at least three more seasons after the one you are in.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -63,6 +66,8 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | `E` at a trench | Start or carry on digging it |
 | `E` at the bench | Sit down to clean your finds or improve your detector |
 | `E` at the farm gate | End the season, if you say so when asked |
+| `E` with something in your hands | Bury it where you are looking, or change your mind at the gate |
+| Letters, `Backspace`, `Enter` | Write the last line in the notebook |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
 At the restoration bench:
@@ -113,6 +118,8 @@ Upgrades only change what you hear and read. You dig from the same distance as b
 
 There is a notebook in the bag with the detector, left by whoever had it before you. It sits at the top of the journal. The pages have been wet and stick together, so they come loose one at a time, always in the same order: the first time you do certain things, and each new season. A small red dot marks a page you haven't read.
 
+After those pages come other people's. See [Handing on](#handing-on).
+
 ## Where to look
 
 The seed decides how rich the land is, where things gather and what people there tended to lose. The season decides what has turned up this year. Any season may lack its treasures.
@@ -153,6 +160,23 @@ You get a page to look back on, then the plough, winter and spring go by, and yo
 
 The journal shows the season on every page and keeps the page for each past season in which you found something. That page is written from your finds, so cleaning an old one later can still change it.
 
+## Handing on
+
+Nobody keeps the detector for ever. The years begin to tell in small ways, none of which make finding or cleaning things any harder. Then one year the light stays low and long, and the meadow is quieter.
+
+That season lasts as long as you like, too. When you go to the farm gate, you are asked what you would like to leave:
+
+1. **Choose one thing.** It can be a clean find you still have, or something of your own. Pottery isn't offered, because the detector could never find it again.
+2. **Walk out and bury it** wherever feels right. Back at the gate you can choose again, or put it back and stay a while.
+3. **Write one last line** in the notebook, or leave it blank.
+4. **Choose who comes next.**
+
+The new person starts the next season with everything you had: purse, journal, satchel, map, sites, detector parts and unfinished trenches. A find you left keeps its page and its pin, marked as left behind. The notebook gains a page about you, in your own handwriting, made from things that really happened.
+
+What was left stays in the ground, whatever the seasons do. The detector stays quiet over it for a few years, then rings like it would for anything else. Its page says who left it, and what they wrote. It can be kept, laid back, or left again when your own time comes, but never sold.
+
+The first writer left something too.
+
 ## Seeing the past
 
 Hold `V` in the meadow and the present slips away: the fence, the walls, the bench and your trenches fade, the mist comes down, and the valley is as it was in Roman times. Let go to return. You can walk about while you look, but not detect, dig or sit at the bench. The ground is today's ground, and what stands on it now, such as the field wall, still gets in your way.
@@ -183,6 +207,12 @@ None of this is saved. The game works it out afresh from your finds and discover
 | How long the past takes to come and go | `SLIPPING` and `RETURNING` in `game.past.VisionState` |
 | How much must be seen before something stands firm | `solid` in `game.past.Seen`, `FIRM` and `MOSTLY` in `game.past.Vision` |
 | How often somebody is there, how far off, and how faint | Constants at the top of `game.past.Glimpse` |
+| How many seasons somebody has, and how early age may show | `FEWEST`, `MOST` and `EARLIEST_SIGN` in `game.people.People` |
+| What age does to a brisk walk and to kneeling | `AGED` in `game.player.PlayerState`, `DOWN` and `UP` in `game.player.ExcavationState` |
+| The light of a last season, and how quiet it is | `EVENING_DIR`, `EVENING_SUN`, `EVENING_SKY` and `EVENING_GROUND` in `game.world.Daylight`, `QUIET_BIRDS` and `QUIET_BREEZE` in `game.audio.AudioState` |
+| How long a keepsake stays silent, and when it comes up more worn | `SILENT` and `LONG_AGO` in `game.people.Keepsakes` |
+| What each detectorist may write about their time | `game.people.Voice` |
+| Handwriting and ink | `game.ui.Hand` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | How long the turning of the year takes, and how near the gate to stand | `PICTURE`, `YEAR` and `REACH` in `game.season.SeasonState` |
@@ -224,11 +254,12 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
 | `game.land` | `LandPlan` (everything buried in this land for good, by seed, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch or hearth) and `Deposit` (a small find or sherd) |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
-| `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
+| `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next. `HandoverState`: a last season, from choosing what to leave to choosing who comes next. Nothing changes until its final step, `GameSession.handOn` |
+| `game.people` | `People` (everyone who has had the detector, how long each has, and how age shows as a `Sign`), `Person`, `Voice` (how each kind of person writes), `Keepsakes` (what was left in the ground on purpose, apart from the season's burials, and when the detector can hear it) and `Keepsake` |
 | `game.past` | Seeing the past. `Vision` decides what stands where, from discoveries and cleaned finds alone. `RomanAge` holds everything that is Roman about it, as data: another era is another `Age`. `PastScene` draws it, `StandIns` are its built-in models, `Glimpse` is the figure, and `VisionState` listens for `V` |
 | `game.notebook` | `Notebook`: the old notebook's words, which pages are loose, and what loosens them |
 | `game.audio` | Sound synthesis and playback, and `Memory` (what the rarest finds sound like) |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it), bench, trench and season panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it, `Hand` is whose writing it is in), `Memoir` (picks what a detectorist writes about their time) and `PlainWords` (what they call things), bench, trench, season and handover panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

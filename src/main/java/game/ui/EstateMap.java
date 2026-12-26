@@ -232,7 +232,7 @@ final class EstateMap {
     }
 
     static boolean tells(FindLog.Entry find, Anomaly place) {
-        return place.distance(find.x(), find.z()) <= NEARBY;
+        return !find.isKeepsake() && place.distance(find.x(), find.z()) <= NEARBY;
     }
 
     /** The spot on the land under a point on the sheet, or null off the edge of it. */
@@ -294,7 +294,7 @@ final class EstateMap {
         }
         for (FindLog.Entry e : entries) {
             if (e.isCleaned()) {
-                pin(g, sheetX(e.x()), sheetY(e.z()), e.isReturned() ? TURF : new Color(e.definition().material().accent), e.isSold());
+                pin(g, sheetX(e.x()), sheetY(e.z()), e.isReturned() || e.isLeft() ? TURF : new Color(e.definition().material().accent), e.isSold());
             }
         }
         for (Anomaly place : valley.zones().all()) {

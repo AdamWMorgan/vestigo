@@ -7,7 +7,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import game.artefact.ArtefactCatalog;
+import game.artefact.BuriedArtefact;
+import game.artefact.ConditionGrade;
+import game.artefact.FindSpot;
 import game.land.LandPlan;
+import game.people.Keepsake;
+import game.people.People;
+import game.people.Voice;
 import game.player.Kit;
 import game.trench.Layer;
 import game.world.TrenchWorks;
@@ -103,6 +110,8 @@ public final class SaveSlot {
         whole(json.get("player"), SaveGame.Player.class, "the player");
         whole(json.get("detector"), SaveGame.Detector.class, "the detector");
         whole(json.get("notebook"), SaveGame.Notebook.class, "the notebook");
+        json.getAsJsonArray("people").forEach(p -> whole(p, SaveGame.Person.class, "somebody"));
+        json.getAsJsonArray("keepsakes").forEach(k -> whole(k, SaveGame.Keepsake.class, "a keepsake"));
         json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
         json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
@@ -127,6 +136,31 @@ public final class SaveSlot {
             if (d.trenches.isEmpty() || d.trenches.contains(null)) {
                 throw new JsonParseException("a discovery lies in no trench at all");
             }
+        }
+        if (game.people.isEmpty()) {
+            throw new JsonParseException("nobody has the detector");
+        }
+        for (SaveGame.Person p : game.people) {
+            Voice.valueOf(p.voice);
+            if (p.came < 1 || p.seasons < 1 || p.lines.contains(null)) {
+                throw new JsonParseException("somebody has an impossible life: " + p.seasons + " seasons from season " + p.came);
+            }
+        }
+        if (game.people.get(game.people.size() - 1).came > game.season) {
+            throw new JsonParseException("whoever has the detector has not come yet");
+        }
+        ArtefactCatalog catalog = new ArtefactCatalog();
+        for (SaveGame.Keepsake k : game.keepsakes) {
+            sound(k.x, k.z, k.depth);
+            catalog.byId(k.id); // these three refuse a name they don't know
+            ConditionGrade.valueOf(k.condition);
+            FindSpot.valueOf(k.spot);
+            if (k.by < Keepsake.FIRST_WRITER || k.by >= game.people.size()) {
+                throw new JsonParseException("a keepsake was left by nobody");
+            }
+        }
+        if (game.finds.stream().anyMatch(f -> f.keepsake < BuriedArtefact.LOST || f.keepsake >= game.keepsakes.size())) {
+            throw new JsonParseException("a find is a keepsake nobody left");
         }
         if (game.notebook.moments.contains(null)) {
             throw new JsonParseException("the notebook remembers something that has no name");
@@ -225,6 +259,23 @@ public final class SaveSlot {
                 notebook.add("moments", new JsonArray());
                 json.add("notebook", notebook);
                 json.getAsJsonArray("finds").forEach(f -> f.getAsJsonObject().addProperty("returned", false));
+            }
+            case 9 -> { // from before anyone grew old, so all of it was one life, and there is time yet
+                JsonObject first = new JsonObject();
+                first.addProperty("voice", Voice.FINDER.name());
+                first.addProperty("came", 1);
+                first.addProperty("seasons", People.spanFor(json.get("seed").getAsLong(), json.get("season").getAsLong()));
+                first.add("lines", new JsonArray());
+                first.addProperty("last", "");
+                JsonArray people = new JsonArray();
+                people.add(first);
+                json.add("people", people);
+                json.add("keepsakes", new JsonArray()); // the first writer's is put where this land always had it
+                json.getAsJsonObject("notebook").addProperty("chapters", 0);
+                json.getAsJsonArray("finds").forEach(f -> {
+                    f.getAsJsonObject().addProperty("left", false);
+                    f.getAsJsonObject().addProperty("keepsake", BuriedArtefact.LOST);
+                });
             }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }

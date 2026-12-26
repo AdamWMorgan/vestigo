@@ -73,7 +73,7 @@ public final class NotebookState extends BaseAppState {
         when(finds.entries().stream().anyMatch(FindLog.Entry::isReturned), Notebook.Moment.RETURNED);
         when(getState(WorldState.class).excavations().dug().stream().anyMatch(Excavations.Pit::isRefilled)
                 || trenches.all().stream().anyMatch(Trench::isBackfilled), Notebook.Moment.REFILLED);
-        when(trenches.all().stream().anyMatch(this::wasEmpty), Notebook.Moment.EMPTY_TRENCH);
+        when(trenches.all().stream().anyMatch(t -> Memoir.isEmpty(session, t)), Notebook.Moment.EMPTY_TRENCH);
         when(!finds.discoveries().isEmpty(), Notebook.Moment.UNCOVERED);
         when(!trenches.pots().isEmpty(), Notebook.Moment.MENDED);
         when(getState(WorldState.class).valley().zones().all().stream()
@@ -85,13 +85,6 @@ public final class NotebookState extends BaseAppState {
         if (happened) {
             notebook.happened(moment);
         }
-    }
-
-    /** Dug to the bottom, and nothing to show for it. */
-    private boolean wasEmpty(Trench trench) {
-        return trench.isFinished()
-                && session.finds().entries().stream().noneMatch(e -> !e.layer().isEmpty() && trench.site().distance(e.x(), e.z()) <= 0.5f)
-                && session.finds().discoveries().stream().noneMatch(d -> d.trenches().contains(trench.site().name()));
     }
 
     @Override

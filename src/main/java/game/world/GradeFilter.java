@@ -11,6 +11,8 @@ import com.jme3.renderer.ViewPort;
 final class GradeFilter extends Filter {
     static final float STORYBOOK = 1.03f;
 
+    private float evening;
+
     GradeFilter() {
         super("Golden grade");
     }
@@ -18,7 +20,16 @@ final class GradeFilter extends Filter {
     @Override
     protected void initFilter(AssetManager am, RenderManager rm, ViewPort vp, int w, int h) {
         material = new Material(am, "Shaders/Grade.j3md");
+        evening(evening);
         past(0, null);
+    }
+
+    /** @param amount 0 for an ordinary evening, 1 for the last ones */
+    void evening(float amount) {
+        evening = amount;
+        if (material != null) {
+            material.setFloat("Evening", amount);
+        }
     }
 
     /** @param blend 0 for today's colours, 1 for the other's */

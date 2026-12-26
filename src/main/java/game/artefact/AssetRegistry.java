@@ -90,6 +90,9 @@ public final class AssetRegistry {
         for (ArtefactDefinition d : catalog.all()) {
             wanted.computeIfAbsent(d.meshKey(), k -> EnumSet.noneOf(Surface.class)).add(d.surface());
         }
+        for (ArtefactDefinition d : catalog.keepsakes()) {
+            wanted.put(d.meshKey(), EnumSet.of(d.surface()));
+        }
         Map<String, Supplier<Spatial>> others = new HashMap<>();
         for (Vessel v : catalog.vessels()) {
             wanted.put(v.id(), EnumSet.of(v.surface()));

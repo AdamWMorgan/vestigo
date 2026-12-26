@@ -19,6 +19,7 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.bench.BenchState;
+import game.people.Sign;
 import game.season.SeasonState;
 import game.trench.Trench;
 import game.trench.TrenchState;
@@ -40,6 +41,10 @@ public final class ExcavationState extends BaseAppState implements ActionListene
     private static final float SCOOP_TIME = 0.38f;
     private static final float PAT_TIME = 0.27f;
     private static final float REFILL_REACH = 2.5f;
+    private static final float HANDS_FREE = 1.15f;
+    /** Seconds the years add to kneeling down, and to getting up again. */
+    private static final float DOWN = 0.55f;
+    private static final float UP = 0.40f;
 
     /** Something open in the turf that can be put back. */
     private record Opening(Vector3f mouth, int scoops, Consumer<Float> fill, Runnable close, Consumer<Integer> puff) {
@@ -114,13 +119,17 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         tidy = detector.isCentred(found);
         strokeTime = tidy ? 0.34f : 0.48f;
         phase = Phase.DIGGING;
-        clock = 0;
+        clock = -DOWN * knees();
         stroke = 0;
         mouth = new Vector3f(found.x, world.ground().height(found.x, found.z), found.z);
         Vector3f away = mouth.subtract(player.feet()).setY(0).normalizeLocal();
         pit = world.excavations().open(found.x, found.z, tidy ? 0.27f : 0.37f, away);
         player.setRooted(true);
         detector.setStowed(true);
+    }
+
+    private float knees() {
+        return session.people().showing(Sign.KNEES, session.season());
     }
 
     /** The open hole the player is looking closely at and could refill right now, or null. */
@@ -165,7 +174,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         opening = open;
         mouth = open.mouth;
         phase = Phase.REFILLING;
-        clock = 0;
+        clock = -DOWN * knees();
         stroke = 0;
         player.setRooted(true);
         detector.setStowed(true);
@@ -194,7 +203,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
             opening.puff.accept(stroke - scoops);
             stroke++;
         }
-        if (clock > scooping + 0.16f + PATS * PAT_TIME + 0.15f) {
+        if (clock > scooping + 0.16f + PATS * PAT_TIME + 0.15f + UP * knees()) {
             player.setRooted(false);
             detector.setStowed(false);
             phase = Phase.IDLE;
@@ -235,7 +244,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         root.attachChild(lifted);
         audio.pickup();
         session.finds().add(new FindLog.Entry(target.specimen, target.spot, target.x, target.z,
-                Math.round(target.depth * 100), tidy, session.season()));
+                Math.round(target.depth * 100), tidy, "", "", "", session.season(), target.keepsake));
     }
 
     /** Rises from the hole, turns once in the sunlight, then slips into the finds pouch. */
@@ -254,7 +263,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         lifted.setLocalRotation(Shapes.yaw(player.yaw() + 0.6f + clock * 2.0f));
         lifted.setLocalScale(target.definition.displaySize() * (1 - 0.8f * stowTime));
 
-        if (clock > 1.15f) { // hands free again while it is still being admired
+        if (clock > HANDS_FREE + UP * knees()) { // hands free again while it is still being admired
             player.setRooted(false);
             detector.setStowed(false);
         }
@@ -271,7 +280,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
     }
 
     public boolean isBusy() {
-        return phase == Phase.DIGGING || phase == Phase.REFILLING || (phase == Phase.LIFTING && clock < 1.15f);
+        return phase == Phase.DIGGING || phase == Phase.REFILLING || (phase == Phase.LIFTING && clock < HANDS_FREE + UP * knees());
     }
 
     @Override

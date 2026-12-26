@@ -3,6 +3,7 @@ package game.ui;
 import game.GameSession;
 import game.artefact.ArtefactDefinition;
 import game.artefact.FindLog;
+import game.people.Sign;
 import game.trench.Trenches;
 import game.world.Anomaly;
 import game.world.SurveyZones;
@@ -32,7 +33,32 @@ record SeasonPage(long season, FindLog.Entry best, String cameUp, String told) {
         Comparator<FindLog.Entry> finest = Comparator.comparing(FindLog.Entry::isCleaned)
                 .thenComparing(e -> e.definition().rarity()).thenComparing(e -> e.specimen().value());
         List<FindLog.Entry> ranked = mine.stream().sorted(finest.reversed()).toList();
+        if (session.people().showing(Sign.NOTES, season) > 0) {
+            return new SeasonPage(season, ranked.isEmpty() ? null : ranked.get(0), briefly(ranked), brieflyTold(session, zones, season, all));
+        }
         return new SeasonPage(season, ranked.isEmpty() ? null : ranked.get(0), cameUp(ranked), told(session, zones, season, all, mine));
+    }
+
+    /** What there is to say about it when there is less to say about most things. */
+    private static String briefly(List<FindLog.Entry> ranked) {
+        return ranked.isEmpty() ? "Nothing. Fine weather for it." : !ranked.get(0).isCleaned() ? "Still in their mud. No hurry."
+                : PlainWords.sentence(PlainWords.find(ranked.get(0).definition())) + ". That'll do.";
+    }
+
+    private static String brieflyTold(GameSession session, SurveyZones zones, long season, List<FindLog.Entry> all) {
+        List<FindLog.Entry> before = all.stream().filter(e -> e.season() < season).toList();
+        List<FindLog.Entry> since = all.stream().filter(e -> e.season() <= season).toList();
+        for (Anomaly place : zones.all()) {
+            if (EstateMap.certainty(place, before) < 1 && EstateMap.certainty(place, since) >= 1) {
+                return "So that was " + PlainWords.place(place) + ".";
+            }
+        }
+        for (FindLog.Discovery d : session.finds().discoveries()) {
+            if (d.season() == season) {
+                return PlainWords.sentence(d.feature().phrase) + ". Still there.";
+            }
+        }
+        return session.trenches().pots().stream().anyMatch(p -> season(p) == season) ? "The pieces fitted." : "Good light this year.";
     }
 
     private static String cameUp(List<FindLog.Entry> ranked) {

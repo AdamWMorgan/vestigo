@@ -12,6 +12,7 @@ import game.player.ExcavationState;
 import game.player.PlayerState;
 import game.save.SaveSlot;
 import game.save.SaveState;
+import game.season.HandoverState;
 import game.season.SeasonState;
 import game.trench.TrenchState;
 import game.ui.HudState;
@@ -26,6 +27,7 @@ import game.world.WorldState;
 final class LoadingState extends BaseAppState {
     private final long seed;
     private final long season;
+    private final boolean lastSeason;
     private final boolean headBob;
     private final boolean showFinds;
     private final SaveSlot slot;
@@ -33,9 +35,10 @@ final class LoadingState extends BaseAppState {
     private int frames;
 
     /** @param slot where to restore from and save to, or null for a test run that does neither */
-    LoadingState(long seed, long season, boolean headBob, boolean showFinds, SaveSlot slot) {
+    LoadingState(long seed, long season, boolean lastSeason, boolean headBob, boolean showFinds, SaveSlot slot) {
         this.seed = seed;
         this.season = season;
+        this.lastSeason = lastSeason;
         this.headBob = headBob;
         this.showFinds = showFinds;
         this.slot = slot;
@@ -59,13 +62,14 @@ final class LoadingState extends BaseAppState {
             states.attach(new ModeState());
             states.attach(new WorldState(seed));
             states.attach(new AudioState());
-            states.attach(new GameSession(seed, season));
+            states.attach(new GameSession(seed, season, lastSeason));
             states.attach(new PlayerState(headBob));
             states.attach(new DetectorState());
             states.attach(new ExcavationState());
             states.attach(new BenchState()); // after the player: it takes over the camera
             states.attach(new TrenchState()); // and so does this
             states.attach(new SeasonState());
+            states.attach(new HandoverState());
             states.attach(new HudState());
             states.attach(new JournalState());
             states.attach(new MapState());

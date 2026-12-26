@@ -1,5 +1,8 @@
 package game.notebook;
 
+import game.people.People;
+import game.people.Person;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,7 +11,8 @@ import java.util.Set;
 /**
  * The old notebook that came with the detector. Its pages have been wet and come apart one at a time, always in
  * the same order: every quiet first in the field loosens one more, and so does every new season. Whoever wrote it
- * is never named, and nothing here ever says how many pages there are.
+ * is never named, and nothing here ever says how many pages there are. After theirs come two leaves for everyone
+ * who has handed the detector on since.
  */
 public final class Notebook {
     /** Things that loosen a page, the first time each has happened. */
@@ -49,11 +53,26 @@ public final class Notebook {
             "Good clear evening, and a signal I haven't heard before. Not iron. Not quite anything. Too dark to start "
                     + "on it now, and it has waited this long. I'll go down first thing and");
 
+    /**
+     * One of the two leaves somebody left.
+     *
+     * @param who     a place in {@link People#all}
+     * @param closing the second one, with only the last thing they wrote on it, if anything
+     */
+    public record Leaf(int who, Person person, boolean closing) {
+    }
+
+    private final People people;
     private final Set<String> moments = new LinkedHashSet<>();
     private final List<Runnable> listeners = new ArrayList<>();
     private boolean noticed;
     private int loose;
     private int read;
+    private int chapters;
+
+    public Notebook(People people) {
+        this.people = people;
+    }
 
     /** Told whenever there is something new to remember about it. */
     public void onChange(Runnable listener) {
@@ -89,6 +108,11 @@ public final class Notebook {
         }
     }
 
+    /** Whether the last page written on has come away. */
+    public boolean isFinished() {
+        return loose == PAGES.size();
+    }
+
     /** Whether the player has been told there is a notebook at all. */
     public boolean isNoticed() {
         return noticed;
@@ -101,21 +125,32 @@ public final class Notebook {
 
     /** The furthest leaf that will turn. 0 is the inside of the cover. */
     public int last() {
-        return loose == PAGES.size() ? loose + BLANKS : loose;
+        return loose + 2 * people.before().size() + (isFinished() ? BLANKS : 0);
     }
 
-    /** What is written on a leaf after the cover, or nothing. */
+    /** What the first writer put on a leaf after the cover, or nothing. */
     public String page(int leaf) {
-        return leaf <= PAGES.size() ? PAGES.get(leaf - 1) : "";
+        return leaf <= loose ? PAGES.get(leaf - 1) : "";
     }
 
-    /** The first loose page nobody has looked at yet, or -1. */
+    /** Whose leaf this is, if it belongs to somebody who had the detector after the first writer, or null. */
+    public Leaf leaf(int leaf) {
+        int after = leaf - loose - 1;
+        int who = after / 2;
+        return after < 0 || who >= people.before().size() ? null : new Leaf(who, people.before().get(who), after % 2 == 1);
+    }
+
+    /** The first page nobody has looked at yet, or -1. */
     public int unread() {
-        return read < loose ? read + 1 : -1;
+        return read < loose ? read + 1 : chapters < people.before().size() ? loose + 1 + 2 * chapters : -1;
     }
 
     public void read(int leaf) {
-        if (leaf > read && leaf <= loose) {
+        Leaf theirs = leaf(leaf);
+        if (theirs != null && theirs.who >= chapters) {
+            chapters = theirs.who + 1;
+            changed();
+        } else if (leaf > read && leaf <= loose) {
             read = leaf;
             changed();
         }
@@ -139,8 +174,13 @@ public final class Notebook {
         return read;
     }
 
+    public int chaptersRead() {
+        return chapters;
+    }
+
     /** Puts it back as it was, without a word. Pages may have been added or taken out since, so the counts are only a guide. */
-    public void restore(boolean noticed, int loose, int read, List<String> moments) {
+    public void restore(boolean noticed, int loose, int read, List<String> moments, int chapters) {
+        this.chapters = chapters;
         this.noticed = noticed;
         this.loose = Math.clamp(loose, 0, PAGES.size());
         this.read = Math.clamp(read, 0, this.loose);

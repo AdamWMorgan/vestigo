@@ -1,11 +1,17 @@
 # The voice: all the new writing
 
-All of this is in the game, word for word. The game doesn't read this file, so to change something, change it in the code too:
+**Everything here is in the game, word for word.**
+
+The game doesn't read this file. To change something, change it in the code too:
 
 - The notebook: `PAGES` in `game.notebook.Notebook`.
 - Notes for finds and mended pots: `game.artefact.ArtefactCatalog`.
 - Notes for things left in the ground: `game.artefact.Feature`.
 - Small lines: `game.ui.JournalState` and `game.ui.NotebookState`.
+- What each detectorist writes: `game.people.Voice`. Plain names for finds: `game.ui.PlainWords`.
+- Shorter notes in later years: `game.ui.SeasonPage`.
+- The last evening and somebody new: `game.ui.HandoverPanels` and `game.season.HandoverState`.
+- What was left behind: `game.artefact.ArtefactCatalog` and `game.ui.JournalState`.
 
 Find notes fit if they stay under about 230 characters. Notebook pages can run to about 60 words.
 
@@ -218,3 +224,206 @@ The birdsong falls away for a few seconds, then comes back.
 - **Gold Aureus:** the river, and one small splash
 - **Gold Ring with Engraved Gem:** water dripping in a big stone room
 - **Silver Eagle Mount:** one distant horn
+
+---
+
+# Handing on
+
+## 7. A page for each detectorist
+
+After the first writer's pages, each detectorist gets two leaves in their own hand and ink. The first leaf holds an opening line and up to three things that really happened to them. The second holds their last line and nothing else. If they left it blank, so is the page.
+
+The game picks the lines and fills in the words in curly brackets. It only uses a line if the thing happened. Nobody is named, and nobody is called he or she.
+
+- `{find}` is a plain name, from the list at the end of this section
+- `{where}` is one of: within the earthwork, beside the old field wall, by the ford, near the modern boundary, out in the open meadow
+- `{place}` is something like: the gate road, the barrack footings, a lost farmstead, a forgotten lane
+- `{thing}` is something like: a hearth, a mosaic floor, the foot of a wall
+- `{pot}` is one of: a red bowl, a cooking jar, a green jug, a slipware dish
+
+### The one who found the notebook
+
+This is you, at the start. Dry, a little shy of the page.
+
+- **Opening:** Found this in the bag with the machine. There were pages left, so.
+- **Best find:** Best of it was {find}, {where}. I looked at it for longer than I needed to.
+- **Best find, another way:** If anyone asks: {find}. Nobody has asked, but I'm ready.
+- **A season with no finds:** One season gave me nothing at all. I've had worse company than nothing.
+- **A place named:** Put a name to {place}. The sheep must have known for years.
+- **Something uncovered:** Opened the ground and there was {thing}. I think I said sorry to it.
+- **A pot mended:** Pieced {pot} back together. It wouldn't hold water. Neither does my coat.
+- **An empty trench:** Paid for a hole with nothing in it. It was a good hole.
+- **A find laid back:** Put {find} back where I found it. Whoever had this book before me did that once. I see why now.
+- **A rare find sold:** Sold {find}. I could still tell you what it weighed.
+- **If nothing else fits:** Not much to report. It was a good place not to report from.
+
+### Family
+
+Writes to the one who came before, as if they might read it.
+
+- **Opening:** You left me the machine, the coat and no instructions.
+- **Opening, another way:** I used to wait at the gate for you. Now I'm the one who's late for tea.
+- **Best find (tender):** Found {find}, {where}, and turned round to show you.
+- **Best find, another way:** You'd have liked this one: {find}. You'd have pretended not to.
+- **A season with no finds:** A season with nothing in it. You always said those were the good ones. You said it quite loudly.
+- **A place named:** Worked out {place}. You must have walked over it a hundred times. So had I.
+- **Something uncovered:** Got down to {thing}. I told it who'd sent me.
+- **A pot mended:** Mended {pot}. You'd have had the last piece in your pocket the whole time.
+- **An empty trench:** Dug a trench with nothing in it. I could hear you not saying anything.
+- **A find laid back:** Put {find} back where it was. I can't tell you why. I expect you know.
+- **A rare find sold:** Sold {find}. I've decided you'd have understood.
+- **If nothing else fits:** Not much to tell you. The meadow says hello, I think.
+
+### The neighbour's child
+
+Quick, blunt and proud. Seven to ten seasons is long enough to grow up in, so they get a closing line too.
+
+- **Opening:** I'm allowed the machine now. I have to shut the gate, fill in my holes and be back for tea.
+- **Opening, another way:** Nobody said I could write in this. Nobody said I couldn't.
+- **Best find:** I found {find}. Me. It was {where}, and I hardly shouted.
+- **Best find, another way:** Best thing: {find}. I've told everybody. Some of them twice.
+- **A season with no finds:** Nothing the whole season. I'm not cross. I was a bit cross.
+- **A place named:** I worked out {place} from the pins on the map. I'm going to be unbearable about it.
+- **Something uncovered:** There's {thing} down there. It was under everybody the whole time and nobody said.
+- **A pot mended:** I fixed {pot}. Whoever broke it can stop worrying now.
+- **An empty trench:** I dug a whole trench and it was empty. I've decided it was practice.
+- **A find laid back:** I put {find} back. I didn't tell anyone, so this is me telling someone.
+- **A rare find sold:** Sold {find}. I asked if I could visit it.
+- **If nothing else fits:** Nothing happened, but I was here.
+- **Closing, always (tender):** I've just read this from the start. I used to press so hard.
+
+### A stranger
+
+Begins as a record and slowly stops being one.
+
+- **Opening:** Bought second-hand from a card in a shop window. One detector, one bag, one notebook, not mentioned.
+- **Opening, another way:** The card said "hardly used". The card was lying, and I'm glad.
+- **Best find:** For the record: {find}, {where}. Also for the record, I was very pleased.
+- **Best find, another way:** Best find: {find}. I hadn't planned on minding so much about it.
+- **A season with no finds:** One season, nothing recovered. I looked for someone to complain to, and there was only the view.
+- **A place named:** Identified {place}. I've lived in towns for years and known them less well.
+- **Something uncovered:** Uncovered {thing}. Noted the depth. Then sat down, which I hadn't scheduled.
+- **A pot mended:** Reassembled {pot}. There was no earthly reason to. I'd do it again.
+- **An empty trench:** One trench, empty. It was a very tidy emptiness.
+- **A find laid back:** Returned {find} to the ground. I haven't got a column for that.
+- **A rare find sold:** Sold {find} for a fair price. I've gone off fair prices.
+- **If nothing else fits:** Little to report. I've stopped minding, which may be worth reporting.
+
+### Plain names for finds
+
+The journal's proper names are too grand for handwriting.
+
+| In the journal | In the notebook |
+| --- | --- |
+| Hobnail from a Soldier's Boot | a boot nail |
+| Hand-forged Roman Nail | a Roman nail |
+| Copper As of Claudius | a copper coin of Claudius |
+| Sestertius of Hadrian | a big coin of Hadrian's |
+| Radiate of the Gallic Empire | a coin from an empire I'd never heard of |
+| Follis of Constantine | a small coin of Constantine's |
+| Bronze Finger Ring | a little bronze ring |
+| Trumpet Brooch | a brooch shaped like a trumpet |
+| Armour Strap Fitting | a bit of somebody's armour |
+| Mended Samian Sherd | a mended piece of red bowl |
+| Bronze Ring-key | a key made to be worn |
+| Roman Spoon | a Roman spoon |
+| Iron Spearhead | a spearhead |
+| Denarius of Vespasian | a silver denarius |
+| Gold Aureus of Vespasian | a gold coin |
+| Gold Ring with Engraved Gem | a gold ring with its stone still in |
+| Silver Eagle Mount | a silver eagle |
+| Long Cross Penny of Henry III | a silver penny |
+| Medieval Belt Buckle | a belt buckle |
+| Lead Spindle Whorl | a lead spindle whorl |
+| Lead Musket Ball | a musket ball |
+| Crotal Bell | a crotal bell |
+| Brass Thimble | a thimble |
+| Worn Horseshoe | a horseshoe |
+| Fencing Nail | a fencing nail |
+| Tractor Linchpin | a pin off a tractor |
+| Ring-pull | a ring-pull |
+| Victorian Bun Penny | a Victorian penny |
+| Any sherd | a piece of {pot} |
+
+## 8. Growing older
+
+Most of this has no words: a slower brisk walk, a longer kneel, a breath at the gate. These are the shorter notes. They replace the text on the page for a whole season, "looking back", once age has begun to show. Find notes stay as they are, so no story is ever cut short.
+
+- **What came up:** {Find}. That'll do.
+- **What came up, all still muddy:** Still in their mud. No hurry.
+- **What came up, nothing:** Nothing. Fine weather for it.
+- **What it told us, a place named:** So that was {place}.
+- **What it told us, something uncovered:** {Thing}. Still there.
+- **What it told us, a pot mended:** The pieces fitted.
+- **What it told us, nothing new:** Good light this year.
+
+When the last season begins, the usual line about the plough changes. Nothing else announces it.
+
+- **The usual line:** Season 4. The plough has been over, and the turf is whole again
+- **The last season's line:** The plough has been over. The light seems to be staying later this year
+
+## 9. The last evening at the gate
+
+Until something is buried, the player can go back to the meadow and take as long as they like.
+
+- **At the gate, instead of the usual question:** You stand here longer than you meant to. It's been a good meadow. It might be nice to leave something in it.
+- **Answers:** Choose something / Not yet
+- **Choosing:** What will you leave?
+- **Your ring:** It hasn't been off in years. It takes some persuading.
+- **Your pocket knife:** One good blade, and one you never found a use for.
+- **Your tobacco tin:** No tobacco in it for years. Only the things that end up in tins.
+- **The cup off your flask:** The flask will leak without it. It always leaked with it.
+- **A find:** Or something the meadow lent you.
+- **Walking out with it:** Find the right place for it. There's no hurry.
+- **At a spot:** [E] Bury it here
+- **Ground that won't do:** Not here. / Too near the water. It wouldn't stay.
+- **Back at the gate with it:** [E] Choose again
+- **Asked once more:** Here?
+- **Answers:** Here / A little further
+- **The last line:** One last line for the notebook, if you'd like.
+- **Answers:** Write it down / Leave it blank
+
+A last line can run to about 80 characters.
+
+## 10. Somebody new
+
+- **The question:** Somebody new comes through the gate.
+- **Family:** They already know where the flask is kept.
+- **The neighbour's child:** Old enough now, just about.
+- **A stranger:** There was a card in the shop window.
+- **First line in the meadow:** The same bag, and the same old notebook. The writing at the end is new.
+
+## 11. Finding what was left
+
+It comes up in a lump of mud and is cleaned at the bench like anything else. Its page has no price. It can be kept, or laid back with the words from section 4.
+
+- **Where the price would be:** Not for sale
+- **Under the name:** Left four seasons ago by {who}
+- **{who}:** the one who found the notebook / somebody it was handed down to / the neighbour's child / a stranger with a second-hand detector
+- **Above their last line:** The last thing they wrote:
+- **If they left it blank:** They left the last page empty.
+- **Added below the usual note when it was a find:** Somebody dug this up once already, and thought it looked better here.
+- **In the journal and on the map, on the page of a find you left:** Left behind
+
+#### Somebody's Ring (in the mud: "Plain Little Hoop?")
+Worn thin on the palm side, so whoever had it worked with their hands. It wasn't dropped. It was set down flat, and covered over carefully.
+
+#### Somebody's Pocket Knife (in the mud: "Folded Lump of Rust?")
+One blade has been sharpened until there's hardly any left. The other looks as good as new. Perhaps they were saving it.
+
+#### Somebody's Tobacco Tin (in the mud: "Flat Rusty Box?")
+Inside are a bent pin, a button and an inch of pencil. Somebody once knew exactly where each of them was.
+
+#### The Cup off a Flask (in the mud: "Dented Metal Cup?")
+Dented on one side, where it was always put down too hard. It must have been good tea, or good company.
+
+## 12. What the first writer left
+
+One in every land, at the foot of the old field wall, where M. sat with the flask. The detector can't hear it until the last page of the old notebook has come loose, so the answer never arrives before the question. Its signal sits just where iron stops and bronze begins: "Not iron. Not quite anything."
+
+#### A Flat Tin (in the mud: "Not Quite Anything?")
+Inside is a ring-pull, wrapped in a page from a notebook. There are two people's writing on it.
+
+- **The first hand:** Told you. Mostly picnics. M.
+- **Under it, in the ink you know:** Went down first thing, and it was this. Laughed until the farmer looked over. I've put it back where M. hid it. Somebody else should have a turn.
+- **Under the name:** Left by whoever had the notebook first, some time before you
