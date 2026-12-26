@@ -57,6 +57,8 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     private static final float DOUBT_SECONDS = 9;
     /** How much higher a hearth or kiln stands on flagstones than on bare clay, in centimetres. */
     private static final int ON_FLOOR = 3;
+    /** The same for a mosaic, so the flagstones round it never show through. */
+    private static final int OVER_FLOOR = 2;
 
     private static final String USE = "trench.use";
     private static final String DIG = "trench.dig";
@@ -140,9 +142,10 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         cuts.put(t, session.trenches().cuts(t));
         for (Part part : cuts.get(t)) {
             int top = part.depthCm();
-            if (part.feature() == Feature.HEARTH || part.feature() == Feature.KILN) { // built on top of a floor, if there is one
+            if (part.feature() == Feature.HEARTH || part.feature() == Feature.KILN || part.feature() == Feature.MOSAIC) { // on top of a floor, if there is one
                 TrenchSite middle = part.frame();
-                top -= cuts.get(t).stream().anyMatch(p -> p.feature() == Feature.FLOOR && p.covers(middle.x(), middle.z())) ? ON_FLOOR : 0;
+                boolean floored = cuts.get(t).stream().anyMatch(p -> p.feature() == Feature.FLOOR && p.covers(middle.x(), middle.z()));
+                top -= !floored ? 0 : part.feature() == Feature.MOSAIC ? OVER_FLOOR : ON_FLOOR;
             }
             w.mark(part.id(), make(part.feature()), part::distance, part.heading(t.site().x(), t.site().z()), top, part.baseCm());
             if (!part.feature().meshKey.isEmpty()) {

@@ -57,20 +57,20 @@ public final class ArtefactCatalog {
         add("claudian_as", "Copper As of Claudius", "Encrusted Coin?", "disc", 9, Era.ROMAN, BRONZE, 66, COMMON, 18,
                 "Small change, and many in Britain are local copies. Writing on a tavern wall in Pompeii offers a drink "
                         + "for one as, and a better one for two. Perhaps somebody here reached for theirs and went thirsty.",
-                "roman_coin", 0.036f, EARTHWORK, OLD_WALL, FORD, MEADOW);
+                "claudius_as", 0.036f, EARTHWORK, OLD_WALL, FORD, MEADOW);
         add("sestertius", "Sestertius of Hadrian", "Heavy Green Disc?", "disc", 24, Era.ROMAN, BRONZE, 74, UNCOMMON, 60,
                 "Hadrian came to Britain in AD 122, and people still talk about his Wall. Nobody talks about whoever "
                         + "dropped this. It is a big, heavy coin, though, so perhaps they noticed before the day was out.",
-                "roman_coin", 0.046f, EARTHWORK, MEADOW);
+                "hadrian_sestertius", 0.046f, EARTHWORK, MEADOW);
         add("radiate", "Radiate of the Gallic Empire", "Tiny Crusty Coin?", "disc", 3, Era.ROMAN, BRONZE, 58, COMMON, 9,
                 "From the troubled 270s, when Britain answered to breakaway emperors in Gaul and the silver in the coins "
                         + "had all but vanished. Whoever dropped this one may have watched it roll away and not bothered to bend "
                         + "down.",
-                "roman_coin", 0.030f, EARTHWORK, OLD_WALL, MEADOW);
+                "tetricus_radiate", 0.030f, EARTHWORK, OLD_WALL, MEADOW);
         add("follis", "Follis of Constantine", "Small Brown Disc?", "disc", 4, Era.ROMAN, BRONZE, 60, COMMON, 14,
                 "The army hailed Constantine emperor at York in AD 306, and soon his face was in purses everywhere. "
                         + "Perhaps whoever lost this one was thinking less about emperors than about supper.",
-                "roman_coin", 0.034f, EARTHWORK, OLD_WALL, FORD);
+                "constantine_follis", 0.034f, EARTHWORK, OLD_WALL, FORD);
         add("bronze_ring", "Bronze Finger Ring", "Small Green Hoop?", "small hoop", 5, Era.ROMAN, BRONZE, 57, COMMON, 22,
                 "Gold rings were for the well-to-do. Everyone else wore bronze, and put up with a green finger. Somebody "
                         + "put up with it for this one, perhaps because of who had given it to them.",
@@ -122,7 +122,7 @@ public final class ArtefactCatalog {
         add("cut_penny", "Long Cross Penny of Henry III", "Thin Silver Disc?", "disc", 1, Era.MEDIEVAL, SILVER, 83, UNCOMMON, 40,
                 "The cross on the back doubled as a guide for cutting, if you wanted halfpennies and farthings. Nobody "
                         + "ever cut this one. Perhaps it was being saved for something.",
-                "coin", 0.031f, OLD_WALL, FORD, MEADOW);
+                "long_cross_penny", 0.031f, OLD_WALL, FORD, MEADOW);
         add("med_buckle", "Medieval Belt Buckle", "Lopsided Metal Loop?", "loop", 15, Era.MEDIEVAL, BRONZE, 62, COMMON, 25,
                 "Cast in copper alloy, once gilded. A belt carried purse, knife and keys, and did its bit for dignity "
                         + "too. Perhaps somebody walked home with one hand busy.",
@@ -166,7 +166,7 @@ public final class ArtefactCatalog {
         add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", "disc", 9, Era.MODERN, BRONZE, 78, COMMON, 4,
                 "Named for the young Queen's hair, tied up in a bun. Pennies went on showing it until 1894, when she was "
                         + "seventy-five. This one might have bought a child some sweets, so perhaps there were tears.",
-                "coin", 0.042f, BOUNDARY, MEADOW, OLD_WALL);
+                "bun_penny", 0.042f, BOUNDARY, MEADOW, OLD_WALL);
 
         // Pottery: silent to a detector, so only trenches yield it
         pot(new Vessel("samian_bowl", "Samian Bowl", Era.ROMAN, Surface.CERAMIC, 11,

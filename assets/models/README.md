@@ -1,18 +1,31 @@
 # Artefact models
 
-Drop a `.glb` in this folder with the right name, start the game, and it replaces the built-in stand-in. No code changes are needed.
+Drop a `.glb` in this folder with the right name, start the game, and it replaces the built-in stand-in. No code changes are needed. To change a model that is already here, replace the file.
 
-## The first five
+## Finds
 
-| File name | What to model | Which way it should face |
+All of these are here except `key`.
+
+| Name | Used for | Which way it should face |
 | --- | --- | --- |
-| `vespasian_coin.glb` | A coin of Vespasian, for his silver denarius and gold aureus | Standing on its edge, portrait to the front |
-| `bow_brooch.glb` | A Celtic or Roman cloak pin | Upright, head at the top, bow to the front |
-| `bronze_ring.glb` | A plain, weathered finger ring | Upright, bezel at the top, looking through the hole from the front |
-| `iron_nail.glb` | A rusted, square-shanked nail | Upright, head at the top |
-| `samian_sherd.glb` | A decorated shard of red pottery | Upright, decorated side to the front |
-
-These five are already here. To change one, replace the file.
+| `claudius_as`, `hadrian_sestertius`, `tetricus_radiate`, `constantine_follis` | The bronze Roman coins | Standing on its edge, portrait to the front |
+| `vespasian_coin` | His silver denarius and gold aureus | The same |
+| `long_cross_penny`, `bun_penny` | The medieval and Victorian pennies | The same |
+| `hobnail` | Boot hobnail | Upright, head at the top |
+| `iron_nail` | Roman and fencing nails | Upright, head at the top |
+| `bronze_ring` | Plain finger ring | Upright, bezel at the top, looking through the hole from the front |
+| `bow_brooch` | Trumpet brooch | Upright, head at the top, bow to the front |
+| `strap` | Armour strap fitting | Upright, best side to the front |
+| `samian_sherd` | Mended sherd | Upright, decorated side to the front |
+| `key` | Ring-key | Upright, looking through the ring from the front |
+| `spoon` | Roman spoon | Upright, bowl at the top |
+| `spearhead` | Iron spearhead | Upright, point at the top |
+| `gem_ring` | Gold ring with engraved gem | Upright, gem to the front |
+| `eagle` | Silver eagle mount | Upright, facing the front |
+| `buckle` | Medieval buckle | Upright, best side to the front |
+| `whorl` | Lead spindle whorl | On its edge, looking through the hole from the front |
+| `ball`, `bell`, `thimble` | Musket ball, crotal bell, thimble | Upright |
+| `horseshoe`, `linchpin`, `ringpull` | Horseshoe, tractor linchpin, ring-pull | Upright, best side to the front |
 
 "Front" is the side you see in Tripo's front view: +Z in the file, with +Y up. If one comes out facing the wrong way, turn it in Blender and export it again. A wrong angle does no harm in the game, because the player can turn the find on the bench.
 
@@ -30,7 +43,7 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 - **Size and centre:** any scale and any origin will do. Each model is centred and resized to its real-world size.
 - **Condition:** each find is pristine, worn, corroded or heavily encrusted, and its surface shows it. One model gives many different finds.
 - **Metal:** `vespasian_coin` is used for a silver coin and a gold one. The game keeps the light and dark of your texture and recolours it for each metal.
-- **Rivets:** a part whose name ends in `rivet`, like `samian_sherd_rivet`, ages as lead and not as the rest of the find.
+- **Parts made of something else:** a part ages by the end of its name. `rivet` is lead, `fittings` is bronze and `pea` is iron. `gem` and `horn` don't age. Every other part ages like the find itself.
 - **Missing pieces:** models without a material, normals or texture coordinates still work. Lights, cameras and animation are ignored.
 - **Broken files:** the game logs why it skipped the file and uses the stand-in.
 
@@ -39,38 +52,14 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 The game logs one line as it starts:
 
 ```
-Artefact models: 5 loaded from assets/models (bow_brooch, bronze_ring, iron_nail, samian_sherd, vespasian_coin), 85 procedural
+Artefact models: 33 loaded from assets/models (ball, bell, bow_brooch, ...), 64 procedural
 ```
 
 A file with a name the game doesn't know is listed in a warning.
 
-## Every other name
-
-These work the same way.
-
-| Name | Used for |
-| --- | --- |
-| `roman_coin` | The bronze coins of Claudius, Hadrian, Constantine and the Gallic Empire. They share it, so avoid a portrait or a name that only suits one |
-| `coin` | Medieval and Victorian pennies |
-| `hobnail` | Boot hobnail |
-| `strap` | Armour strap fitting |
-| `key` | Ring-key |
-| `spoon` | Roman spoon |
-| `spearhead` | Iron spearhead |
-| `gem_ring` | Gold ring with engraved gem |
-| `eagle` | Silver eagle mount |
-| `buckle` | Medieval buckle |
-| `whorl` | Lead spindle whorl |
-| `ball` | Musket ball |
-| `bell` | Crotal bell |
-| `thimble` | Thimble |
-| `horseshoe` | Horseshoe |
-| `linchpin` | Tractor linchpin |
-| `ringpull` | Ring-pull |
-
 ## Things people leave behind
 
-Each detectorist leaves one thing in the ground on purpose. These are the ones that aren't finds.
+Each detectorist leaves one thing in the ground on purpose. These are the ones that aren't finds. All five are here.
 
 | Name | Used for |
 | --- | --- |
@@ -95,7 +84,7 @@ The built-in pots are mended from the very pieces you found, with plaster in the
 
 ## Things that stay in the ground
 
-Model these lying flat as they would in the ground, with +Y up and the long side along X. The game never soils or ages them.
+Model these lying flat as they would in the ground, with +Y up and the long side along X. The game never soils or ages them. `mosaic`, `hearth` and `kiln` are here.
 
 | Name | Used for | Real size |
 | --- | --- | --- |

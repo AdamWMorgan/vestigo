@@ -34,6 +34,9 @@ final class ModelFitter {
     /** Where older or unlit materials keep what PBR calls something else. */
     private static final Map<String, String> ALIASES = Map.of(
             "ColorMap", "BaseColorMap", "Color", "BaseColor", "DiffuseMap", "BaseColorMap", "Diffuse", "BaseColor");
+    /** A model file can't carry our user data, so a part made of something else is known by how its name ends. */
+    private static final Map<String, Surface> PARTS = Map.of(
+            "rivet", Surface.LEAD, "gem", Surface.INERT, "horn", Surface.INERT, "fittings", Surface.BRONZE, "pea", Surface.IRON);
     private static final String PBR = "Common/MatDefs/Light/PBRLighting.j3md";
 
     private final AssetManager assets;
@@ -108,17 +111,15 @@ final class ModelFitter {
         if (own != null) {
             return Surface.valueOf(own);
         }
-        return isRivet(g) ? Surface.LEAD : usual;
-    }
-
-    /** A model file can't carry our user data, so a mend is known by the name of its part. */
-    private static boolean isRivet(Spatial part) {
-        for (Spatial s = part; s != null; s = s.getParent()) {
-            if (s.getName() != null && s.getName().toLowerCase(Locale.ROOT).endsWith("rivet")) {
-                return true;
+        for (Spatial s = g; s != null; s = s.getParent()) {
+            String name = s.getName() == null ? "" : s.getName().toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, Surface> part : PARTS.entrySet()) {
+                if (name.endsWith(part.getKey())) {
+                    return part.getValue();
+                }
             }
         }
-        return false;
+        return usual;
     }
 
     // --- shape ---------------------------------------------------------------------------

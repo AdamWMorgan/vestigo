@@ -25,6 +25,7 @@ import game.world.Shapes;
 import game.world.Tint;
 
 import java.io.IOException;
+import java.lang.ref.Reference;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -117,6 +118,7 @@ public final class AssetRegistry {
             }
         }
         Set<String> files = modelFiles();
+        List<Spatial> ready = loadTogether(files);
         List<String> imported = new ArrayList<>();
         wanted.forEach((key, surfaces) -> {
             if (importModel(key, surfaces, files)) {
@@ -133,6 +135,7 @@ public final class AssetRegistry {
         LOG.info(() -> "Artefact models: " + imported.size() + " loaded from assets/models"
                 + (imported.isEmpty() ? "" : " (" + String.join(", ", imported) + ")")
                 + ", " + (wanted.size() - imported.size()) + " procedural");
+        Reference.reachabilityFence(ready); // the asset manager forgets what nobody holds
         // A misspelt file name would otherwise be ignored without a word.
         files.removeIf(f -> wanted.containsKey(f.substring(0, f.lastIndexOf('.'))));
         if (!files.isEmpty()) {
@@ -278,6 +281,17 @@ public final class AssetRegistry {
         }
         part.getWorldRotation().mult(outward, outward);
         part.localToWorld(spot, spot);
+    }
+
+    /** Unpacking big textures is most of the wait at the start, so every core helps. Problems are left for {@link #importModel}. */
+    private List<Spatial> loadTogether(Set<String> files) {
+        return files.parallelStream().map(f -> {
+            try {
+                return assets.loadModel("models/" + f);
+            } catch (RuntimeException | LinkageError | OutOfMemoryError e) {
+                return null;
+            }
+        }).toList();
     }
 
     /** Tries every file for this key; a broken one is reported and passed over. */

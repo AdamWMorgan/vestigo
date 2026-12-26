@@ -38,7 +38,8 @@ final class ProceduralModels {
         Surface accentSurface = Surface.INERT;
         float tilt = 0;
         switch (key) {
-            case "roman_coin", "vespasian_coin", "coin" -> coin(main);
+            case "claudius_as", "hadrian_sestertius", "tetricus_radiate", "constantine_follis", "vespasian_coin", "long_cross_penny",
+                    "bun_penny" -> coin(main);
             case "bronze_ring" -> { // worn thin at the back, with a plain flat bezel
                 List<Vector3f> band = arc(0, 0, 0.44f, 0.42f, FastMath.HALF_PI, FastMath.HALF_PI + FastMath.TWO_PI, 40, false);
                 float[] r = new float[41];
