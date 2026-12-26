@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 
 import static game.artefact.FindSpot.BOUNDARY;
 import static game.artefact.FindSpot.EARTHWORK;
@@ -36,11 +37,11 @@ public final class ArtefactCatalog {
                 "hobnail", 0.03f, EARTHWORK, OLD_WALL);
         add("roman_nail", "Hand-forged Roman Nail", "Bent Iron Spike?", "spike", 12, Era.ROMAN, IRON, 11, COMMON, 1,
                 "Square-shanked and hammered out by hand. Timber barracks swallowed them by the thousand.",
-                "iron_nail", 0.07f, EARTHWORK);
+                "iron_nail", 0.07f, EARTHWORK, MEADOW);
         add("claudian_as", "Copper As of Claudius", "Encrusted Coin?", "disc", 9, Era.ROMAN, BRONZE, 66, COMMON, 18,
                 "Small change for bread, wine or a trip to the baths. Many in Britain are local copies, "
                         + "struck when official coin ran short.",
-                "roman_coin", 0.036f, EARTHWORK, OLD_WALL, FORD);
+                "roman_coin", 0.036f, EARTHWORK, OLD_WALL, FORD, MEADOW);
         add("sestertius", "Sestertius of Hadrian", "Heavy Green Disc?", "disc", 24, Era.ROMAN, BRONZE, 74, UNCOMMON, 60,
                 "A big, handsome brass coin. Hadrian came to Britain in AD 122 and ordered his famous Wall.",
                 "roman_coin", 0.046f, EARTHWORK, MEADOW);
@@ -54,11 +55,11 @@ public final class ArtefactCatalog {
                 "roman_coin", 0.034f, EARTHWORK, OLD_WALL, FORD);
         add("bronze_ring", "Bronze Finger Ring", "Small Green Hoop?", "small hoop", 5, Era.ROMAN, BRONZE, 57, COMMON, 22,
                 "Gold rings were for the well-to-do. Everyone else wore bronze, and put up with a green finger.",
-                "bronze_ring", 0.035f, EARTHWORK, OLD_WALL, FORD);
+                "bronze_ring", 0.035f, EARTHWORK, OLD_WALL, FORD, MEADOW);
         add("trumpet_brooch", "Trumpet Brooch", "Curved Bronze Pin?", "curved pin", 14, Era.ROMAN, BRONZE, 63, UNCOMMON, 85,
                 "A cloak fastener with a flared, trumpet-shaped head. The style was a favourite in "
                         + "Wales and the north.",
-                "bow_brooch", 0.08f, EARTHWORK, OLD_WALL);
+                "bow_brooch", 0.08f, EARTHWORK, OLD_WALL, MEADOW);
         add("armour_hinge", "Armour Strap Fitting", "Bent Bronze Strap?", "bent strap", 10, Era.ROMAN, BRONZE, 61, UNCOMMON, 45,
                 "Part of a legionary's plate armour. These thin fittings snapped so often that "
                         + "broken ones turn up on nearly every army site.",
@@ -66,7 +67,7 @@ public final class ArtefactCatalog {
         add("samian_rivet", "Mended Samian Sherd", "Red Pottery, Grey Lump?", "lump on a sherd", 35, Era.ROMAN, LEAD, 55, UNCOMMON, 20,
                 "Glossy red tableware from Gaul. Pottery is silent to a detector, but somebody loved "
                         + "this bowl enough to mend it with a lead rivet.",
-                "samian_sherd", 0.10f, EARTHWORK, OLD_WALL);
+                "samian_sherd", 0.10f, EARTHWORK, OLD_WALL, MEADOW);
         add("ring_key", "Bronze Ring-key", "Odd Knobbly Ring?", "knobbly ring", 11, Era.ROMAN, BRONZE, 68, UNCOMMON, 70,
                 "Togas had no pockets, so the key to a strongbox was worn on the finger.",
                 "key", 0.045f, EARTHWORK, OLD_WALL);
@@ -125,13 +126,13 @@ public final class ArtefactCatalog {
                 "horseshoe", 0.15f, BOUNDARY, MEADOW);
         add("fence_nail", "Fencing Nail", "Rusty Nail?", "spike", 9, Era.MODERN, IRON, 9, COMMON, 0,
                 "Straight off the fence. Every detectorist has a jar of these in the shed.",
-                "iron_nail", 0.06f, BOUNDARY);
+                "iron_nail", 0.06f, BOUNDARY, MEADOW);
         add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 190, Era.MODERN, IRON, 18, COMMON, 0,
                 "Some farmer spent a whole afternoon looking for this.",
-                "linchpin", 0.10f, BOUNDARY);
+                "linchpin", 0.10f, BOUNDARY, MEADOW);
         add("ring_pull", "Ring-pull", "Shiny Little Loop?", "loop", 1, Era.MODERN, BRONZE, 48, COMMON, 0,
                 "Aluminium, vintage 1978. Somebody had a nice picnic.",
-                "ringpull", 0.035f, BOUNDARY, FORD);
+                "ringpull", 0.035f, BOUNDARY, FORD, MEADOW);
         add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", "disc", 9, Era.MODERN, BRONZE, 78, COMMON, 4,
                 "Named for the young Queen's hair, tied up in a bun. Struck from 1860 to 1894.",
                 "coin", 0.042f, BOUNDARY, MEADOW, OLD_WALL);
@@ -153,17 +154,17 @@ public final class ArtefactCatalog {
                 .orElseThrow(() -> new IllegalArgumentException("No artefact called " + id));
     }
 
-    /** Draws something plausible for this spot, weighted by rarity. */
-    public ArtefactDefinition draw(FindSpot spot, Random rnd) {
-        List<ArtefactDefinition> pool = all.stream().filter(d -> d.spots().contains(spot)).toList();
-        int total = pool.stream().mapToInt(d -> d.rarity().weight).sum();
-        int pick = rnd.nextInt(total);
+    /** Draws something plausible for this spot, weighted by rarity and by {@code favour}. */
+    public ArtefactDefinition draw(FindSpot spot, ToDoubleFunction<ArtefactDefinition> favour, Random rnd) {
+        List<ArtefactDefinition> pool = all.stream().filter(d -> d.spots().contains(spot) && d.rarity().weight > 0).toList();
+        double total = pool.stream().mapToDouble(d -> d.rarity().weight * favour.applyAsDouble(d)).sum();
+        double pick = rnd.nextDouble() * total;
         for (ArtefactDefinition d : pool) {
-            pick -= d.rarity().weight;
+            pick -= d.rarity().weight * favour.applyAsDouble(d);
             if (pick < 0) {
                 return d;
             }
         }
-        throw new IllegalStateException("Nothing can be lost at " + spot);
+        return pool.get(pool.size() - 1);
     }
 }

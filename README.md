@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. There are 40 finds.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. No two seasons bury the same things.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -18,7 +18,13 @@ Options go through `--args`:
 .\gradlew.bat run --args="--fullscreen --seed=1234"
 ```
 
-`--seed` buries the same finds in the same places every time. Without it, each run is different. `--no-headbob` starts with a steady view.
+| Option | What it does |
+| --- | --- |
+| `--seed=1234` | The same land every time: hidden sites, clusters and what people there tended to lose. Without it, each run picks new land, and the log prints the seed so you can go back |
+| `--season=2` | Another year on that land. The hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
+| `--show-finds` | For testing: an arrow over everything still buried, coloured by metal. `F3` hides and shows them |
+| `--no-headbob` | Starts with a steady view |
+| `--fullscreen` | Fills the screen |
 
 ## Controls
 
@@ -51,6 +57,12 @@ A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver 
 
 The ring on the ground under the coil brightens with the signal and takes the metal's colour: rust for iron, brass for bronze and lead, pale gold for silver and gold.
 
+## Where to look
+
+The seed decides how rich the land is, where things gather and what people there tended to lose. The season decides what has turned up this year. Any season may lack its treasures.
+
+Most of the meadow is open field: stray losses and modern scrap. Older things gather where something once stood. Some of those places are plain to see: the cobbled gate road, the earthwork ditch, the barrack footings and the old field wall. One to three more lie hidden in the meadow, and only the turf gives them away. Grass grows paler over buried stone and greener over a filled-in ditch.
+
 ## Tuning
 
 | What | Where |
@@ -61,6 +73,9 @@ The ring on the ground under the coil brightens with the signal and takes the me
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | How each condition looks and what it does to the price | `game.artefact.ConditionGrade` |
 | Colours of verdigris, rust and tarnish, and how often each condition turns up | `game.artefact.Surface` |
+| How much is buried, how often treasures occur, how far each zone leans old or modern | `usualDensity`, `ANOMALY_DENSITY`, `TREASURE_CHANCE` and `ageBias` in `game.artefact.BurialField` |
+| Kinds and sizes of hidden site | `Kind` in `game.world.Anomaly` |
+| How strongly hidden sites show in the turf | `zones.trace` in `height`, `grassHeight` and `grassTint` in `game.world.Valley` |
 | Where the bench stands | `BENCH` and `BENCH_YAW` in `game.world.Valley` |
 
 ## Adding real 3D models
@@ -71,10 +86,10 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 
 | Package | What lives there |
 | --- | --- |
-| `game` | Entry point, start-up order, pause and journal modes, the current session |
-| `game.world` | `Valley` (the shape of the land), terrain, grass, trees, props, the workbench, water, sky, light, craters |
+| `game` | Entry point, start-up order, pause and journal modes, the current session, testing arrows |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters |
 | `game.player` | Walking, the detector rig and its signal model, digging |
-| `game.artefact` | Artefact definitions and catalogue, burial clusters, find log, `AssetRegistry`, condition and patina |
+| `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
 | `game.ui` | HUD, find cards, field journal, bench panels |

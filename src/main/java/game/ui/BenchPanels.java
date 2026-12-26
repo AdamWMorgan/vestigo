@@ -260,15 +260,14 @@ public final class BenchPanels {
     private void updateCard(float tpf, FindLog.Entry current, FindLog finds) {
         if (revealed && cardPainted != current) {
             cardPainted = current;
-            int done = finds.entries().size() - waiting.size();
-            card.paint(CARD_W, CARD_H, scale, g -> paintCard(g, current, done, finds.total()));
+            card.paint(CARD_W, CARD_H, scale, g -> paintCard(g, current, finds.progress()));
         }
         fade(card, revealed, tpf);
         float slide = (1 - (shown > 0 ? card.getOpacity() / shown : 0)) * 46 * scale;
         card.at(width - (CARD_W + MARGIN) * scale + slide, (2 * BUTTON_H + 34 + MARGIN) * scale, 5);
     }
 
-    private static void paintCard(Graphics2D g, FindLog.Entry e, int done, int total) {
+    private static void paintCard(Graphics2D g, FindLog.Entry e, String progress) {
         ArtefactDefinition d = e.definition();
         float mid = CARD_W / 2f;
         Style.card(g, CARD_W, CARD_H, 0.96f);
@@ -289,7 +288,7 @@ public final class BenchPanels {
             Style.text(g, labels[i], 34 + i * 145, 366, label, Style.FADED);
             Style.text(g, values[i], 34 + i * 145, 390, value, Style.INK);
         }
-        Style.centred(g, "Written up in your journal   \u00b7   " + done + " of " + total + " cleaned", mid, 421, label, Style.FADED);
+        Style.centred(g, "Written up in your journal   \u00b7   " + progress + " so far", mid, 421, label, Style.FADED);
     }
 
     private void updateButtons(float tpf, Vector2f cursor) {

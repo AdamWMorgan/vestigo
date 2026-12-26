@@ -75,11 +75,6 @@ public final class FindLog {
 
     private final List<Entry> entries = new ArrayList<>();
     private final List<Consumer<Entry>> listeners = new ArrayList<>();
-    private final int total;
-
-    public FindLog(int total) {
-        this.total = total;
-    }
 
     public void onFind(Consumer<Entry> listener) {
         listeners.add(listener);
@@ -104,8 +99,20 @@ public final class FindLog {
         return entries.stream().filter(e -> !e.cleaned).toList();
     }
 
-    public int total() {
-        return total;
+    /** Different things identified so far. How many more there might be is never said. */
+    public int kinds() {
+        return (int) entries.stream().filter(Entry::isCleaned).map(e -> e.definition().id()).distinct().count();
+    }
+
+    public int eras() {
+        return (int) entries.stream().filter(Entry::isCleaned).map(e -> e.definition().era()).distinct().count();
+    }
+
+    /** e.g. "3 kinds, 2 eras", or empty before anything has been recognised. */
+    public String progress() {
+        int kinds = kinds();
+        int eras = eras();
+        return kinds == 0 ? "" : kinds + (kinds == 1 ? " kind, " : " kinds, ") + eras + (eras == 1 ? " era" : " eras");
     }
 
     /** Only what has been cleaned can be valued. */

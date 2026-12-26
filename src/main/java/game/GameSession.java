@@ -15,22 +15,24 @@ public final class GameSession extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(GameSession.class.getName());
 
     private final long seed;
+    private final long season;
     private BurialField burials;
     private FindLog finds;
     private AssetRegistry registry;
 
-    GameSession(long seed) {
+    GameSession(long seed, long season) {
         this.seed = seed;
+        this.season = season;
     }
 
     @Override
     protected void initialize(Application app) {
         WorldState world = getState(WorldState.class);
         ArtefactCatalog catalog = new ArtefactCatalog();
-        burials = new BurialField(world.valley(), world.obstacles(), catalog, seed);
-        finds = new FindLog(burials.all().size());
+        burials = new BurialField(world.valley(), world.obstacles(), catalog, seed, season);
+        finds = new FindLog();
         registry = new AssetRegistry(app.getAssetManager(), catalog);
-        LOG.info(() -> "Buried " + finds.total() + " finds (replay with --seed=" + seed + ")");
+        LOG.info(() -> "World ready (replay with --seed=" + seed + " --season=" + season + ")");
     }
 
     public BurialField burials() {

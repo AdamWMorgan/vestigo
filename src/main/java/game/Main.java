@@ -18,19 +18,24 @@ import java.util.logging.Logger;
  * Vestigo: a cosy metal-detecting afternoon beside a Roman earthwork.
  *
  * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen},
- * {@code --seed=1234} to bury the same finds every time, {@code --no-headbob} to start with a steady view.
+ * {@code --seed=1234} for the same land every time, {@code --season=2} for another year's finds in it,
+ * {@code --no-headbob} to start with a steady view, {@code --show-finds} to mark every find while testing.
  */
 public class Main extends SimpleApplication {
     private static final Logger ENGINE_LOG = Logger.getLogger("com.jme3");
     private static final Logger ASSET_CONFIG_LOG = Logger.getLogger("com.jme3.asset.AssetConfig");
 
     private final long seed;
+    private final long season;
     private final boolean headBob;
+    private final boolean showFinds;
 
-    public Main(long seed, boolean headBob) {
+    public Main(long seed, long season, boolean headBob, boolean showFinds) {
         super(new AudioListenerState());
         this.seed = seed;
+        this.season = season;
         this.headBob = headBob;
+        this.showFinds = showFinds;
     }
 
     public static void main(String[] args) {
@@ -40,23 +45,24 @@ public class Main extends SimpleApplication {
         ASSET_CONFIG_LOG.setLevel(Level.SEVERE); // would mention the OGG loader we have no use for
 
         List<String> options = Arrays.asList(args);
-        Main app = new Main(seedFrom(args), !options.contains("--no-headbob"));
+        Main app = new Main(number(args, "--seed", System.nanoTime()), number(args, "--season", 1),
+                !options.contains("--no-headbob"), options.contains("--show-finds"));
         app.setSettings(windowSettings(options.contains("--fullscreen")));
         app.setShowSettings(false);
         app.start();
     }
 
-    private static long seedFrom(String[] args) {
+    private static long number(String[] args, String option, long otherwise) {
         for (String arg : args) {
-            if (arg.startsWith("--seed=")) {
+            if (arg.startsWith(option + "=")) {
                 try {
-                    return Long.parseLong(arg.substring("--seed=".length()));
+                    return Long.parseLong(arg.substring(option.length() + 1));
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("--seed needs a whole number, got: " + arg);
+                    throw new IllegalArgumentException(option + " needs a whole number, got: " + arg);
                 }
             }
         }
-        return System.nanoTime();
+        return otherwise;
     }
 
     private static AppSettings windowSettings(boolean fullscreen) {
@@ -95,7 +101,7 @@ public class Main extends SimpleApplication {
         renderManager.setPreferredLightMode(TechniqueDef.LightMode.SinglePass);
         renderManager.setSinglePassLightBatchSize(4);
         viewPort.setBackgroundColor(ColorRGBA.Black);
-        stateManager.attach(new LoadingState(seed, headBob));
+        stateManager.attach(new LoadingState(seed, season, headBob, showFinds));
     }
 
     @Override

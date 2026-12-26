@@ -58,6 +58,7 @@ public final class HudState extends BaseAppState {
     private String platePainted = "";
     private String hintPainted = "";
     private String promptPainted = "";
+    private String tallyPainted;
     private String hintText = WELCOME;
     private float hintTime = 14;
     private float cardAge = 99;
@@ -107,7 +108,6 @@ public final class HudState extends BaseAppState {
         cardAge = 0;
         paintCard();
         portrait.show(session.registry().encrusted(entry.specimen(), 1));
-        paintTally();
     }
 
     private void layout(Camera cam) {
@@ -116,7 +116,7 @@ public final class HudState extends BaseAppState {
         scale = Style.scale(cam);
         platePainted = "";
         hintPainted = "";
-        paintTally();
+        tallyPainted = null;
         dot.paint(14, 14, scale, g -> {
             g.setColor(new Color(40, 25, 10, 90));
             g.fill(new Ellipse2D.Float(2, 2, 10, 10));
@@ -159,7 +159,8 @@ public final class HudState extends BaseAppState {
         pause.setOpacity(paused ? 1 : 0);
         dot.setOpacity(mode.isPlaying() && !busy ? 0.85f : 0);
         plate.setOpacity(journal ? 0 : 1);
-        tally.setOpacity(journal ? 0 : 1);
+        updateTally();
+        tally.setOpacity(journal || tallyPainted.isEmpty() ? 0 : 1);
 
         updateRing(tpf, busy);
         updatePlate();
@@ -289,13 +290,17 @@ public final class HudState extends BaseAppState {
         Style.text(g, "DEPTH", dx, 103, small, Style.FADED);
     }
 
-    private void paintTally() {
-        int found = session.finds().entries().size();
-        int total = session.finds().total();
-        tally.paint(196, 66, scale, g -> {
-            Style.card(g, 196, 66, 0.88f);
-            Style.text(g, "Finds", 28, 40, Style.font(Font.ITALIC, 21), Style.FADED);
-            Style.right(g, found + " / " + total, 169, 40, Style.font(Font.BOLD, 23), Style.INK);
+    /** What has been learned so far, never how much there is to find. Absent until something is recognised. */
+    private void updateTally() {
+        String progress = session.finds().progress();
+        if (progress.equals(tallyPainted)) {
+            return;
+        }
+        tallyPainted = progress;
+        tally.paint(286, 66, scale, g -> {
+            Style.card(g, 286, 66, 0.88f);
+            Style.text(g, "Known", 28, 40, Style.font(Font.ITALIC, 21), Style.FADED);
+            Style.right(g, progress, 259, 40, Style.font(Font.BOLD, 21), Style.INK);
         });
         tally.at(width - tally.pixelWidth() - 18 * scale, height - tally.pixelHeight() - 14 * scale, 2);
     }
@@ -336,7 +341,6 @@ public final class HudState extends BaseAppState {
 
     private void paintCard() {
         ArtefactDefinition d = cardEntry.definition();
-        int count = session.finds().entries().size();
         card.paint(CARD_W, CARD_H, scale, g -> {
             Style.card(g, CARD_W, CARD_H, 0.95f);
             g.setColor(new Color(110, 78, 40, 34));
@@ -352,7 +356,7 @@ public final class HudState extends BaseAppState {
             g.fill(new Ellipse2D.Float(x, 114, 13, 13));
             Style.text(g, "Probably " + d.material().guess + ", " + cardEntry.roughWeight(), x + 21, 127, line, Style.INK);
             Style.text(g, "Needs cleaning at the bench", x, 157, Style.font(Font.ITALIC, 18), Style.RUST);
-            Style.text(g, (cardEntry.tidy() ? "A neat recovery" : "Dug up") + "  \u00b7  " + count + " / " + session.finds().total(),
+            Style.text(g, cardEntry.tidy() ? "A neat recovery" : "Found " + cardEntry.spot().label,
                     x, 184, Style.font(Font.ITALIC, 17), Style.FADED);
         });
     }

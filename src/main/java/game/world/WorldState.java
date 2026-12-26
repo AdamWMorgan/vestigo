@@ -20,7 +20,7 @@ public final class WorldState extends BaseAppState {
     private static final float SHADOW_RANGE = 95;
     private static final int SHADOW_SOFTNESS = 7;
 
-    private final Valley valley = new Valley();
+    private final Valley valley;
     private final Obstacles obstacles = new Obstacles();
     private final Node world = new Node("World");
     private final Vector3f coil = new Vector3f(0, -100, 0);
@@ -34,6 +34,10 @@ public final class WorldState extends BaseAppState {
     private DirectionalLightShadowFilter shadows;
     private boolean closeUp;
     private FilterPostProcessor atmosphere;
+
+    public WorldState(long seed) {
+        valley = new Valley(seed);
+    }
 
     @Override
     protected void initialize(Application app) {

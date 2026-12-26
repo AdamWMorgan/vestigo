@@ -197,14 +197,18 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         List<FindLog.Entry> entries = finds.entries();
         Style.text(g, "Field Journal", LIST_X + 6, 82, Style.font(Font.PLAIN, 46), Style.INK);
         Style.text(g, "River meadow, by the old fortress", LIST_X + 8, 112, Style.font(Font.ITALIC, 20), Style.FADED);
-        Style.right(g, entries.size() + " / " + finds.total(), LIST_X + LIST_W, 82, Style.font(Font.BOLD, 34), Style.INK);
-        int waiting = finds.uncleaned().size();
-        Style.right(g, waiting == 0 ? "recovered" : "recovered, " + waiting + " to clean", LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
+        int kinds = finds.kinds();
+        if (kinds > 0) {
+            Style.right(g, kinds + (kinds == 1 ? " kind" : " kinds"), LIST_X + LIST_W, 82, Style.font(Font.BOLD, 30), Style.INK);
+        }
+        String learned = kinds == 0 ? "nothing recognised yet"
+                : "recognised, from " + finds.eras() + (finds.eras() == 1 ? " era" : " eras");
+        Style.right(g, learned, LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, LIST_X, LIST_X + LIST_W, 134);
 
         if (entries.isEmpty()) {
             Style.paragraph(g, "Nothing yet. The meadow is quiet, the light is good, and somewhere under the turf "
-                    + "there are " + finds.total() + " things waiting to be noticed.", LIST_X + 8, 200, LIST_W - 30, 32, Style.font(Font.PLAIN, 22), Style.INK);
+                    + "there are things waiting to be noticed.", LIST_X + 8, 200, LIST_W - 30, 32, Style.font(Font.PLAIN, 22), Style.INK);
             Style.paragraph(g, "Try the earthwork at the end of the path first. Soldiers were always dropping things.",
                     RIGHT_X, 200, RIGHT_W - 20, 32, Style.font(Font.ITALIC, 22), Style.FADED);
         } else {

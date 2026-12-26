@@ -18,13 +18,17 @@ import game.world.WorldState;
 /** Shows a title card for the moment it takes to raise the valley, then starts everything else. */
 final class LoadingState extends BaseAppState {
     private final long seed;
+    private final long season;
     private final boolean headBob;
+    private final boolean showFinds;
     private PaintedPanel card;
     private int frames;
 
-    LoadingState(long seed, boolean headBob) {
+    LoadingState(long seed, long season, boolean headBob, boolean showFinds) {
         this.seed = seed;
+        this.season = season;
         this.headBob = headBob;
+        this.showFinds = showFinds;
     }
 
     @Override
@@ -43,15 +47,18 @@ final class LoadingState extends BaseAppState {
             AppStateManager states = getStateManager();
             // Order matters: each state may use the ones before it while initialising.
             states.attach(new ModeState());
-            states.attach(new WorldState());
+            states.attach(new WorldState(seed));
             states.attach(new AudioState());
-            states.attach(new GameSession(seed));
+            states.attach(new GameSession(seed, season));
             states.attach(new PlayerState(headBob));
             states.attach(new DetectorState());
             states.attach(new ExcavationState());
             states.attach(new BenchState()); // after the player: it takes over the camera
             states.attach(new HudState());
             states.attach(new JournalState());
+            if (showFinds) {
+                states.attach(new FindArrows());
+            }
         } else if (frames > 8) {
             card.setOpacity(card.getOpacity() - Math.min(tpf, 0.05f) * 0.9f);
             if (card.getOpacity() <= 0) {

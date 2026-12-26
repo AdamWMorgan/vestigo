@@ -56,6 +56,17 @@ public final class Valley {
 
     private static final int SEED = 4127;
 
+    private final SurveyZones zones;
+
+    /** The land itself never changes; the seed only decides what lies forgotten under the meadow. */
+    public Valley(long seed) {
+        zones = new SurveyZones(this, seed);
+    }
+
+    public SurveyZones zones() {
+        return zones;
+    }
+
     private static Vector2f v(float x, float z) {
         return new Vector2f(x, z);
     }
@@ -101,7 +112,7 @@ public final class Valley {
         return roundedBox(p.x, p.y, FORT_HALF_X, FORT_HALF_Z, 6);
     }
 
-    private static float roundedBox(float x, float z, float hx, float hz, float r) {
+    static float roundedBox(float x, float z, float hx, float hz, float r) {
         float qx = Math.abs(x) - hx + r;
         float qz = Math.abs(z) - hz + r;
         float ox = Math.max(qx, 0);
@@ -123,6 +134,7 @@ public final class Valley {
         h += 74 * (1 - FastMath.exp(-0.80f * (float) Math.pow(rise, 1.25))) * flank * (0.45f + 1.0f * broad);
 
         h += earthwork(x, z);
+        h += 0.10f * zones.trace(x, z);
 
         float track = trackDistance(x, z);
         h -= 0.07f * (1 - smooth(0.4f, 1.5f, track)) * smooth(5, 9, d);
@@ -215,6 +227,10 @@ public final class Valley {
         return cobbled(feet.x, feet.z) ? Surface.STONE : Surface.TURF;
     }
 
+    float barrackDistance(float x, float z) {
+        return barrack(toFort(x, z));
+    }
+
     private static float barrack(Vector2f p) {
         return roundedBox(p.x + 7, p.y + 3, 9, 4.2f, 0.6f);
     }
@@ -239,7 +255,7 @@ public final class Valley {
         float bank = streamDistance(x, z) - streamHalfWidth(z);
         h += 0.24f * (1 - smooth(1.5f, 6, bank));
         h += 0.22f * smooth(76, 87, Math.max(Math.abs(x), Math.abs(z)));
-        return h;
+        return h * (1 - 0.38f * zones.trace(x, z));
     }
 
     public Tint grassTint(float x, float z) {
@@ -251,6 +267,10 @@ public final class Valley {
         float dry = smooth(0.52f, 0.80f, fbm(x * 0.09f + 40, z * 0.09f, 2, SEED + 61)) * 0.55f;
         dry = Math.max(dry, 0.55f * FastMath.exp(-sq(fortDistance(x, z) / 1.8f)));
         float lush = 1 - smooth(2, 14, streamDistance(x, z));
-        return t.mix(straw, dry * (1 - lush)).mix(Tint.hex(0x467540), lush * 0.6f);
+        t = t.mix(straw, dry * (1 - lush)).mix(Tint.hex(0x467540), lush * 0.6f);
+        float trace = zones.trace(x, z);
+        // Greener than whatever grass is around it, or it would vanish wherever the meadow is mossy.
+        Tint green = new Tint(t.r() * 0.56f, t.g() * 0.75f, t.b() * 0.70f);
+        return trace >= 0 ? t.mix(Tint.hex(0xB9AC6C), 0.55f * trace) : t.mix(green, -0.62f * trace);
     }
 }
