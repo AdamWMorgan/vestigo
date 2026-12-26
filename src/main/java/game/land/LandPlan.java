@@ -2,6 +2,7 @@ package game.land;
 
 import com.jme3.math.Vector2f;
 import game.artefact.ArtefactCatalog;
+import game.artefact.Feature;
 import game.trench.Layer;
 import game.world.SurveyZones;
 import game.world.TrenchSite;
@@ -53,7 +54,7 @@ public final class LandPlan {
         return parts.stream().filter(p -> p.id().equals(id)).findFirst().orElse(null);
     }
 
-    /** Whatever a trench here cuts through at the bottom. */
+    /** Whatever a trench here cuts through on its way to the clay. */
     public List<Part> in(TrenchSite trench) {
         List<Part> cut = new ArrayList<>(parts.stream().filter(p -> p.area(trench) >= Math.min(SLIVER, SLIVER_SHARE * trench.area())).toList());
         cut.removeIf(p -> !kept.contains(p) && kept.stream().anyMatch(k -> clash(p, k, trench)));
@@ -61,6 +62,9 @@ public final class LandPlan {
     }
 
     private static boolean clash(Part a, Part b, TrenchSite trench) {
+        if (a.feature() == Feature.RAMPART || a.feature() == Feature.RUBBLE) {
+            return false; // anything can lie under those
+        }
         for (float s = -trench.halfX(); s <= trench.halfX(); s += 0.2f) {
             for (float t = -trench.halfZ(); t <= trench.halfZ(); t += 0.2f) {
                 Vector2f p = trench.toWorld(s, t);

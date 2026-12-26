@@ -36,6 +36,8 @@ public final class Vision {
     /** Two things of one sort nearer than this are one thing. */
     private static final float APART = 2.6f;
     private static final float HEARTHSIDE = 9;
+    /** Anything deeper than this from front to back has to mind the slope across it as well. */
+    private static final float BROAD = 0.6f;
 
     /**
      * One model in its place.
@@ -130,6 +132,11 @@ public final class Vision {
             Vector2f b = seen.at((i + 1) * bay);
             Vector2f mid = a.add(b).multLocal(0.5f);
             float low = Math.min(ground.height(mid.x, mid.y), Math.min(ground.height(a.x, a.y), ground.height(b.x, b.y))) - 0.10f;
+            float turn = FastMath.atan2(a.y - b.y, b.x - a.x);
+            for (int side = -1; piece.depth() > BROAD && side <= 1; side += 2) { // the ground may fall away under one side of it
+                float out = side * piece.depth() / 2;
+                low = Math.min(low, ground.height(mid.x + out * FastMath.sin(turn), mid.y + out * FastMath.cos(turn)) - 0.10f);
+            }
             float top = piece.height() + ground.height(mid.x, mid.y);
             if (r.level()) {
                 float[] level = levels.get(building(seen.part));

@@ -22,16 +22,26 @@ public enum Feature {
                     + "ruts into it, just as far apart as you would expect."),
     DITCH("Silted Ditch", "an old ditch", "", 0, 0, 0,
             "A dark stripe across the yellow clay. It silted up a little every winter, with leaves, mud and "
-                    + "whatever fell in, until only the soil remembered it.");
+                    + "whatever fell in, until only the soil remembered it."),
+    FACING("Rampart Wall", "the front of a rampart", "rampart_facing", 0.90f, 0.36f, 0.24f,
+            "Big squared blocks, set to face anyone coming up the hill. Only the front was ever stone. Perhaps "
+                    + "whoever built it reckoned nobody would see the back."),
+    RAMPART("Turf Rampart", "a turf rampart", "", 0, 0, 0,
+            "Turves cut from the meadow and stacked like bricks, grass side down, with clay thrown in between. You can still "
+                    + "count them. Perhaps somebody's back ached for a week."),
+    RUBBLE("Fallen Stones", "a spread of fallen stones", "", 0, 0, 0,
+            "Stones off the old wall, sunk in where they landed. Every few winters another one goes. Perhaps somebody "
+                    + "always meant to put them back.");
 
     public final String label;
     /** e.g. "a hearth", for the middle of a sentence. */
     public final String phrase;
-    /** Looked up by {@link AssetRegistry}. Empty for a ditch, which is only soil of another colour. */
+    /** Looked up by {@link AssetRegistry}. Empty for a ditch, a rampart or rubble, which a trowel only meets as other soil. */
     public final String meshKey;
     /**
-     * Half the length and width of its model in metres, and how far it stands above the clay. Walls, floors
-     * and roads can be any size: the model is laid end to end, or side by side, to fill them.
+     * Half the length and width of its model in metres, and how high one course of it is. Walls, floors
+     * and roads can be any size: the model is laid end to end, or side by side, to fill them, and one on
+     * another where a wall still stands.
      */
     public final float halfX;
     public final float halfZ;

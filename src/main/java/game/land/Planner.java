@@ -20,8 +20,10 @@ import game.world.Valley;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.stream.IntStream;
 
@@ -50,6 +52,29 @@ final class Planner {
     private static final int MOST_SHERDS = 5;
     /** How far the pieces of one pot have travelled from each other, as a radius in metres. */
     private static final float STREWN = 1.2f;
+
+    // --- tuning: how deep things lie, in centimetres. The plainer something shows, the shallower it is -------------
+    /** Where people walked in Roman times. Roads lie on it, and ditches were cut down from it. */
+    private static final int OLD_GROUND = 68;
+    /** What the later soil has yet to cover: from here to here for each, before its own dice. */
+    private static final int[] TURF_CORE = {10, 14};
+    private static final int[] LIFTS_THE_TURF = {10, 19};
+    private static final int[] FACED = {18, 26};
+    private static final int[] GATE_TOWER = {24, 32};
+    private static final int[] PALE_IN_THE_GRASS = {24, 32};
+    private static final int[] ONLY_A_FEW_STONES = {28, 38};
+    private static final int[] INNER_WALL = {34, 46};
+    private static final int[] BARN = {40, 52};
+    private static final int[] OLDER_WALL = {44, 56};
+
+    // --- tuning: where small things end up -------------------------------------------------------------------------
+    /** Share of what the plough turns up that is older than the plough, and how much of that is Roman. */
+    private static final float DRAGGED_UP = 0.17f;
+    private static final float DRAGGED_FROM_ROME = 0.55f;
+    /** Chance that a small thing gathers where people were busy, if that is within reach, and in the well-stirred topsoil. */
+    private static final float GATHERS = 0.65f;
+    private static final float GATHERS_STIRRED = 0.25f;
+    private static final float WITHIN_REACH = 2.6f;
 
     /** Half the thickness of a wall. */
     private static final float WALL = Feature.WALL.halfZ;
@@ -96,6 +121,7 @@ final class Planner {
                 default -> throw new IllegalStateException("Nobody has planned " + a.name());
             }
         }
+        hall();
     }
 
     List<Part> parts() {
@@ -229,7 +255,28 @@ final class Planner {
         }
     }
 
-    /** All the way round but for the causeway at the gate, with ovens dug into its outer lip, away from the thatch. */
+    /** Under the broken column and the loose blocks east of the barracks. Hardly a line of it shows. */
+    private void hall() {
+        place = "Old hall";
+        rnd = dice(place);
+        Vector2f middle = valley.fromFort(16, -1.5f);
+        Vector2f south = valley.fromFort(16, -0.5f);
+        frame = new TrenchSite(place, middle.x, middle.y, FastMath.atan2(middle.y - south.y, south.x - middle.x)); // its front looks west
+        float hx = 10.5f;
+        float hz = 5;
+        shell(hx, hz);
+        float cross = between(-2, 4);
+        wall("wall.cross1", cross, -hz + WALL, cross, hz - WALL);
+        floor("floor.room0", -hx, -hz, cross, hz);
+        if (chance(FLOORED)) {
+            floor("floor.room1", cross, -hz, hx, hz);
+        }
+    }
+
+    /**
+     * All the way round but for the causeway at the gate, with ovens dug into its outer lip, away from the thatch.
+     * What came out of it went into the bank behind: turf and clay, with a stone front that meets the gate towers.
+     */
     private void fortDitch() {
         float out = 4.1f;
         ditch("ditch", outline(Valley.FORT_HALF_X + out, Valley.FORT_HALF_Z + out, 6 + out, 1, 2.9f, false), 1);
@@ -238,6 +285,11 @@ final class Planner {
         for (int i = 0; i < ovens; i++) {
             along("oven" + i, lip, (i + between(0.15f, 0.85f)) / ovens, 0, chance(0.6f) ? Feature.KILN : Feature.HEARTH);
         }
+        float back = -0.45f;
+        parts.add(part("rampart", Feature.RAMPART, outline(Valley.FORT_HALF_X + back, Valley.FORT_HALF_Z + back, 6 + back, 1, 2.44f, false), 1.65f));
+        float front = 1.55f;
+        parts.add(part("facing", Feature.FACING, outline(Valley.FORT_HALF_X + front, Valley.FORT_HALF_Z + front, 6 + front, 1, 2.44f, false),
+                Feature.FACING.halfZ));
     }
 
     /** A footing under every stretch that stands, a ditch along its south side and scraps of an older wall to the north. */
@@ -257,6 +309,7 @@ final class Planner {
                 }
             }
             ditch("ditch." + run, dug, 0.45f);
+            parts.add(part("rubble." + run, Feature.RUBBLE, List.of(line), 1.9f));
             for (int i = 0; i < 2; i++) {
                 if (chance(0.5f)) { // shelter from the wind
                     along("fire." + run + i, Arrays.asList(line), 0.5f * i + between(0.1f, 0.4f), 3.5f, chance(0.6f) ? Feature.HEARTH : Feature.KILN);
@@ -272,8 +325,34 @@ final class Planner {
     }
 
     private Part part(String name, Feature feature, List<Vector2f> line, float half) {
-        int depth = Math.round(100 * (TrenchWorks.LAYERS * TrenchWorks.LAYER_DEPTH - feature.rise)) + 3;
-        return new Part(place + "/" + name, place, feature, Era.ROMAN, depth, List.copyOf(line), half);
+        SplittableRandom own = dice(place + "/" + name + "/depth"); // so that no depth moves anything else
+        int foot = TrenchWorks.CLAY - Math.round(100 * feature.rise);
+        int top = switch (feature) {
+            case RAMPART -> from(TURF_CORE, own);
+            case FACING -> from(FACED, own);
+            case RUBBLE -> 5;
+            case WALL -> from(wallTop(name), own);
+            case ROAD -> place.equals("Gate road") ? OLD_GROUND - 10 : OLD_GROUND - own.nextInt(5); // loose cobbles still work up from the first
+            // A ditch silts up to where the turf over it lies now: the deeper the dip, the nearer it comes.
+            case DITCH -> place.equals("Earthwork ditch") ? OLD_GROUND - 40 : place.startsWith("Hidden") ? OLD_GROUND - 8 + own.nextInt(6) : OLD_GROUND;
+            case FLOOR, MOSAIC, HEARTH, KILN -> foot;
+        };
+        int base = feature == Feature.RUBBLE ? TrenchWorks.bottom(0) : feature == Feature.RAMPART ? OLD_GROUND : TrenchWorks.CLAY;
+        return new Part(place + "/" + name, place, feature, Era.ROMAN, top, base, List.copyOf(line), half);
+    }
+
+    private int[] wallTop(String name) {
+        return switch (place) {
+            case "Barrack footings" -> LIFTS_THE_TURF;
+            case "Gate road" -> GATE_TOWER;
+            case "Old hall" -> ONLY_A_FEW_STONES;
+            case "Old field wall" -> name.startsWith("older") ? OLDER_WALL : new int[] {5, 8}; // the foot of the one still standing
+            default -> name.startsWith("barn") ? BARN : name.contains("cross") || name.contains("corridor") ? INNER_WALL : PALE_IN_THE_GRASS;
+        };
+    }
+
+    private static int from(int[] range, SplittableRandom dice) {
+        return range[0] + dice.nextInt(range[1] - range[0] + 1);
     }
 
     private void band(String name, Feature feature, float ax, float az, float bx, float bz, float half) {
@@ -362,7 +441,7 @@ final class Planner {
 
     /** Small things and broken pots wherever people lived or passed, spread evenly but never in rows. */
     List<Deposit> deposits(List<Part> built) {
-        List<Part> solid = built.stream().filter(p -> p.feature() != Feature.DITCH && p.feature() != Feature.FLOOR && p.feature() != Feature.ROAD).toList();
+        List<Part> solid = built.stream().filter(p -> EnumSet.of(Feature.WALL, Feature.MOSAIC, Feature.HEARTH, Feature.KILN).contains(p.feature())).toList();
         List<Deposit> all = new ArrayList<>();
         for (Layer layer : Layer.values()) {
             int cells = (int) (ACROSS / FIND_GRID);
@@ -378,7 +457,79 @@ final class Planner {
                 }
             }
         }
+        all.replaceAll(d -> settle(d, built.stream().filter(p -> p.distance(d.x(), d.z()) < WITHIN_REACH).toList()));
         return all;
+    }
+
+    /**
+     * Lets something dropped come to rest: by a fire, in a ditch, along a road or at the gate, but never inside a
+     * wall or under a floor nobody has broken. Its id stays, whatever becomes of it.
+     */
+    private Deposit settle(Deposit d, List<Part> near) {
+        SplittableRandom dice = dice(d.id() + "/settled");
+        boolean sherd = !d.group().isEmpty(); // the pieces of one pot stay together
+        boolean stirred = d.layer() == Layer.TOPSOIL;
+        Specimen specimen = d.specimen();
+        double older = dice.nextDouble();
+        Era era = dice.nextDouble() < DRAGGED_FROM_ROME ? Era.ROMAN : Era.MEDIEVAL;
+        long draw = dice.nextLong();
+        if (stirred && !sherd && older < DRAGGED_UP) {
+            specimen = Specimen.of(catalog.draw(Set.of(era), new Random(draw)), specimen.grain(), 0);
+        }
+        Vector2f dropped = new Vector2f(d.x(), d.z());
+        List<Part> busy = near.stream().filter(p -> isBusy(p, dropped)).toList();
+        boolean gathers = dice.nextDouble() < (stirred ? GATHERS_STIRRED : GATHERS) && !sherd && !busy.isEmpty();
+        Vector2f rest = null;
+        for (int i = 0; i < 60 && rest == null; i++) { // spiralling out, so that it goes no further than it must
+            float turn = 2.4f * i + (float) (d.x() * 7.1 + d.z() * 3.7);
+            float out = WITHIN_REACH * FastMath.sqrt(i / 60f);
+            Vector2f p = new Vector2f(d.x() + out * FastMath.cos(turn), d.z() + out * FastMath.sin(turn));
+            Anomaly a = zones.anomalyAt(p.x, p.y);
+            if (a != null && d.id().startsWith(TrenchSites.key(zones, a) + "/") && near.stream().noneMatch(s -> isInTheWay(s, p))
+                    && (!gathers || busy.stream().anyMatch(b -> isBusy(b, p) && isBeside(b, p)))) {
+                rest = p;
+            }
+            if (rest == null && i == 59 && gathers) { // nowhere to gather after all
+                gathers = false;
+                i = -1;
+            }
+        }
+        Vector2f at = rest == null ? dropped : rest;
+        int depth = d.depthCm();
+        if (!stirred && near.stream().anyMatch(p -> p.feature() == Feature.DITCH && p.covers(at.x, at.y))) { // the first in lies lowest
+            depth = d.layer() == Layer.ROMAN ? 68 + dice.nextInt(12) : 38 + dice.nextInt(16);
+        }
+        for (Part p : near) {
+            if ((p.feature() == Feature.FLOOR || p.feature() == Feature.ROAD || p.feature() == Feature.MOSAIC) && p.distance(at.x, at.y) < 0.05f) {
+                depth = Math.min(depth, p.depthCm() - 1 - dice.nextInt(p.feature() == Feature.ROAD ? 2 : 8)); // dropped on it, not under it
+            }
+        }
+        return new Deposit(d.id(), d.group(), specimen, d.layer(), at.x, at.y, Math.max(depth, d.layer() == Layer.ROMAN ? TrenchWorks.bottom(1) : depth));
+    }
+
+    /** Where people sat, dumped things, walked, or stood about waiting. */
+    private static boolean isBusy(Part p, Vector2f at) {
+        return switch (p.feature()) {
+            case HEARTH, KILN, DITCH, ROAD -> true;
+            case WALL -> p.place().equals("Gate road");
+            default -> false;
+        } && p.distance(at.x, at.y) < WITHIN_REACH;
+    }
+
+    private static boolean isBeside(Part busy, Vector2f at) {
+        float d = busy.distance(at.x, at.y);
+        return switch (busy.feature()) {
+            case DITCH -> d < 0.05f;
+            case ROAD -> Math.abs(d) < 0.35f;
+            default -> d < 0.8f;
+        };
+    }
+
+    private static boolean isInTheWay(Part p, Vector2f at) {
+        return switch (p.feature()) {
+            case WALL, FACING, RAMPART, HEARTH, KILN -> p.distance(at.x, at.y) < 0.10f;
+            default -> false;
+        };
     }
 
     private void small(Layer layer, int i, int j, List<Part> solid, List<Deposit> all) {

@@ -123,7 +123,7 @@ public final class TrenchSites {
                 if (obstacles.blocks(p.x, p.y, 0.56f)) { // enough to walk between a trench and a wall
                     return valley.wallDistance(p.x, p.y) < 1.2f ? Trouble.WALL : Trouble.CLUTTER;
                 }
-                float y = ground.height(p.x, p.y);
+                float y = ground.height(p.x, p.y) - valley.earthwork(p.x, p.y); // the old bank will hold: it is what they are digging
                 low = Math.min(low, y);
                 high = Math.max(high, y);
             }

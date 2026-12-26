@@ -7,32 +7,43 @@ import game.artefact.Feature;
 import game.world.TrenchSite;
 import game.world.Valley;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * One thing somebody built or dug, lying where they left it: a band of even width along a line. A wall,
- * floor or hearth has a straight line and square ends; a ditch may bend.
+ * floor or hearth has a straight line and square ends; a ditch or a rampart may bend.
  *
  * @param id      never changes for one seed, e.g. {@code Hidden 2/wall.north}
  * @param place   the anomaly it belongs to, see {@link game.world.TrenchSites#key}
- * @param depthCm how far down its top lies
+ * @param depthCm how far below the turf its top lies
+ * @param baseCm  and its foot; {@link game.world.TrenchWorks#CLAY} for whatever goes down to the clay or into it
  * @param line    its middle, in world x and z
  * @param half    half its width in metres
  */
-public record Part(String id, String place, Feature feature, Era era, int depthCm, List<Vector2f> line, float half) {
+public record Part(String id, String place, Feature feature, Era era, int depthCm, int baseCm, List<Vector2f> line, float half) {
     /** Metres between the points at which areas are measured. */
     private static final float STEP = 0.10f;
 
     /** Signed distance to its edge in metres; negative inside. */
     public float distance(float x, float z) {
         if (line.size() > 2) {
-            return Valley.polylineDistance(line.toArray(Vector2f[]::new), x, z) - half;
+            float d = Valley.polylineDistance(line.toArray(Vector2f[]::new), x, z) - half;
+            return feature == Feature.DITCH ? d : Math.max(d, Math.max(past(line.get(0), line.get(1), x, z),
+                    past(line.get(line.size() - 1), line.get(line.size() - 2), x, z)));
         }
         TrenchSite frame = frame();
         Vector2f p = frame.toLocal(x, z);
         float qx = Math.abs(p.x) - length() / 2;
         float qz = Math.abs(p.y) - half;
         return FastMath.sqrt(FastMath.sqr(Math.max(qx, 0)) + FastMath.sqr(Math.max(qz, 0))) + Math.min(Math.max(qx, qz), 0);
+    }
+
+    /** How far beyond one end this spot is, if it is near that end: a ditch is dug round, but anything built stops square. */
+    private float past(Vector2f end, Vector2f before, float x, float z) {
+        Vector2f out = end.subtract(before).normalizeLocal();
+        Vector2f from = new Vector2f(x, z).subtractLocal(end);
+        return from.length() < 2 * half ? from.dot(out) : -Float.MAX_VALUE;
     }
 
     public boolean covers(float x, float z) {
@@ -56,6 +67,18 @@ public record Part(String id, String place, Feature feature, Era era, int depthC
         Vector2f a = line.get(0);
         Vector2f b = line.get(line.size() - 1);
         return new TrenchSite(place, (a.x + b.x) / 2, (a.y + b.y) / 2, FastMath.atan2(a.y - b.y, b.x - a.x));
+    }
+
+    /** Each straight stretch of it, as long and wide as it is and a hair more where it bends. */
+    public List<TrenchSite> stretches() {
+        List<TrenchSite> all = new ArrayList<>();
+        for (int i = 0; i + 1 < line.size(); i++) {
+            Vector2f a = line.get(i);
+            Vector2f b = line.get(i + 1);
+            float lap = line.size() > 2 ? 0.05f : 0;
+            all.add(new TrenchSite(place, (a.x + b.x) / 2, (a.y + b.y) / 2, FastMath.atan2(a.y - b.y, b.x - a.x), a.distance(b) / 2 + lap, half));
+        }
+        return all;
     }
 
     /** Which way it runs at the point nearest to this one, as a yaw. */

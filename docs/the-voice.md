@@ -427,3 +427,16 @@ Inside is a ring-pull, wrapped in a page from a notebook. There are two people's
 - **The first hand:** Told you. Mostly picnics. M.
 - **Under it, in the ink you know:** Went down first thing, and it was this. Laughed until the farmer looked over. I've put it back where M. hid it. Somebody else should have a turn.
 - **Under the name:** Left by whoever had the notebook first, some time before you
+
+## 13. The fort's bank and the field wall
+
+Three new things a trench can uncover. They are in `game.artefact.Feature` with the others.
+
+#### Rampart Wall
+Big squared blocks, set to face anyone coming up the hill. Only the front was ever stone. Perhaps whoever built it reckoned nobody would see the back.
+
+#### Turf Rampart
+Turves cut from the meadow and stacked like bricks, grass side down, with clay thrown in between. You can still count them. Perhaps somebody's back ached for a week.
+
+#### Fallen Stones
+Stones off the old wall, sunk in where they landed. Every few winters another one goes. Perhaps somebody always meant to put them back.

@@ -24,6 +24,8 @@ final class Clip {
                 clip(g, site, margin);
             }
         });
+        // Measuring it settled its lights as well, and in a trench just back from a save there are none above it yet.
+        model.forceRefresh(true, true, true);
     }
 
     private static void clip(Geometry g, TrenchSite site, float margin) {

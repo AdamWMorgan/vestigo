@@ -22,6 +22,7 @@ import game.trench.Trench;
 import game.ui.HudState;
 import game.world.Excavations;
 import game.world.TrenchSite;
+import game.world.TrenchWorks;
 import game.world.WorldState;
 
 import java.util.ArrayList;
@@ -151,7 +152,7 @@ public final class SaveState extends BaseAppState {
         TrenchSite axes = new TrenchSite("", d.x(), d.z(), d.yaw());
         float halfX = Math.max(d.feature().halfX, 0.68f);
         float halfZ = Math.max(d.feature().halfZ, 0.36f);
-        return new Part(d.part(), d.trenches().get(0), d.feature(), Era.ROMAN, d.depthCm(),
+        return new Part(d.part(), d.trenches().get(0), d.feature(), Era.ROMAN, d.depthCm(), TrenchWorks.CLAY,
                 List.of(axes.toWorld(-halfX, 0), axes.toWorld(halfX, 0)), halfZ);
     }
 

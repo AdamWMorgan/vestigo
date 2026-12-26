@@ -1,6 +1,7 @@
 package game.trench;
 
 import game.artefact.Era;
+import game.world.TrenchWorks;
 
 import java.util.Set;
 
@@ -23,12 +24,13 @@ public enum Layer {
         this.eras = eras;
     }
 
-    static Layer of(Era era) {
+    /** The one that lies this many centimetres down. */
+    public static Layer at(int depthCm) {
         for (Layer layer : values()) {
-            if (layer.eras.contains(era)) {
+            if (depthCm < TrenchWorks.bottom(layer.ordinal())) {
                 return layer;
             }
         }
-        throw new IllegalArgumentException("No layer holds " + era);
+        return ROMAN;
     }
 }

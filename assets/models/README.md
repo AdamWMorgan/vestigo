@@ -105,8 +105,9 @@ Model these lying flat as they would in the ground, with +Y up and the long side
 | `wall_footing` | Foot of a wall, laid end to end | 3.7 x 0.7 m |
 | `floor` | One square of stone floor, laid side by side | 1 x 1 m |
 | `road` | One square of cobbled road, laid side by side | 1 x 1 m |
+| `rampart_facing` | Stone front of the rampart, laid end to end | 1.8 x 0.72 m |
 
-The last three are repeated to fill walls, floors and roads of any size, stretched a little to fit, so keep their edges plain and straight.
+The last four are repeated to fill walls, floors and roads of any size, stretched a little to fit, so keep their edges plain and straight.
 
 ## The valley long ago
 
@@ -126,6 +127,8 @@ Pieces of a building are laid end to end and stretched to fit exactly, so keep t
 | `roman_tower_wall` | One bay of a gate tower | 1.2 x 4.6 x 0.72 m |
 | `roman_field_wall` | One length of drystone wall | 1.3 x 1.05 x 0.58 m |
 | `roman_hurdle` | One woven hurdle | 1.4 x 1.05 x 0.12 m |
+| `roman_rampart_face` | One length of the rampart's stone front | 1.9 x 3.1 x 0.72 m |
+| `roman_rampart` | One length of the turf bank behind it | 1.9 x 1.75 x 3.3 m |
 
 The rest stand alone and keep their proportions:
 

@@ -92,19 +92,23 @@ final class EstateMap {
     private static final int NAMED_AT = 3;
 
     /** Metres between survey readings. */
-    private static final float PULSE = 0.35f;
+    private static final float PULSE = 0.25f;
+    /** Metres over which the edge of something fades out: a stone wall just under the turf, and anything far below it. */
+    private static final float CRISP = 0.12f;
+    private static final float SOFT = 0.85f;
 
     private static final float CLOSEST = 6;
 
     private static final Color WATER = new Color(0x7F9AA0);
     private static final Color SEPIA = new Color(0x6A3A20);
     /** Floors and ditches first, so that walls and hearths are drawn over them. */
-    private static final Comparator<Part> BOTTOM_UP = Comparator.comparing(p -> List.of(Feature.DITCH, Feature.ROAD, Feature.FLOOR, Feature.WALL)
-            .indexOf(p.feature()) & 0xFF);
+    private static final Comparator<Part> BOTTOM_UP = Comparator.comparing(p -> List.of(Feature.RUBBLE, Feature.RAMPART, Feature.DITCH, Feature.ROAD,
+            Feature.FLOOR, Feature.FACING, Feature.WALL).indexOf(p.feature()) & 0xFF);
     /** Colours nothing else on the map has, for test runs. */
     private static final Map<Feature, Color> TESTING = Map.of(Feature.WALL, new Color(0xD01F1F), Feature.FLOOR, new Color(0xF2C230),
             Feature.ROAD, new Color(0x8D8D8D), Feature.DITCH, new Color(0x2F62C9), Feature.MOSAIC, new Color(0xC53BC0),
-            Feature.HEARTH, new Color(0xFF7A00), Feature.KILN, new Color(0x7A2BE0));
+            Feature.HEARTH, new Color(0xFF7A00), Feature.KILN, new Color(0x7A2BE0), Feature.RAMPART, new Color(0xA9C27A),
+            Feature.FACING, new Color(0x7A1010), Feature.RUBBLE, new Color(0xE3C9B4));
     private static final Color[] DOTS = {new Color(0x2E8B3A), new Color(0x17AFAF), new Color(0x101010)};
 
     private final Valley valley;
@@ -381,7 +385,7 @@ final class EstateMap {
     private BufferedImage fly(List<Part> parts) {
         int w = Math.round(ACROSS / PULSE);
         int h = Math.round(DOWN / PULSE);
-        int rim = 30;
+        int rim = 42;
         double[][] sums = new double[h + 2 * rim + 1][w + 2 * rim + 1]; // everything north-west of each corner
         for (int j = 0; j < h + 2 * rim; j++) {
             for (int i = 0; i < w + 2 * rim; i++) {
@@ -390,7 +394,7 @@ final class EstateMap {
             }
         }
         // Height above the surroundings, slightly blurred: the hills drop out and small bumps remain.
-        int reach = 2;
+        int reach = 3;
         float[][] ground = new float[h + 2 * reach][w + 2 * reach];
         for (int j = 0; j < ground.length; j++) {
             for (int i = 0; i < ground[j].length; i++) {
@@ -412,7 +416,7 @@ final class EstateMap {
                 float x = WEST + (i + 0.5f) * PULSE;
                 float z = NORTH + (j + 0.5f) * PULSE;
                 float grain = 0.05f * (hash(i, j, 641) - 0.5f);
-                float shade = 0.20f - lit * 1.25f + 0.40f * doubt(traces, i, j, x, z) + grain;
+                float shade = 0.20f - lit * 1.25f + 0.40f * traces[j][i] + grain;
                 image.setRGB(i, j, shade > 0
                         ? Math.round(255 * Math.min(0.80f, shade)) << 24 | 0x3E3428
                         : Math.round(255 * Math.min(0.65f, -shade)) << 24 | 0xFFF8E4);
@@ -430,78 +434,62 @@ final class EstateMap {
     /** How strongly each kind of thing shows through the turf. */
     private static float strength(Feature f) {
         return switch (f) {
-            case WALL -> 1;
-            case MOSAIC, HEARTH, KILN -> 0.9f;
-            case DITCH -> 0.8f;
-            case ROAD -> 0.55f;
-            case FLOOR -> 0.35f;
+            case WALL, FACING -> 1;
+            case MOSAIC, HEARTH, KILN -> 0.95f;
+            case DITCH -> 0.9f;
+            case ROAD -> 0.7f;
+            case FLOOR -> 0.45f;
+            case RAMPART, RUBBLE -> 0.3f;
         };
     }
 
-    /** What is really down there, blurred by a metre or so of soil, with a wide faint halo of disturbed ground. */
+    /** How sharply it does: stone more than soil, and the nearer the turf the sharper. 0 = crisp, 1 = as soft as anything gets. */
+    private static float softness(Part p) {
+        float deep = smooth(12, 62, p.depthCm());
+        return switch (p.feature()) {
+            case DITCH, RAMPART, RUBBLE -> 0.45f + 0.55f * deep;
+            default -> deep;
+        };
+    }
+
+    /**
+     * What is really down there, and exactly where: 0 to 1. All the doubt is in how blurred it is, how faint, and
+     * which stretches of it the readings have missed.
+     */
     private static float[][] traces(List<Part> parts, int w, int h) {
-        int rim = 10;
-        float[][] buried = new float[h + 2 * rim][w + 2 * rim];
+        float[][] traces = new float[h][w];
         for (Part p : parts) {
-            float strength = strength(p.feature());
+            float soft = softness(p);
+            float blur = lerp(CRISP, SOFT, soft);
+            float strength = strength(p.feature()) * lerp(1, 0.55f, soft);
             float west = Float.MAX_VALUE;
             float north = Float.MAX_VALUE;
             float east = -Float.MAX_VALUE;
             float south = -Float.MAX_VALUE;
             for (Vector2f at : p.line()) {
-                west = Math.min(west, at.x - p.half());
-                east = Math.max(east, at.x + p.half());
-                north = Math.min(north, at.y - p.half());
-                south = Math.max(south, at.y + p.half());
+                west = Math.min(west, at.x);
+                east = Math.max(east, at.x);
+                north = Math.min(north, at.y);
+                south = Math.max(south, at.y);
             }
-            int toJ = Math.min(buried.length - 1, (int) ((south - NORTH) / PULSE) + rim + 1);
-            int toI = Math.min(buried[0].length - 1, (int) ((east - WEST) / PULSE) + rim + 1);
-            for (int j = Math.max(0, (int) ((north - NORTH) / PULSE) + rim - 1); j <= toJ; j++) {
-                for (int i = Math.max(0, (int) ((west - WEST) / PULSE) + rim - 1); i <= toI; i++) {
-                    if (buried[j][i] < strength && p.distance(WEST + (i - rim + 0.5f) * PULSE, NORTH + (j - rim + 0.5f) * PULSE) < PULSE / 2) {
-                        buried[j][i] = strength;
+            float reach = p.half() + blur;
+            int toJ = Math.min(h - 1, (int) ((south + reach - NORTH) / PULSE) + 1);
+            int toI = Math.min(w - 1, (int) ((east + reach - WEST) / PULSE) + 1);
+            for (int j = Math.max(0, (int) ((north - reach - NORTH) / PULSE) - 1); j <= toJ; j++) {
+                for (int i = Math.max(0, (int) ((west - reach - WEST) / PULSE) - 1); i <= toI; i++) {
+                    float x = WEST + (i + 0.5f) * PULSE;
+                    float z = NORTH + (j + 0.5f) * PULSE;
+                    float d = p.distance(x, z);
+                    if (d < blur) {
+                        float missed = smooth(0.3f, 0.65f, fbm(x * 0.15f, z * 0.15f, 3, 637));
+                        float speckled = p.feature() == Feature.RUBBLE ? 0.5f + hash(i / 2, j / 2, 641) : 1;
+                        float shows = strength * speckled * (1 - smooth(-blur, blur, d)) * lerp(lerp(0.65f, 0.05f, Math.min(1, 1.6f * soft)), 1, missed);
+                        traces[j][i] = Math.max(traces[j][i], shows);
                     }
                 }
             }
         }
-        double[][] near = sums(blurred(buried, 1));
-        double[][] sums = sums(buried);
-        float[][] traces = new float[h][w];
-        for (int j = 0; j < h; j++) {
-            for (int i = 0; i < w; i++) {
-                traces[j][i] = Math.min(1, 1.45f * mean(near, i + rim, j + rim, 1) + 0.55f * mean(sums, i + rim, j + rim, 7));
-            }
-        }
         return traces;
-    }
-
-    private static double[][] sums(float[][] of) {
-        double[][] sums = new double[of.length + 1][of[0].length + 1];
-        for (int j = 0; j < of.length; j++) {
-            for (int i = 0; i < of[0].length; i++) {
-                sums[j + 1][i + 1] = of[j][i] + sums[j][i + 1] + sums[j + 1][i] - sums[j][i];
-            }
-        }
-        return sums;
-    }
-
-    private static float[][] blurred(float[][] of, int r) {
-        double[][] sums = sums(of);
-        float[][] soft = new float[of.length][of[0].length];
-        for (int j = r; j < of.length - r; j++) {
-            for (int i = r; i < of[0].length - r; i++) {
-                soft[j][i] = mean(sums, i, j, r);
-            }
-        }
-        return soft;
-    }
-
-    /** 0..1: a soft smudge where something is, its edges wandering by a metre and whole stretches of it lost. */
-    private static float doubt(float[][] traces, int i, int j, float x, float z) {
-        int di = Math.round((fbm(x * 0.16f, z * 0.16f, 2, 631) - 0.5f) * 5 / PULSE);
-        int dj = Math.round((fbm(x * 0.16f, z * 0.16f, 2, 633) - 0.5f) * 5 / PULSE);
-        float trace = traces[Math.max(0, Math.min(traces.length - 1, j + dj))][Math.max(0, Math.min(traces[0].length - 1, i + di))];
-        return trace * (0.25f + 0.75f * smooth(0.3f, 0.65f, fbm(x * 0.15f, z * 0.15f, 3, 637)));
     }
 
     // --- what anyone can see ----------------------------------------------------------------
@@ -680,7 +668,9 @@ final class EstateMap {
 
     private static Color colour(Feature f) {
         return switch (f) {
-            case WALL -> new Color(0xE4DAC2);
+            case WALL, FACING -> new Color(0xE4DAC2);
+            case RUBBLE -> new Color(0xB3A78F);
+            case RAMPART -> new Color(0x8F8552);
             case FLOOR -> new Color(0xB9AB8C);
             case ROAD -> new Color(0x9F9A8C);
             case DITCH -> new Color(0x55483A);

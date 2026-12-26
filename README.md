@@ -26,7 +26,7 @@ Options go through `--args`:
 | `--seed=1234` | Test run. The same land every time: hidden sites, clusters and what people there tended to lose. The log prints the seed of every run |
 | `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds, and everything standing there is that much older. Season 1 if left out |
 | `--last-season` | Test run. This is the detectorist's last season, so the farm gate offers the handover straight away. Works with `--season` and `--seed` |
-| `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. The map also shows the whole plan of the buried land: walls red, floors yellow, roads grey, ditches blue, mosaics pink, hearths orange, kilns purple, and dots for small things in the topsoil (green), medieval (teal) and Roman (black) layers. `F3` hides and shows it all |
+| `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. The map also shows the whole plan of the buried land: walls red, floors yellow, roads grey, ditches blue, mosaics pink, hearths orange, kilns purple, ramparts green with a dark red stone front, fallen stones pale, and dots for small things in the topsoil (green), medieval (teal) and Roman (black) layers. `F3` hides and shows it all |
 
 Test runs never load your save and never write to it.
 
@@ -126,7 +126,7 @@ The seed decides how rich the land is, where things gather and what people there
 
 Most of the meadow is open field: stray losses and modern scrap. Older things gather where something once stood. Some of those places are plain to see: the cobbled gate road, the earthwork ditch, the barrack footings and the old field wall. One to three more lie hidden in the meadow, and only the turf gives them away. Grass grows paler over buried stone and greener over a filled-in ditch.
 
-The estate map helps you piece them together. The aerial survey shows every bump in the ground, with soft smudges where something might lie. Each find is pinned where you dug it up once you have cleaned it. Pins close to an old site begin to ink in its outline, and enough of them give it a name. Rest the cursor on a pin to see what it was.
+The estate map helps you piece them together. The aerial survey shows every bump in the ground, with marks where something might lie: sharp over shallow stone, soft and broken over anything deep or slight. Each find is pinned where you dug it up once you have cleaned it. Pins close to an old site begin to ink in its outline, and enough of them give it a name. Rest the cursor on a pin to see what it was.
 
 ## Trenches
 
@@ -134,16 +134,18 @@ On the aerial survey, drag out a trench wherever you like, from 1 x 1 m to 5 x 4
 
 Some ground can't be dug: too near the stream, the bench, the gate, the fence, a tree or the standing wall, too steep, or within half a metre of a trench that is still open. The map says which. Anywhere else is allowed, open field included, where there may be nothing at all.
 
-What lies there was settled long ago: the land has one plan of buried walls, floors, roads and ditches, the same every season. The survey's smudges are a blurred view of that plan, and a trench is a small window cut into it. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
+What lies there was settled long ago: the land has one plan of buried walls, floors, roads and ditches, the same every season. The survey's marks are a blurred view of that plan, within 30 cm of the real thing, and a trench is a small window cut into it. If a bump, a stone or a mark in the grass comes from something old, that something is under it. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The plough has mixed the topsoil, so an old thing turns up there now and then. Below it, deeper is older. Finds go into your satchel for cleaning like any others.
 
 Some things turn up nowhere else:
 
 - **Broken pots.** Pottery is silent to the detector, so only a trench can find it. A layer may hold several sherds of one pot. Finish the layer, clean every piece you found there, and the mended pot gets a page of its own in the journal. A few pieces may lie beyond the edge of the trench. Sherds can be sold like any find, and the pot's page stays.
-- **Things left in place.** Under the Roman layer may lie part of a wall, a floor, a road or an old ditch, or a mosaic, a hearth or a kiln. A buried building has walls that meet at corners and rooms between them, a farmstead has a ditch around a roundhouse, and some trenches hold only clay. Whatever runs on past the edge of the trench does so in your drawing too. Dig next door and the same page shows both trenches together, and so does the map. Uncovering something adds that drawing to your journal and its shape to the map. It stays in the ground and can't be sold.
+- **Things left in place.** There may be part of a wall, a floor, a road or an old ditch, a mosaic, a hearth or a kiln, or the turf rampart of the fort with its stone front. Each comes into view as soon as you trowel down to its top, and stands while you dig round it. The plainer it shows on the surface, the sooner you reach it: footings that lift the turf start 10 to 20 cm down. Floors and hearths lie at the foot of their walls, and ditches are cut down from the old ground. A buried building has walls that meet at corners and rooms between them, a farmstead has a ditch around a roundhouse, and some trenches hold only clay. Whatever runs on past the edge of the trench does so in your drawing too. Dig next door and the same page shows both trenches together, and so does the map. Uncovering something adds that drawing to your journal and its shape to the map. It stays in the ground and can't be sold.
 
-The journal shows which layer each trench find came from, on a small drawing of the trench's side. The deeper it lay, the older it is.
+Small things gather by hearths, in ditches, along roads and at the gate. Hardly any lie inside a wall or under a floor. A ditch filled from the bottom up, Roman things first.
 
-Anything already buried under a trench comes up in the layer of its own age, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
+The journal shows how deep each trench find lay, on a small drawing of the trench's side with any wall, road or ditch it lay beside.
+
+Anything already buried under a trench comes up at the depth it lay, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
 
 Press `R` at the edge to fill a trench in, whenever you like. If it isn't finished the game asks first, and wants a second `R`. The soil you left stays as it was, and you can pay to dig there again, but what you took out is gone for good. Pegs you haven't dug between can be taken up the same way, and the money comes back. A finished trench can stay open to admire until the season ends.
 
@@ -196,7 +198,7 @@ Hold `V` in the meadow and the present slips away: the fence, the walls, the ben
 
 It is built from what you have uncovered, and from nothing else:
 
-- **Walls, floors, roads, mosaics, hearths and kilns** rise exactly where a trench found them. A little of a wall seen is a pale, broken outline. See more of it, and it stands. A roof needs the walls on both sides of it, and a fire burns once its hearth is well known.
+- **Walls, floors, roads, ramparts, mosaics, hearths and kilns** rise exactly where a trench found them. A little of a wall seen is a pale, broken outline. See more of it, and it stands. A roof needs the walls on both sides of it, and a fire burns once its hearth is well known.
 - **Cleaned Roman finds** leave something near where they lay. A hobnail brings back a strip of worn road, and a coin a table.
 - **Sounds** come from the buildings that earned them: a fire, hammering, a distant horn.
 
@@ -241,7 +243,9 @@ None of this is saved. The game works it out afresh from your finds and discover
 | How thickly small finds lie in each layer | `FIND_GRID` in `game.land.Planner` |
 | How often layers hold a broken pot, how many sherds, and how far they spread | `POT_GRID`, `POTTERY_CHANCE`, `FEWEST_SHERDS`, `MOST_SHERDS` and `STREWN` in `game.land.Planner` |
 | How often places have floors, mosaics, hearths, kilns and paving | The chances at the top of `game.land.Planner`. This changes what is buried in existing land too; anything already uncovered stays |
-| How strongly buried things show on the aerial survey | `strength` and `doubt` in `game.ui.EstateMap` |
+| How deep each kind of thing lies | The depths in `game.land.Planner`, from `OLD_GROUND` down |
+| How finds gather, and how many old things the plough drags up | `GATHERS`, `WITHIN_REACH`, `DRAGGED_UP` and `DRAGGED_FROM_ROME` in `game.land.Planner` |
+| How strongly and how softly buried things show on the aerial survey | `strength` and `softness` in `game.ui.EstateMap` |
 | The pots, and what a sherd is worth | The `pot` entries in `game.artefact.ArtefactCatalog` |
 | Size, height and story of what stays in the ground | `game.artefact.Feature` |
 | Trowelling pace | `TROWEL_RADIUS`, `TROWEL_STRENGTH` and `CLEAR_ENOUGH` in `game.trench.TrenchState` |
@@ -264,11 +268,11 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `bow_broo
 | Package | What lives there |
 | --- | --- |
 | `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
-| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Years` (what the seed and season have done to trees, wall, hedge, gate and bench; `PropBuilder` and `Workbench` build it), `Clip` (keeps what is laid bare inside its own trench), and for the past `Air` (its light and mist), `Trodden` (ground worn bare then) and `OldTurf` (grass that gives nothing away) |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, sides and soil, and what stands in it), `Years` (what the seed and season have done to trees, wall, hedge, gate and bench; `PropBuilder` and `Workbench` build it), `Clip` (keeps what is laid bare inside its own trench), and for the past `Air` (its light and mist), `Trodden` (ground worn bare then) and `OldTurf` (grass that gives nothing away) |
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
-| `game.land` | `LandPlan` (everything buried in this land for good, by seed, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch or hearth) and `Deposit` (a small find or sherd) |
+| `game.land` | `LandPlan` (everything buried in this land for good, by seed: where, how deep and how old, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch, rampart or hearth) and `Deposit` (a small find or sherd) |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next. `HandoverState`: a last season, from choosing what to leave to choosing who comes next. Nothing changes until its final step, `GameSession.handOn` |
 | `game.people` | `People` (everyone who has had the detector, how long each has, and how age shows as a `Sign`), `Person`, `Voice` (how each kind of person writes), `Keepsakes` (what was left in the ground on purpose, apart from the season's burials, and when the detector can hear it) and `Keepsake` |
@@ -276,6 +280,6 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `bow_broo
 | `game.notebook` | `Notebook`: the old notebook's words, which pages are loose, and what loosens them |
 | `game.audio` | Sound synthesis and playback, and `Memory` (what the rarest finds sound like) |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it, `Hand` is whose writing it is in), `Memoir` (picks what a detectorist writes about their time) and `PlainWords` (what they call things), bench, trench, season and handover panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground, from above and in the trench's side), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it, `Hand` is whose writing it is in), `Memoir` (picks what a detectorist writes about their time) and `PlainWords` (what they call things), bench, trench, season and handover panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

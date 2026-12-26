@@ -25,7 +25,8 @@ final class Footings {
             case WALL -> wall(mb);
             case FLOOR -> floor(mb);
             case ROAD -> road(mb);
-            case DITCH -> { // nothing but soil
+            case FACING -> facing(mb);
+            case DITCH, RAMPART, RUBBLE -> { // nothing but soil
             }
         }
     }
@@ -152,6 +153,25 @@ final class Footings {
         Tint ash = linear(Tint.hex(0x4A3E36));
         Shapes.rock(mb, new Vector3f(cx, 0.030f, 0), new Vector3f(0.44f, 0.034f, 0.44f), Quaternion.IDENTITY, 1, 0.02f, 8, 5, ash);
         Shapes.rock(mb, new Vector3f(0.48f, 0.028f, 0), new Vector3f(0.52f, 0.032f, 0.20f), Quaternion.IDENTITY, 0.6f, 0.03f, 7, 9, ash);
+    }
+
+    /** One course of a rampart's front: three big squared blocks towards +z, and whatever came to hand behind them. */
+    private static void facing(MeshBuilder mb) {
+        Tint block = Tint.hex(0xBDB39C);
+        float half = Feature.FACING.halfX;
+        float high = Feature.FACING.rise / 2;
+        float[] edges = {-half, -0.27f, 0.34f, half};
+        for (int i = 0; i < 3; i++) {
+            stone(mb, (edges[i] + edges[i + 1]) / 2, high, 0.17f, (edges[i + 1] - edges[i]) / 2 - 0.006f, high, 0.185f, 0, 0.09f, 700 + i, block);
+        }
+        for (int i = 0; i < 30; i++) {
+            float r = 0.085f + 0.035f * Noise.hash(i, 1, 865);
+            float x = -half + 0.09f + (i % 10 + 0.8f * Noise.hash(i, 4, 865)) * 2 * (half - 0.09f) / 10;
+            float z = -0.06f - 0.105f * (i / 10) + 0.04f * (Noise.hash(i, 3, 865) - 0.5f);
+            stone(mb, x, 2 * high - r * (0.80f + 0.35f * Noise.hash(i, 2, 865)), z, r, r * 0.9f, r * 0.85f, i, 0.45f, 720 + i,
+                    block.mix(Tint.hex(0x8F7A5E), 0.25f + 0.5f * Noise.hash(i, 5, 865)));
+        }
+        Shapes.box(mb, new Vector3f(0, high * 0.7f, -0.09f), new Vector3f(half, high * 0.7f, 0.17f), Quaternion.IDENTITY, linear(MORTAR.scale(0.62f)));
     }
 
     private static void wall(MeshBuilder mb) {

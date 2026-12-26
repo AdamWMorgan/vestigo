@@ -7,6 +7,8 @@ public enum Form {
     /** Posts with daub between them. */
     WATTLE,
     DRYSTONE, MASONRY, HURDLE,
+    /** Turves in rows, steep at the front, sloping away behind, with boards to walk on. */
+    RAMPART,
     /** A length of pitched roof, ridge along x. */
     TILES, THATCH,
     /** A roof for something round. */

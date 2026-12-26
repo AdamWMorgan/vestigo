@@ -50,13 +50,13 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     private static final float LEAN_SECONDS = 0.9f;
     private static final float REACH = 3.2f;
     private static final float FOV = 58;
-    /** Share of something at the bottom that must show before it is recognised. */
+    /** Share of the top of something that must show before it is recognised. */
     private static final float PLAIN_TO_SEE = 0.72f;
     private static final float NEWS_SECONDS = 9;
     /** How long a question about filling in a trench stays open. */
     private static final float DOUBT_SECONDS = 9;
-    /** How much higher a hearth or kiln stands on flagstones than on bare clay, in metres. */
-    private static final float ON_FLOOR = 0.03f;
+    /** How much higher a hearth or kiln stands on flagstones than on bare clay, in centimetres. */
+    private static final int ON_FLOOR = 3;
 
     private static final String USE = "trench.use";
     private static final String DIG = "trench.dig";
@@ -66,7 +66,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private final Map<Trench, TrenchWorks> works = new LinkedHashMap<>();
-    /** What lies at the bottom of each open trench, looked up once. */
+    /** What each open trench cuts through, looked up once. */
     private final Map<Trench, List<Part>> cuts = new HashMap<>();
     private final List<Lift> lifts = new ArrayList<>();
     private final Vector2f lastCursor = new Vector2f();
@@ -137,26 +137,44 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private void open(Trench t, TrenchWorks w) {
-        w.open(t.layers());
         cuts.put(t, session.trenches().cuts(t));
         for (Part part : cuts.get(t)) {
-            float rise = part.feature().rise;
+            int top = part.depthCm();
             if (part.feature() == Feature.HEARTH || part.feature() == Feature.KILN) { // built on top of a floor, if there is one
                 TrenchSite middle = part.frame();
-                rise += cuts.get(t).stream().anyMatch(p -> p.feature() == Feature.FLOOR && p.covers(middle.x(), middle.z())) ? ON_FLOOR : 0;
+                top -= cuts.get(t).stream().anyMatch(p -> p.feature() == Feature.FLOOR && p.covers(middle.x(), middle.z())) ? ON_FLOOR : 0;
             }
-            w.mark(part.id(), part::distance, rise, part.feature() == Feature.DITCH);
+            w.mark(part.id(), make(part.feature()), part::distance, part.heading(t.site().x(), t.site().z()), top, part.baseCm());
             if (!part.feature().meshKey.isEmpty()) {
-                lay(part, t.site(), w, rise);
+                int courses = part.feature() == Feature.ROAD ? 1 : w.courses(part.id(), part.feature().rise);
+                for (TrenchSite stretch : part.stretches()) {
+                    for (int course = 0; course < courses; course++) {
+                        lay(part, stretch, course, t.site(), w);
+                    }
+                }
             }
         }
+        w.open(t.layers());
     }
 
-    /** Fills a part of the plan with as many copies of its model as it takes, but only where this trench could show them. */
-    private void lay(Part part, TrenchSite site, TrenchWorks w, float rise) {
+    private static TrenchWorks.Make make(Feature f) {
+        return switch (f) {
+            case RAMPART -> TrenchWorks.Make.BANK;
+            case RUBBLE -> TrenchWorks.Make.SPILL;
+            case DITCH -> TrenchWorks.Make.CUT;
+            case MOSAIC, HEARTH, KILN, FLOOR -> TrenchWorks.Make.LAID;
+            case WALL, FACING, ROAD -> TrenchWorks.Make.BUILT;
+        };
+    }
+
+    /**
+     * Fills a stretch of something with as many copies of its model as it takes, but only where this trench could show them.
+     *
+     * @param course counted from the top down
+     */
+    private void lay(Part part, TrenchSite axes, int course, TrenchSite site, TrenchWorks w) {
         Feature f = part.feature();
-        TrenchSite axes = part.frame();
-        float halfX = part.length() / 2;
+        float halfX = axes.halfX();
         int along = Math.max(1, Math.round(halfX / f.halfX));
         int across = Math.max(1, Math.round(part.half() / f.halfZ));
         float hx = halfX / along;
@@ -170,8 +188,9 @@ public final class TrenchState extends BaseAppState implements ActionListener {
                 Node model = new Node(part.id());
                 model.attachChild(session.registry().feature(f));
                 model.setLocalScale(hx / f.halfX, 1, hz / f.halfZ);
-                boolean about = along * across > 1 && Noise.hash(i, j, part.id().hashCode()) < 0.5f; // so that no pattern repeats
-                w.plant(model, site.toLocal(p.x, p.y), axes.yaw() - site.yaw() + (about ? FastMath.PI : 0), rise);
+                boolean about = along * across > 1 && Noise.hash(i, j + 7 * course, part.id().hashCode()) < 0.5f; // so that no pattern repeats
+                boolean turned = f != Feature.FACING && (about != (course % 2 == 1)); // the front of a rampart has only one good side
+                w.plant(part.id(), model, site.toLocal(p.x, p.y), axes.yaw() - site.yaw() + (turned ? FastMath.PI : 0), course * f.rise);
             }
         }
     }
@@ -342,16 +361,15 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             digging = false;
             // Settled before the last crumbs have fallen, so leaving now loses nothing.
             session.trenches().waiting(trench).forEach(l -> lift(here, l));
-            if (here.layer() == TrenchWorks.LAYERS - 1) {
-                uncover(cuts.get(trench));
-            }
+            int down = TrenchWorks.bottom(here.layer());
+            uncover(cuts.get(trench).stream().filter(p -> p.depthCm() < down).toList());
             int pots = session.trenches().fitted();
             session.trenches().finishLayer(trench);
             audio.crumble();
             if (session.trenches().fitted() > pots) {
                 tell("The broken edges fit! There is a pot in your journal");
             }
-        } else if (busy && here.layer() == TrenchWorks.LAYERS - 1) {
+        } else if (busy) {
             uncover(cuts.get(trench).stream().filter(p -> here.bared(p.id()) >= PLAIN_TO_SEE).toList());
         }
     }
@@ -368,7 +386,8 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             audio.reveal(Rarity.TREASURE);
             String things = found.size() == 1 ? found.get(0)
                     : String.join(", ", found.subList(0, found.size() - 1)) + " and " + found.get(found.size() - 1);
-            tell("You have uncovered " + things + ". Drawn in your journal, and left where it lies");
+            tell("You have uncovered " + things + (found.stream().allMatch(f -> f.endsWith(Feature.RUBBLE.phrase)) ? ". Drawn in your journal, then lifted out of the way"
+                    : ". Drawn in your journal, and left where it lies"));
         }
     }
 

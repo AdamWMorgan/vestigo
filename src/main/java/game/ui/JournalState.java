@@ -42,8 +42,10 @@ import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
@@ -542,38 +544,77 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         return d.material().voice == null ? "Silent" : "VDI " + d.vdi();
     }
 
-    /** A slice through the trench down the margin, with a mark at the depth it lay. */
-    private static void section(Graphics2D g, String layer, int depthCm) {
-        if (layer.isEmpty()) {
-            return;
-        }
-        float x = RIGHT_X + RIGHT_W - 62;
+    /**
+     * A slice through the ground down the margin.
+     *
+     * @param depthCm where a find lay, or -1 for none
+     * @param part    what else the slice goes through, or null
+     * @param dug     whether somebody dug a small hole to put it there
+     */
+    private static void section(Graphics2D g, Layer here, int depthCm, Part part, boolean dug) {
+        float x = RIGHT_X + RIGHT_W - 74;
         float top = 116;
-        float w = 40;
-        float cm = 2.6f;
-        float deep = TrenchWorks.LAYER_DEPTH * 100 * cm;
-        Layer here = Layer.valueOf(layer);
+        float w = 58;
+        float cm = dug ? 1.5f : 2.45f; // a keepsake's words start higher up the page
         for (int i = 0; i <= TrenchWorks.LAYERS; i++) {
             Tint t = TrenchWorks.soil(i);
-            boolean mine = i == here.ordinal();
+            boolean mine = here == null || i == here.ordinal();
             g.setColor(new Color(t.r(), t.g(), t.b(), mine ? 1 : 0.62f));
-            g.fill(new Rectangle2D.Float(x, top + i * deep, w, i < TrenchWorks.LAYERS ? deep : 24));
+            float from = i == 0 ? 0 : TrenchWorks.bottom(i - 1) * cm;
+            g.fill(new Rectangle2D.Float(x, top + from, w, (i < TrenchWorks.LAYERS ? TrenchWorks.bottom(i) * cm : TrenchWorks.CLAY * cm + 24) - from));
         }
+        Shape clip = g.getClip();
+        g.clip(new Rectangle2D.Float(x, top, w, TrenchWorks.CLAY * cm + 24));
+        if (part != null) { // beside the find, or across the whole slice if this is its own page
+            float from = depthCm < 0 ? 0 : 0.46f * w;
+            FeatureSketch.cut(g, part, x + from, top, w - from, cm);
+        }
+        float at = x + w * (part == null ? 0.5f : 0.24f);
+        if (dug) {
+            Path2D hole = new Path2D.Float();
+            hole.moveTo(at - 17, top);
+            hole.curveTo(at - 13, top + depthCm * cm + 12, at + 13, top + depthCm * cm + 12, at + 17, top);
+            hole.closePath();
+            g.setColor(new Color(0x6E573A));
+            g.fill(hole);
+            g.setStroke(new BasicStroke(1.3f));
+            g.setColor(Style.alpha(Style.INK, 0.75f));
+            g.draw(hole);
+        }
+        g.setClip(clip);
         g.setStroke(new BasicStroke(1.3f));
         g.setColor(Style.alpha(Style.INK, 0.7f));
-        g.draw(new Rectangle2D.Float(x, top, w, TrenchWorks.LAYERS * deep + 24));
-        g.draw(new Rectangle2D.Float(x, top + here.ordinal() * deep, w, deep));
+        g.draw(new Rectangle2D.Float(x, top, w, TrenchWorks.CLAY * cm + 24));
+        if (here != null) {
+            float from = here.ordinal() == 0 ? 0 : TrenchWorks.bottom(here.ordinal() - 1) * cm;
+            g.draw(new Rectangle2D.Float(x, top + from, w, TrenchWorks.bottom(here.ordinal()) * cm - from));
+            Style.centred(g, here.label, x + w / 2, top + TrenchWorks.CLAY * cm + 44, Style.font(Font.ITALIC, 15), Style.FADED);
+        }
         g.setColor(new Color(0x6F8A3C));
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 13; i++) {
             float bx = x + 2 + i * 4.5f;
             g.draw(new Line2D.Float(bx, top, bx + (i % 3 - 1) * 2, top - 7 - i % 2 * 3));
         }
-        float y = top + Math.min(depthCm, 100 * TrenchWorks.LAYERS * TrenchWorks.LAYER_DEPTH) * cm;
-        g.setColor(Style.CREAM);
-        g.fill(new Ellipse2D.Float(x + w / 2 - 7, y - 7, 14, 14));
-        g.setColor(Style.RUST);
-        g.fill(new Ellipse2D.Float(x + w / 2 - 5, y - 5, 10, 10));
-        Style.centred(g, here.label, x + w / 2, top + TrenchWorks.LAYERS * deep + 44, Style.font(Font.ITALIC, 15), Style.FADED);
+        if (depthCm >= 0) {
+            float y = top + Math.min(depthCm, TrenchWorks.CLAY) * cm;
+            g.setColor(Style.CREAM);
+            g.fill(new Ellipse2D.Float(at - 7, y - 7, 14, 14));
+            g.setColor(Style.RUST);
+            g.fill(new Ellipse2D.Float(at - 5, y - 5, 10, 10));
+        }
+    }
+
+    /** Something this find lay right beside, or in, or on, if a trench has shown it, or null. */
+    private Part beside(FindLog.Entry entry) {
+        GameSession session = getState(GameSession.class);
+        return session.finds().discoveries().stream().map(d -> session.plan().part(d.part())).filter(p -> p != null
+                        && p.distance(entry.x(), entry.z()) < 0.8f
+                        && session.trenches().sites(shownIn(p)).stream().anyMatch(t -> t.distance(entry.x(), entry.z()) < 0.6f))
+                .min(Comparator.comparingDouble(p -> p.distance(entry.x(), entry.z()))).orElse(null);
+    }
+
+    private List<String> shownIn(Part part) {
+        return getState(GameSession.class).finds().discoveries().stream().filter(d -> d.part().equals(part.id())).findFirst().orElseThrow().trenches();
     }
 
     private void paintPot(Graphics2D g, Trenches.Pot pot) {
@@ -584,7 +625,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.text(g, "The broken edges fit", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
         heading(g, v.name(), "Mended from " + pot.sherds().size() + " sherds  \u00b7  " + v.era().label + ", " + v.era().span, v.note());
         int depth = (int) Math.round(pot.sherds().stream().mapToInt(FindLog.Entry::depthCm).average().orElse(0));
-        section(g, pot.layer().name(), depth);
+        section(g, pot.layer(), depth, null, false);
         facts(g, new String[] {"Material", "Reading", "Depth", "Height"},
                 new String[] {MaterialClass.POTTERY.label, "Silent", depth + " cm", v.height() + " cm"});
         Style.text(g, "Pale plaster fills the gaps. The sherds came from " + pot.layer().phrase + ".", RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
@@ -606,11 +647,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
         Vector2f size = part.extent(trenches, axes);
         heading(g, f.label, Era.ROMAN.label + ", " + Era.ROMAN.span, f.note);
-        section(g, Layer.ROMAN.name(), d.depthCm());
-        facts(g, new String[] {"Drawn", "Layer", "Depth", whole ? "Size" : "In view"}, new String[] {"From above", "Roman", d.depthCm() + " cm",
+        section(g, null, -1, part, false);
+        String from = Layer.at(part.depthCm()).label.replace(" layer", "");
+        facts(g, new String[] {"Drawn", "Starts in", "Depth", whole ? "Size" : "In view"}, new String[] {"From above", from,
+                part.baseCm() - part.depthCm() < 20 ? part.depthCm() + " cm" : part.depthCm() + "\u2013" + part.baseCm() + " cm",
                 String.format("%.1f \u00d7 %.1f m", size.x, size.y)});
         Style.text(g, trenches.size() < all.size() ? "The most you have seen of it. Another trench met it further along."
-                        : (trenches.size() > 1 ? "In your trenches " : "At the bottom of a trench ") + d.spot().label + "."
+                        : (trenches.size() > 1 ? "In your trenches " : "In a trench ") + d.spot().label + "."
                         + (whole ? "" : " It runs on under the turf."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
     }
 
@@ -646,12 +689,14 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
     }
 
-    private static void foundLine(Graphics2D g, FindLog.Entry entry) {
+    private void foundLine(Graphics2D g, FindLog.Entry entry) {
         String where = entry.layer().isEmpty() ? "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : ".")
                 : "Found in " + Layer.valueOf(entry.layer()).phrase + " of a trench " + entry.spot().label + ".";
         Font f = Style.snug(g, where, Style.font(Font.ITALIC, 17), RIGHT_W);
         Style.text(g, where, RIGHT_X, 703, f, Style.FADED);
-        section(g, entry.layer(), entry.depthCm());
+        if (!entry.layer().isEmpty() || entry.isKeepsake()) {
+            section(g, entry.layer().isEmpty() ? Layer.TOPSOIL : Layer.valueOf(entry.layer()), entry.depthCm(), beside(entry), entry.isKeepsake());
+        }
     }
 
     private void paintStory(Graphics2D g, FindLog.Entry entry) {

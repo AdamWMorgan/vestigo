@@ -33,6 +33,8 @@ public final class TrenchWorks {
     /** Metres of soil in each layer. */
     public static final float LAYER_DEPTH = 0.26f;
     private static final float TURF = 0.03f;
+    /** How far below the turf the clay begins, in centimetres. */
+    public static final int CLAY = bottom(LAYERS - 1);
     /** Each layer's soil from the top down, then the natural clay nobody ever disturbed. */
     private static final Tint[] STRATA = {Tint.hex(0x4E3A27), Tint.hex(0x75633F), Tint.hex(0x7F4F3B), Tint.hex(0xB59A66)};
     /** Metres between the points of the floor, and the fewest and most along any side: a small trench gets a finer one. */
@@ -44,6 +46,45 @@ public final class TrenchWorks {
     private static final Tint SILT = Tint.hex(0x54483A);
     /** How far the soft fill of a ditch dips under the trowel. */
     private static final float DIP = 0.06f;
+    /** The clay always lies at least this much deeper than the turf's own dips, in metres. */
+    private static final float COVER = 0.33f;
+    /** A stack of turves: the dark sods, and the clay thrown in between. */
+    private static final Tint SOD = Tint.hex(0x463F2C);
+    private static final Tint CLAY_FILL = Tint.hex(0xA78C58);
+    private static final Tint RUBBLE_CORE = Tint.hex(0x9C8F76);
+    /** How far the packing inside a wall lies below its topmost stones, and how far in from its faces. */
+    private static final float PACKED = 0.07f;
+    private static final float FACE = 0.20f;
+    /** Soil this near a tall wall comes away with the rest. */
+    private static final float LEE = 0.32f;
+
+    /** What something in the ground is to a trowel. */
+    public enum Make {
+        /** Soil that somebody stacked, still showing every sod. */
+        BANK,
+        /** Stones lying loose in the topsoil. */
+        SPILL,
+        /** Dug out once, and silted up since. */
+        CUT,
+        /** Lies on the clay. */
+        LAID,
+        /** Stands up through later soil, solid from its top to its foot. */
+        BUILT
+    }
+
+    /**
+     * Something marked out in the ground.
+     *
+     * @param distances from each point of the floor to its edge, negative inside
+     * @param yaw       which way it runs
+     * @param top       and {@code base}, centimetres below the turf
+     * @param crown     its top as an even slope: height in the middle of the trench, and the rise per metre each way
+     */
+    private record Bed(Make make, Extent extent, float[] distances, float yaw, int top, int base, Vector3f crown) {
+        float crown(float along, float across) {
+            return crown.y + crown.x * along + crown.z * across;
+        }
+    }
 
     private final AssetManager assets;
     private final Heightfield ground;
@@ -70,13 +111,18 @@ public final class TrenchWorks {
     private float filled;
     private Mesh floor;
     private int layer;
-    /** What stands on the clay or was cut into it: which points of the floor each covers. */
-    private final Map<String, boolean[]> beds = new LinkedHashMap<>();
-    /** How far whatever stands at each point rises above the clay. */
+    private final Map<String, Bed> beds = new LinkedHashMap<>();
+    /** Height of whatever stands at each point, or far below everything. */
     private final float[] stands;
-    /** 1 where an old ditch was cut into the clay and filled up again, 0 in the clean yellow. */
-    private final float[] silt;
-    /** How far that fill has sunk, in metres: gently, so that no edge catches the light. */
+    /** The same for the packing inside walls and under roads, which the floor itself has to show. */
+    private final float[] packing;
+    /** True where the layer now being dug had soil to begin with, and nothing older already standing. */
+    private final boolean[] dug;
+    /** True in the lee of a tall wall, where the trowel can hardly be seen and nobody should have to hunt for crumbs. */
+    private final boolean[] lee;
+    /** The loose stones in the topsoil, or null. */
+    private Geometry spill;
+    /** How far the fill of an old ditch has sunk, in metres: gently, so that no edge catches the light. */
     private final float[] sunk;
     /** The slope behind {@link #level}: its height in the middle, and the rise per metre each way. */
     private float middle;
@@ -99,7 +145,11 @@ public final class TrenchWorks {
         flecks = new float[n];
         soil = new float[n];
         stands = new float[n];
-        silt = new float[n];
+        packing = new float[n];
+        java.util.Arrays.fill(stands, -Float.MAX_VALUE);
+        java.util.Arrays.fill(packing, -Float.MAX_VALUE);
+        dug = new boolean[n];
+        lee = new boolean[n];
         sunk = new float[n];
         positions = BufferUtils.createFloatBuffer(n * 3);
         normals = BufferUtils.createFloatBuffer(n * 3);
@@ -161,6 +211,30 @@ public final class TrenchWorks {
         middle = sum / turf.length;
         dropAlong = sx / xx;
         dropAcross = sz / zz;
+        float above = 0; // where the turf dips far below that slope, the whole slope goes down with it
+        for (int k = 0; k < turf.length; k++) {
+            above = Math.max(above, level[k] - turf[k] - (LAYERS * LAYER_DEPTH - COVER));
+        }
+        middle -= above;
+        for (int k = 0; k < turf.length; k++) {
+            level[k] -= above;
+        }
+    }
+
+    /** How deep the soil of a layer goes, in centimetres below the turf. */
+    public static int bottom(int which) {
+        return Math.round(100 * (TURF + (which + 1) * LAYER_DEPTH));
+    }
+
+    /** The height of whatever lies this many centimetres down, by the same rule as {@link #top}. */
+    private static float height(float cm, float turfHere, float levelHere) {
+        return Noise.lerp(turfHere, levelHere, (cm / 100 - TURF) / (LAYERS * LAYER_DEPTH)) - cm / 100;
+    }
+
+    /** And back again: how many centimetres down this height is. */
+    private static float depth(float y, float turfHere, float levelHere) {
+        float bend = (levelHere - turfHere) / (LAYERS * LAYER_DEPTH);
+        return 100 * (turfHere - y - bend * TURF) / (1 - bend);
     }
 
     /** Height of the top of a layer; {@link #LAYERS} is the natural clay under all of them. */
@@ -171,14 +245,55 @@ public final class TrenchWorks {
     private float height(int k) {
         float left = layer < LAYERS ? soil[k] : 0;
         float under = top(Math.min(layer + 1, LAYERS), turf[k], level[k]) - (layer >= LAYERS - 1 ? sunk[k] : 0);
-        float y = Noise.lerp(under, top(layer, turf[k], level[k]), left) + lumps[k] * (0.45f + 0.55f * left);
+        float y = Math.max(packing[k], Noise.lerp(under, top(layer, turf[k], level[k]), left)) + lumps[k] * (0.45f + 0.55f * left);
         return filled == 0 ? y : Noise.lerp(y, turf[k] - 0.02f + lumps[k] * (1 - 0.7f * filled), filled);
     }
 
-    /** The soil of a layer at one point of the floor, or at the bottom, clay or whatever has silted up in it. */
-    private Tint tint(int which, int k) {
-        Tint t = tint(which, flecks[k]);
-        return which < LAYERS ? t : t.mix(SILT.scale(0.85f + 0.3f * flecks[k]), silt[k]);
+    /**
+     * Whatever people left in the soil here, as a stain in it.
+     *
+     * @param k    a point of the floor, or -1 to measure afresh for a spot on the sides
+     * @param cm   how deep the cut is here
+     * @param bare 0 under loose soil, 1 where a trowel has cleaned it up
+     */
+    private Tint stain(Tint t, int k, float x, float z, float cm, float fleck, float bare) {
+        for (Bed bed : beds.values()) {
+            float d = k < 0 ? bed.extent.distance(x, z) : bed.distances[k];
+            float shows = Noise.smooth(bed.top - 2, bed.top + 2, cm);
+            if (d > 0.3f || shows == 0 || bed.make == Make.LAID) {
+                continue;
+            }
+            float ragged = d + 0.12f * (fleck - 0.5f);
+            switch (bed.make) {
+                case BANK -> t = t.mix(turves(bed, x, z, cm, fleck, k < 0), (1 - Noise.smooth(-0.10f, 0.06f, ragged)) * shows * bare * (cm < CLAY - 1 ? 0.9f : 0.75f));
+                case CUT -> { // its sides slope: wider at the top
+                    float in = ragged - 0.0025f * Math.max(0, CLAY - cm);
+                    t = t.mix(SILT.scale(0.85f + 0.3f * fleck), (1 - Noise.smooth(-0.10f, 0.06f, in)) * shows * bare);
+                }
+                case SPILL -> t = d < 0 && cm < bed.base && fleck > 0.76f ? t.mix(RUBBLE_CORE, 0.6f * shows * bare) : t;
+                default -> t = d < 0 ? t.mix(RUBBLE_CORE.scale(0.72f + 0.45f * fleck), 0.9f * shows) : t;
+            }
+        }
+        return t;
+    }
+
+    /** One sod or another, laid like bricks: each course shifted against the one below it. @param upright seen from the side */
+    private Tint turves(Bed bed, float x, float z, float cm, float fleck, boolean upright) {
+        float along = x * FastMath.cos(bed.yaw) - z * FastMath.sin(bed.yaw);
+        float across = x * FastMath.sin(bed.yaw) + z * FastMath.cos(bed.yaw);
+        int course = (int) Math.floor(cm / 10);
+        float row = across / 0.32f + course * 0.37f;
+        float sod = along / 0.48f + 0.5f * (float) Math.floor(row) + course * 0.61f;
+        float seam = Math.min(edge(row) * 0.32f, edge(sod) * 0.48f);
+        Tint body = SOD.mix(CLAY_FILL, 0.55f * Noise.hash((int) Math.floor(row), (int) Math.floor(sod), course + 11));
+        float between = Math.max(1 - Noise.smooth(0.01f, 0.06f, seam), upright ? Noise.smooth(0.62f, 0.86f, cm / 10 - course) : 0); // clay in every joint
+        return body.mix(CLAY_FILL, 0.85f * between).scale(0.88f + 0.24f * fleck);
+    }
+
+    /** How far into its cell a coordinate lies, 0 at either edge. */
+    private static float edge(float t) {
+        float f = t - (float) Math.floor(t);
+        return Math.min(f, 1 - f);
     }
 
     private static Tint tint(int which, float fleck) {
@@ -251,7 +366,7 @@ public final class TrenchWorks {
     /** Lifts the turf. @param layers how many layers have already been dug away */
     public void open(int layers) {
         layer = layers;
-        java.util.Arrays.fill(soil, 1);
+        lay();
         excavations.clearFor(site);
         digs.open(site);
         attach("Sections", sections(), earth, RenderQueue.ShadowMode.Off);
@@ -276,6 +391,25 @@ public final class TrenchWorks {
         floor.updateCounts();
         floor.updateBound();
         attach("Floor", floor, earth, RenderQueue.ShadowMode.Receive);
+        if (spill != null && layer == 0) {
+            node.attachChild(spill);
+        }
+    }
+
+    /** Untouched soil over the whole of the layer, except where something already stands taller. */
+    private void lay() {
+        for (int k = 0; k < soil.length; k++) {
+            dug[k] = layer < LAYERS && stands[k] < top(layer, turf[k], level[k]) - 0.01f;
+            soil[k] = dug[k] ? 1 : 0;
+            lee[k] = false;
+        }
+        for (Bed bed : beds.values()) {
+            for (int j = 0, k = 0; bed.make == Make.BUILT && j <= nz; j++) {
+                for (int i = 0; i <= nx; i++, k++) {
+                    lee[k] |= bed.distances[k] < LEE && bed.crown(along(i), across(j)) > top(layer + 1, turf[k], level[k]) + 0.2f;
+                }
+            }
+        }
     }
 
     /** Signed distance in metres from a spot in the world to the edge of something; negative inside. */
@@ -284,42 +418,156 @@ public final class TrenchWorks {
     }
 
     /**
-     * Marks out something at the bottom, to come to light as the last layer goes.
+     * Marks out something in the ground, to come to light as soon as the trowel reaches its top. All of it has
+     * to be marked before the turf is lifted.
      *
-     * @param rise how far it stands above the clay
-     * @param cut  whether it was dug into the clay instead, and has silted up
+     * @param top  centimetres from the turf down to it
+     * @param base and to its foot
+     * @param yaw  which way it runs here
      */
-    public void mark(String id, Extent extent, float rise, boolean cut) {
-        boolean[] over = new boolean[turf.length];
+    public void mark(String id, Make make, Extent extent, float yaw, int top, int base) {
+        float[] distances = new float[turf.length];
         for (int j = 0, k = 0; j <= nz; j++) {
             for (int i = 0; i <= nx; i++, k++) {
                 Vector2f p = site.toWorld(along(i), across(j));
-                float d = extent.distance(p.x, p.y);
-                over[k] = d <= 0;
-                if (cut) {
-                    sunk[k] = Math.max(sunk[k], DIP * (1 - Noise.smooth(-0.42f, 0.04f, d)));
-                    silt[k] = Math.max(silt[k], 1 - Noise.smooth(-0.10f, 0.06f, d + 0.12f * (flecks[k] - 0.5f)));
-                } else if (over[k]) {
-                    stands[k] = Math.max(stands[k], rise);
+                distances[k] = extent.distance(p.x, p.y);
+                if (make == Make.CUT) {
+                    sunk[k] = Math.max(sunk[k], DIP * (1 - Noise.smooth(-0.42f, 0.04f, distances[k])));
                 }
             }
         }
-        beds.put(id, over);
-        shape();
+        Bed bed = new Bed(make, extent, distances, yaw, top, base, crown(make, distances, top));
+        beds.put(id, bed);
+        if (make == Make.SPILL) {
+            scatter(bed);
+        }
+        if (make != Make.LAID && make != Make.BUILT) {
+            return;
+        }
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
+                if (distances[k] <= 0) {
+                    float y = bed.crown(along(i), across(j));
+                    stands[k] = Math.max(stands[k], y);
+                    if (make == Make.BUILT && distances[k] < -FACE) {
+                        packing[k] = Math.max(packing[k], y - PACKED);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Builders level things: one even slope for the top of a wall, as near as can be to its depth and never through the turf. */
+    private Vector3f crown(Make make, float[] distances, int top) {
+        if (make != Make.BUILT) {
+            return new Vector3f(dropAlong, middle - top / 100f, dropAcross);
+        }
+        float n = 0;
+        float sum = 0;
+        float sx = 0;
+        float sz = 0;
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
+                if (distances[k] <= 0) {
+                    n++;
+                    sum += height(top, turf[k], level[k]);
+                    sx += along(i);
+                    sz += across(j);
+                }
+            }
+        }
+        if (n == 0) {
+            return new Vector3f(dropAlong, middle - top / 100f, dropAcross);
+        }
+        float x0 = sx / n;
+        float z0 = sz / n;
+        float xx = 0.05f * n;
+        float zz = 0.05f * n;
+        float xz = 0;
+        float xy = 0;
+        float zy = 0;
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
+                if (distances[k] <= 0) {
+                    float x = along(i) - x0;
+                    float z = across(j) - z0;
+                    float y = height(top, turf[k], level[k]) - sum / n - dropAlong * x - dropAcross * z;
+                    xx += x * x;
+                    zz += z * z;
+                    xz += x * z;
+                    xy += x * y;
+                    zy += z * y;
+                }
+            }
+        }
+        float det = xx * zz - xz * xz;
+        float a = dropAlong + (xy * zz - zy * xz) / det;
+        float b = dropAcross + (zy * xx - xy * xz) / det;
+        float y = sum / n - a * x0 - b * z0;
+        float over = 0;
+        for (int j = 0, k = 0; j <= nz; j++) {
+            for (int i = 0; i <= nx; i++, k++) {
+                if (distances[k] <= 0) {
+                    over = Math.max(over, y + a * along(i) + b * across(j) - (turf[k] - 0.05f));
+                }
+            }
+        }
+        return new Vector3f(a, y - over, b);
+    }
+
+    /** Stones off a standing wall, sitting at the bottom of the topsoil. */
+    private void scatter(Bed bed) {
+        MeshBuilder mb = new MeshBuilder();
+        Vector2f origin = site.toWorld(0, 0);
+        float apart = 0.3f;
+        int cells = (int) Math.ceil((site.halfX() + site.halfZ()) / apart);
+        for (int i = -cells; i <= cells; i++) {
+            for (int j = -cells; j <= cells; j++) {
+                int gx = Math.round(origin.x / apart) + i; // on a grid in the world, so the next trench finds its own
+                int gz = Math.round(origin.y / apart) + j;
+                float x = (gx + 0.7f * (Noise.hash(gx, gz, 881) - 0.5f)) * apart;
+                float z = (gz + 0.7f * (Noise.hash(gx, gz, 882) - 0.5f)) * apart;
+                float size = 0.05f + 0.08f * Noise.hash(gx, gz, 883);
+                Vector2f p = site.toLocal(x, z);
+                if (Noise.hash(gx, gz, 884) < 0.4f || bed.extent.distance(x, z) > 0
+                        || Math.abs(p.x) > site.halfX() || Math.abs(p.y) > site.halfZ()) {
+                    continue;
+                }
+                p.x = Math.clamp(p.x, 0.6f * size - site.halfX(), site.halfX() - 0.6f * size); // not half inside the side
+                p.y = Math.clamp(p.y, 0.6f * size - site.halfZ(), site.halfZ() - 0.6f * size);
+                Vector2f clear = site.toWorld(p.x, p.y);
+                x = clear.x;
+                z = clear.y;
+                float even = level(p.x, p.y);
+                float y = height(bottom(0), ground.height(x, z), even) + size * 0.45f;
+                Shapes.rock(mb, new Vector3f(x, y, z), new Vector3f(size, size * 0.62f, size * 0.8f), Shapes.yaw(6.3f * Noise.hash(gx, gz, 885)), 0.35f,
+                        0.05f, 4, (gx * 31 + gz) & 1023, Tint.hex(0xA9A08C).scale(0.72f + 0.3f * Noise.hash(gx, gz, 886)));
+            }
+        }
+        spill = new Geometry("Spill", mb.build());
+        spill.setMaterial(Materials.painterly(assets));
+        spill.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
+    }
+
+    /** How many courses of a model this high it takes to build something up to its top. */
+    public int courses(String id, float rise) {
+        Bed bed = beds.get(id);
+        return bed.make != Make.BUILT ? 1 : Math.max(1, (int) Math.ceil((bed.crown(0, 0) - clay(0, 0)) / rise - 0.2f));
     }
 
     /**
-     * Sets a model on the clay.
+     * Sets a model in its place in something marked out before.
      *
      * @param model true to size and centred on its own middle
-     * @param rise  how far it stands above the clay
+     * @param below how far its top lies below the top of the whole, in metres
      */
-    public void plant(Spatial model, Vector2f at, float turn, float rise) {
+    public void plant(String id, Spatial model, Vector2f at, float turn, float below) {
+        Bed bed = beds.get(id);
         Vector2f middle = site.toWorld(at.x, at.y);
         Vector2f east = site.toWorld(at.x + 0.5f, at.y);
         Vector2f south = site.toWorld(at.x, at.y + 0.5f);
-        Vector3f along = new Vector3f(east.x - middle.x, clay(at.x + 0.5f, at.y) - clay(at.x, at.y), east.y - middle.y);
-        Vector3f across = new Vector3f(south.x - middle.x, clay(at.x, at.y + 0.5f) - clay(at.x, at.y), south.y - middle.y);
+        Vector3f along = new Vector3f(east.x - middle.x, 0.5f * bed.crown.x, east.y - middle.y);
+        Vector3f across = new Vector3f(south.x - middle.x, 0.5f * bed.crown.z, south.y - middle.y);
         Vector3f up = across.cross(along).normalizeLocal();
         Vector3f axis = Vector3f.UNIT_Y.cross(up);
         Quaternion lie = new Quaternion();
@@ -329,7 +577,7 @@ public final class TrenchWorks {
         model.updateGeometricState();
         float half = ((BoundingBox) model.getWorldBound()).getYExtent();
         model.setLocalRotation(lie.mult(Shapes.yaw(site.yaw() + turn)));
-        model.setLocalTranslation(new Vector3f(middle.x, clay(at.x, at.y), middle.y).addLocal(up.mult(rise - half)));
+        model.setLocalTranslation(new Vector3f(middle.x, bed.crown(at.x, at.y), middle.y).addLocal(up.mult(-below - half)));
         node.attachChild(model);
         Clip.toTrench(model, site, 0.08f);
     }
@@ -340,21 +588,26 @@ public final class TrenchWorks {
         return top(LAYERS, here, here);
     }
 
-    /** Share of something marked out at the bottom that has come to light, 0 to 1. */
+    /** Share of the top of something marked out that has come to light, 0 to 1. */
     public float bared(String id) {
-        boolean[] over = beds.get(id);
-        if (over == null || layer < LAYERS - 1) {
+        Bed bed = beds.get(id);
+        if (bed == null || layer < LAYERS && bed.top >= bottom(layer)) {
             return 0;
         }
         int all = 0;
         int bare = 0;
-        for (int k = 0; k < over.length; k++) {
-            if (over[k]) {
+        for (int k = 0; k < soil.length; k++) {
+            if (bed.distances[k] <= 0) {
                 all++;
-                bare += layer >= LAYERS || soil[k] < THIN ? 1 : 0;
+                bare += layer >= LAYERS || !dug[k] || soil[k] < THIN || cut(k) > bed.top + 1 ? 1 : 0;
             }
         }
         return bare / (float) Math.max(1, all);
+    }
+
+    /** How deep the trowel has gone at one point of the floor, in centimetres. */
+    private float cut(int k) {
+        return layer >= LAYERS ? CLAY : bottom(layer) - 100 * LAYER_DEPTH * soil[k];
     }
 
     /** Colour of one layer's soil, or of the clay below them all. */
@@ -402,8 +655,8 @@ public final class TrenchWorks {
     /** @param inX direction into the trench, along
      *  @param inZ direction into the trench, across */
     private void side(MeshBuilder mb, float ax, float az, float bx, float bz, float inX, float inZ) {
-        int columns = Math.round((Math.abs(bx - ax) + Math.abs(bz - az)) / 0.10f);
-        int rows = 18;
+        int columns = Math.round((Math.abs(bx - ax) + Math.abs(bz - az)) / 0.06f);
+        int rows = 36;
         int[][] v = new int[columns + 1][rows + 1];
         Vector3f inward = new Vector3f(site.toWorld(inX, inZ).x - site.x(), 0, site.toWorld(inX, inZ).y - site.z());
         for (int c = 0; c <= columns; c++) {
@@ -422,18 +675,22 @@ public final class TrenchWorks {
                 float lx = Noise.lerp(ax, bx, t) * (inX == 0 ? stretch : 1) - inX * out;
                 float lz = Noise.lerp(az, bz, t) * (inZ == 0 ? stretch : 1) - inZ * out;
                 boolean corner = c == 0 || c == columns;
-                float rough = corner ? 0 : (Noise.value(c * 0.9f, r * 0.8f, seed + 31) - 0.5f) * 0.035f * Math.min(1, down * 8);
+                float rough = corner ? 0 : (Noise.value(c * 0.55f, r * 0.45f, seed + 31) - 0.5f) * 0.035f * Math.min(1, down * 8);
                 Vector2f here = site.toWorld(lx + inX * (0.05f * down + rough) - (corner ? Math.signum(lx) * 0.05f * down * (inX == 0 ? 1 : 0) : 0),
                         lz + inZ * (0.05f * down + rough) - (corner ? Math.signum(lz) * 0.05f * down * (inZ == 0 ? 1 : 0) : 0));
                 float turfHere = ground.height(here.x, here.y);
                 float y = r == 0 ? turfHere - 0.06f : r == 1 ? turfHere + 0.010f : turfHere - down;
                 float even = level(lx, lz);
-                float wobble = (Noise.value(c * 0.45f, 7, seed + 37) - 0.5f) * 0.05f;
+                float wobble = (Noise.value(c * 0.27f, 7, seed + 37) - 0.5f) * 0.05f;
                 int which = 0;
                 while (which < LAYERS && y + wobble < top(which + 1, turfHere, even)) {
                     which++;
                 }
-                Tint t0 = tint(which, Noise.value(c * 1.7f, r * 1.9f, seed + 41));
+                float fleck = Noise.value(c * 1.1f, r * 1.0f, seed + 41);
+                Tint t0 = tint(which, fleck);
+                if (r > 1) {
+                    t0 = stain(t0, -1, here.x, here.y, depth(y + wobble * 0.5f, turfHere, even), fleck, 1);
+                }
                 Tint shade = down < 0.05f ? Tint.hex(0x3D2B18).mix(t0, 0.35f) : t0.scale(1 - 0.18f * down / depth);
                 Vector3f n = r < 2 ? new Vector3f(0, 1, 0)
                         : inward.add(rough * 6, 0.12f, rough * 4).normalizeLocal();
@@ -463,12 +720,14 @@ public final class TrenchWorks {
             for (int i = 0; i <= nx; i++, k++) {
                 Vector2f p = site.toWorld(along(i), across(j));
                 positions.put(k * 3, p.x).put(k * 3 + 1, height(k)).put(k * 3 + 2, p.y);
-                Tint t = tint(LAYERS, k);
+                Tint t = tint(LAYERS, flecks[k]);
                 if (layer < LAYERS) {
-                    t = tint(layer + 1, k).mix(tint(layer, k), Noise.smooth(0.08f, 0.45f, soil[k]));
+                    t = tint(layer + 1, flecks[k]).mix(tint(layer, flecks[k]), Noise.smooth(0.08f, 0.45f, soil[k]));
                 }
+                t = stain(t, k, p.x, p.y, cut(k), flecks[k], 1 - 0.35f * soil[k]);
                 if (filled > 0) { // every layer goes back in at once, all mixed up
-                    t = t.mix(tint(0, flecks[k]).mix(tint(2, flecks[k]), 0.5f * Noise.value(p.x * 9, p.y * 9, seed + 5)), Math.min(1, filled * 4));
+                    Tint spoil = tint(0, flecks[k]).mix(tint(2, flecks[k]), 0.5f * Noise.value(p.x * 9, p.y * 9, seed + 5));
+                    t = t.mix(spoil, Math.min(1, filled * 4));
                 }
                 colours.put(k * 4, tone(t.r())).put(k * 4 + 1, tone(t.g())).put(k * 4 + 2, tone(t.b())).put(k * 4 + 3, (byte) 255);
             }
@@ -511,22 +770,30 @@ public final class TrenchWorks {
         if (ray.direction.y > -0.05f) {
             return null;
         }
-        float y = height(nearest(0, 0));
-        Vector2f at = null;
-        for (int i = 0; i < 6; i++) {
-            float reach = (y - ray.origin.y) / ray.direction.y;
-            at = site.toLocal(ray.origin.x + ray.direction.x * reach, ray.origin.z + ray.direction.z * reach);
-            y = height(nearest(at.x, at.y));
+        boolean inside = false;
+        for (float reach = 0; reach < 9; reach += 0.02f) { // whatever stands in the way is met first
+            Vector2f at = site.toLocal(ray.origin.x + ray.direction.x * reach, ray.origin.z + ray.direction.z * reach);
+            if (Math.abs(at.x) >= site.halfX() + 0.12f || Math.abs(at.y) >= site.halfZ() + 0.12f) {
+                if (inside) {
+                    return null;
+                }
+                continue;
+            }
+            int k = nearest(at.x, at.y);
+            float under = Math.max(height(k), stands[k]) - ray.origin.y - ray.direction.y * reach;
+            if (under > 0) {
+                return inside || under < 0.1f ? at : null; // through the turf at the near edge
+            }
+            inside = true;
         }
-        return Math.abs(at.x) < site.halfX() + 0.12f && Math.abs(at.y) < site.halfZ() + 0.12f ? at : null;
+        return null;
     }
 
     /** The surface at this spot in the trench's own coordinates. */
     public Vector3f surface(Vector2f at) {
         Vector2f p = site.toWorld(at.x, at.y);
         int k = nearest(at.x, at.y);
-        float y = height(k);
-        return new Vector3f(p.x, layer >= LAYERS - 1 && stands[k] > 0 ? Math.max(y, clay(at.x, at.y) + stands[k]) : y, p.y);
+        return new Vector3f(p.x, Math.max(height(k), stands[k]), p.y);
     }
 
     /** Scrapes soil away around a spot. @return how much came loose, roughly 0 to 1 */
@@ -574,17 +841,30 @@ public final class TrenchWorks {
 
     public void nextLayer() {
         layer = Math.min(layer + 1, LAYERS);
-        java.util.Arrays.fill(soil, 1);
+        lay();
+        if (spill != null) {
+            spill.removeFromParent(); // out with the topsoil they lay in
+        }
         shape();
     }
 
-    /** Share of the current layer that is gone. */
+    /** Share of the current layer that is gone. What already stands above it is no work at all. */
     public float cleared() {
+        int all = 0;
         int bare = 0;
-        for (float s : soil) {
-            bare += s < THIN ? 1 : 0;
+        int open = 0;
+        int plain = 0;
+        for (int k = 0; k < soil.length; k++) {
+            if (dug[k]) {
+                int gone = soil[k] < THIN ? 1 : 0;
+                all++;
+                bare += gone;
+                open += lee[k] ? 0 : 1;
+                plain += lee[k] ? 0 : gone;
+            }
         }
-        return bare / (float) soil.length;
+        // Unless the lee of a wall is most of what there is.
+        return all == 0 ? 1 : open > 0.25f * all ? plain / (float) open : Math.min(1, 1.6f * bare / all);
     }
 
     /** What still covers this spot, 1 to 0. */

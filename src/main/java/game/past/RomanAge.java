@@ -30,6 +30,8 @@ public final class RomanAge {
     private static final Piece WATTLE_GABLE = Piece.part("roman_wattle_gable", Form.GABLE, 0.2f, 2.2f, 3.6f, DAUB, OAK);
     private static final Piece CONE = Piece.part("roman_thatch_cone", Form.CONE, 7.6f, 3.9f, 7.6f, STRAW, 0x8C7443);
     private static final Piece TOWER = Piece.part("roman_tower_wall", Form.MASONRY, 1.2f, 4.6f, 0.72f, STONE, 0x8B8474);
+    private static final Piece PARAPET = Piece.part("roman_rampart_face", Form.MASONRY, 1.9f, 3.1f, 0.72f, STONE, 0x8B8474);
+    private static final Piece RAMPART = Piece.part("roman_rampart", Form.RAMPART, 1.9f, 1.75f, 3.3f, 0x6F6E3E, 0x8A7348);
     private static final Piece DRYSTONE = Piece.part("roman_field_wall", Form.DRYSTONE, 1.3f, 1.05f, 0.58f, STONE, 0x7F796B);
     private static final Piece HURDLE = Piece.part("roman_hurdle", Form.HURDLE, 1.4f, 1.05f, 0.12f, 0x8A7250, OAK);
     private static final Piece HEARTH = Piece.thing("roman_hearth", Form.HEARTH, 1.4f, 0.95f, 1.2f, TILE, 0x3A332E).burning(0, 0.16f, 0);
@@ -54,6 +56,8 @@ public final class RomanAge {
                     Raising.of(Feature.WALL, ".*", Lay.ALONG, WALL, WALL, DOORWAY, WALL).levelled(),
                     Raising.of(Feature.DITCH, "roundhouse", Lay.ALONG, WATTLE).crowned(CONE),
                     Raising.of(Feature.DITCH, ".*", Lay.ALONG, HURDLE),
+                    Raising.of(Feature.FACING, ".*", Lay.ALONG, PARAPET),
+                    Raising.of(Feature.RAMPART, ".*", Lay.ALONG, RAMPART),
                     Raising.of(Feature.FLOOR, ".*", Lay.SPREAD, Piece.asFound(Feature.FLOOR)),
                     Raising.of(Feature.ROAD, ".*", Lay.SPREAD, Piece.asFound(Feature.ROAD)),
                     Raising.of(Feature.MOSAIC, ".*", Lay.WHOLE, Piece.asFound(Feature.MOSAIC)),

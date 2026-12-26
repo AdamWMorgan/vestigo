@@ -151,7 +151,7 @@ public final class Valley {
     }
 
     /** Weathered bank, silted ditch and the ghost of a barrack block under the turf. */
-    private float earthwork(float x, float z) {
+    float earthwork(float x, float z) {
         float edge = fortDistance(x, z);
         if (edge > 9) {
             return 0;

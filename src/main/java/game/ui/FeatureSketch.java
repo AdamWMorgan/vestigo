@@ -40,7 +40,7 @@ final class FeatureSketch {
             case HEARTH -> hearth(g, cx, cy, u);
             case KILN -> kiln(g, cx, cy, u);
             case WALL -> wall(g, cx, cy, u, feature.halfX);
-            case FLOOR, ROAD, DITCH -> throw new IllegalArgumentException("Nobody ever sees the whole of " + feature.phrase);
+            case FLOOR, ROAD, DITCH, FACING, RAMPART, RUBBLE -> throw new IllegalArgumentException("Nobody ever sees the whole of " + feature.phrase);
         }
         scale(g, cx, cy + feature.halfZ * u + 26, u);
     }
@@ -76,6 +76,9 @@ final class FeatureSketch {
             case FLOOR -> flags(g, x, y, u, half, part.half());
             case ROAD -> cobbles(g, x, y, u, half, part.half());
             case DITCH -> silt(g, body, u);
+            case FACING -> part.stretches().forEach(s -> blocks(g, s, axes, u));
+            case RAMPART -> sods(g, body, u);
+            case RUBBLE -> fallen(g, body, u);
         }
         g.setClip(clip);
         g.setTransform(before);
@@ -128,6 +131,88 @@ final class FeatureSketch {
         Style.text(g, metre == 1 ? "1 m" : "50 cm", x + metre * u + 9, y + 3, Style.font(Font.ITALIC, 15), Style.FADED);
     }
 
+    /**
+     * The same thing sliced through from the side, from the turf at the top down past the clay.
+     *
+     * @param x  left edge of the slice
+     * @param w  how wide it is
+     * @param cm how long a centimetre is on the paper
+     */
+    static void cut(Graphics2D g, Part part, float x, float turf, float w, float cm) {
+        float top = turf + part.depthCm() * cm;
+        float base = turf + part.baseCm() * cm;
+        float mid = x + w / 2;
+        switch (part.feature()) {
+            case WALL, FACING -> {
+                float half = Math.min(w / 2 - 2, 15);
+                float course = 13;
+                int n = 0;
+                for (float y = base; y > top + 3; y -= course, n++) { // squared off at the top, like the real one
+                    float h = Math.min(course, y - top) / 2;
+                    float split = n % 2 == 0 ? 0.1f : -0.2f;
+                    stone(g, mid - half * (1 - split) / 2, y - h, half * (1 + split) / 2 - 0.5f, h - 0.5f, 0, n * 2 + 1, STONE);
+                    stone(g, mid + half * (1 + split) / 2, y - h, half * (1 - split) / 2 - 0.5f, h - 0.5f, 0, n * 2 + 2, STONE);
+                }
+            }
+            case RAMPART -> {
+                g.setColor(new Color(0xBFA874));
+                g.fill(new Rectangle2D.Float(x, top, w, base - top));
+                int n = 0;
+                for (float y = top + 5; y < base - 3; y += 11.5f, n++) {
+                    for (float at = x - (n % 2) * 11; at < x + w; at += 22) {
+                        stone(g, at + 11, y, 10, 4.6f, 0, 900 + n * 5 + (int) (at - x), new Color(0x7C7347));
+                    }
+                }
+            }
+            case DITCH -> { // silted right up, and cut on down into the clay
+                float half = Math.min(w / 2, 24);
+                Path2D hollow = new Path2D.Float();
+                hollow.moveTo(mid - half, top);
+                hollow.curveTo(mid - half * 0.7f, base, mid - half * 0.5f, base + 14, mid, base + 15);
+                hollow.curveTo(mid + half * 0.5f, base + 14, mid + half * 0.7f, base, mid + half, top);
+                hollow.closePath();
+                g.setColor(new Color(0x54483A));
+                g.fill(hollow);
+                g.setStroke(new BasicStroke(1.3f));
+                g.setColor(Style.alpha(Style.INK, 0.8f));
+                g.draw(hollow);
+            }
+            case RUBBLE -> {
+                for (int i = 0; i < w / 8; i++) {
+                    stone(g, x + 4 + i * 8, top + (0.15f + 0.65f * Noise.hash(i, 1, 897)) * (base - top), 6, 4.5f, 0.4f * i, 910 + i, STONE);
+                }
+            }
+            case ROAD -> {
+                g.setColor(new Color(0x7A6A52));
+                g.fill(new Rectangle2D.Float(x, top + 4, w, base - top - 4));
+                for (int i = 0; i < w / 9; i++) {
+                    stone(g, x + 4.5f + i * 9, top + 5, 5, 5, 0, 920 + i, new Color(0xA7A08F));
+                }
+            }
+            case FLOOR -> {
+                for (int i = 0; i < w / 18; i++) {
+                    stone(g, x + 9 + i * 18, (top + base) / 2, 9, (base - top) / 2, 0, 930 + i, STONE);
+                }
+            }
+            case MOSAIC -> {
+                g.setColor(STONE);
+                g.fill(new Rectangle2D.Float(x, top + 4, w, base - top - 4));
+                for (int i = 0; i < w / 5; i++) {
+                    g.setColor(i % 3 == 0 ? BURNT : i % 3 == 1 ? Style.INK : Style.CREAM);
+                    g.fill(new Rectangle2D.Float(x + i * 5, top, 4, 5));
+                }
+            }
+            case HEARTH, KILN -> {
+                g.setColor(BURNT);
+                g.fill(new Rectangle2D.Float(x + 2, top + 4, w - 4, base - top - 4));
+                stone(g, x + 5, (top + base) / 2, 5, (base - top) / 2, 0, 940, STONE);
+                stone(g, x + w - 5, (top + base) / 2, 5, (base - top) / 2, 0, 941, STONE);
+                g.setColor(CHARCOAL);
+                g.fill(new Rectangle2D.Float(x + 10, top + 4, Math.max(2, w - 20), 5));
+            }
+        }
+    }
+
     /** The same thing as a mark on the estate map, a few millimetres across. */
     static void mark(Graphics2D g, Feature feature, float x, float y) {
         g.setColor(Style.CREAM);
@@ -168,6 +253,23 @@ final class FeatureSketch {
                 g.draw(new Line2D.Float(x, y - 5, x, y));
                 g.draw(new Line2D.Float(x - 4, y, x - 4, y + 5));
                 g.draw(new Line2D.Float(x + 4, y, x + 4, y + 5));
+            }
+            case FACING -> { // merlons
+                for (int i = -1; i <= 1; i++) {
+                    g.fill(new Rectangle2D.Float(x + i * 6 - 2, y - 6, 4, 4));
+                }
+                g.draw(new Rectangle2D.Float(x - 8, y - 2, 16, 8));
+                g.draw(new Line2D.Float(x, y - 2, x, y + 6));
+            }
+            case RAMPART -> {
+                for (int i = 0; i < 4; i++) {
+                    g.draw(new Line2D.Float(x - 3 - 1.8f * i, y - 5 + 3.4f * i, x + 3 + 1.8f * i, y - 5 + 3.4f * i));
+                }
+            }
+            case RUBBLE -> {
+                g.draw(new Ellipse2D.Float(x - 7, y - 1, 7, 5.5f));
+                g.draw(new Ellipse2D.Float(x + 1.5f, y + 1, 6, 4.5f));
+                g.draw(new Ellipse2D.Float(x - 2, y - 7, 6, 5));
             }
             case FLOOR -> {
                 g.setColor(STONE);
@@ -226,6 +328,60 @@ final class FeatureSketch {
         g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(Style.alpha(Style.INK, 0.85f));
         g.draw(p);
+    }
+
+    /** Squared blocks along the front of a rampart, with rough packing behind. */
+    private static void blocks(Graphics2D g, TrenchSite stretch, TrenchSite axes, float u) {
+        AffineTransform before = g.getTransform();
+        Vector2f middle = axes.toLocal(stretch.x(), stretch.z());
+        g.translate(middle.x * u, middle.y * u);
+        g.rotate(axes.yaw() - stretch.yaw());
+        int n = Math.max(1, Math.round(stretch.halfX() / 0.30f));
+        float hx = stretch.halfX() / n;
+        for (int i = 0; i < n; i++) {
+            float x = (2 * i + 1) * hx - stretch.halfX();
+            int seed = Math.round(stretch.x() * 7 + stretch.z() * 13) + i;
+            for (int k = 0; k < 2; k++) {
+                stone(g, (x + (k - 0.5f) * hx) * u, -0.18f * u, 0.45f * hx * u, 0.13f * u, 0.2f, 40 + seed + k * 31, new Color(0xB3A78F));
+            }
+            stone(g, x * u, 0.14f * u, 0.94f * hx * u, 0.20f * u, 0, seed, STONE);
+        }
+        g.setTransform(before);
+    }
+
+    /** Turves like bricks, with clay in the joints. */
+    private static void sods(Graphics2D g, Shape body, float u) {
+        Shape clip = g.getClip();
+        g.setColor(new Color(0xBFA874));
+        g.fill(body);
+        g.clip(body);
+        Rectangle2D box = g.getClipBounds();
+        float w = 0.46f * u;
+        float h = 0.30f * u;
+        for (int row = (int) Math.floor(box.getMinY() / h) - 1; row * h < box.getMaxY(); row++) {
+            for (int i = (int) Math.floor(box.getMinX() / w) - 1; i * w < box.getMaxX() + w; i++) {
+                stone(g, (i + 0.5f * (row & 1)) * w, (row + 0.5f) * h, 0.45f * w, 0.42f * h, 0, row * 57 + i, new Color(0x7C7347));
+            }
+        }
+        g.setClip(clip);
+    }
+
+    /** Stones lying as they fell. */
+    private static void fallen(Graphics2D g, Shape body, float u) {
+        Shape clip = g.getClip();
+        g.clip(body);
+        Rectangle2D box = g.getClipBounds();
+        float step = 0.5f * u;
+        for (int j = (int) Math.floor(box.getMinY() / step); j * step < box.getMaxY(); j++) {
+            for (int i = (int) Math.floor(box.getMinX() / step); i * step < box.getMaxX(); i++) {
+                if (Noise.hash(i, j, 891) < 0.6f) {
+                    float r = (0.09f + 0.09f * Noise.hash(i, j, 892)) * u;
+                    stone(g, (i + 0.2f + 0.6f * Noise.hash(i, j, 893)) * step, (j + 0.2f + 0.6f * Noise.hash(i, j, 894)) * step, r, r * 0.75f,
+                            3 * Noise.hash(i, j, 895), i * 41 + j, STONE);
+                }
+            }
+        }
+        g.setClip(clip);
     }
 
     private static void mosaic(Graphics2D g, float cx, float cy, float u) {

@@ -14,6 +14,8 @@ import java.util.List;
  */
 final class Seen {
     private static final float STEP = 0.1f;
+    /** Nobody needs to see more than this many metres of something to know what it was, however far it goes on. */
+    private static final float ENOUGH = 40;
     /** Trenches must keep half a metre of turf between them; a baulk this wide does not break a wall. */
     private static final float BAULK = 0.9f;
 
@@ -35,7 +37,7 @@ final class Seen {
         this.part = part;
         this.trenches = trenches;
         this.length = part.length();
-        float t = FastMath.clamp((share - 0.04f) / 0.56f, 0, 1);
+        float t = FastMath.clamp((share * Math.max(1, length / ENOUGH) - 0.04f) / 0.56f, 0, 1);
         this.solid = 0.16f + 0.84f * t * t * (3 - 2 * t);
         int steps = Math.max(1, Math.round(length / STEP));
         float from = -1;

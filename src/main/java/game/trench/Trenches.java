@@ -3,6 +3,7 @@ package game.trench;
 import com.jme3.math.Vector2f;
 import game.artefact.ArtefactCatalog;
 import game.artefact.BuriedArtefact;
+import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
@@ -187,12 +188,10 @@ public final class Trenches {
         trench.layers = layers;
         trench.filled = filled;
         add(trench);
-        if (trench.isFinished()) {
-            catchUp(trench);
-        }
+        catchUp(trench);
     }
 
-    /** Writes up whatever lies in a trench that was dug to the bottom before the land had a plan. */
+    /** Writes up whatever already stands clear in a trench that was dug before the land's plan had it, or had it this near the turf. */
     private void catchUp(Trench trench) {
         List<FindLog.Entry> entries = finds.entries();
         int after = entries.size();
@@ -204,7 +203,7 @@ public final class Trenches {
             }
         }
         for (Part part : cuts(trench)) {
-            if (!isUncovered(trench, part)) {
+            if (trench.layers > 0 && part.depthCm() < TrenchWorks.bottom(trench.layers - 1) && !isUncovered(trench, part)) {
                 write(trench, part, after, when);
             }
         }
@@ -239,20 +238,29 @@ public final class Trenches {
             return loose;
         }
         for (Deposit d : plan.in(trench.site(), Layer.values()[trench.layers])) {
-            if (!taken.contains(d.id())) {
+            if (!taken.contains(d.id()) && !isDugOver(d)) {
                 loose.add(new Loose(d, d.specimen(), inside(trench.site(), d.x(), d.z()), d.depthCm(), null));
             }
         }
         for (BuriedArtefact b : burials) {
-            // Things the plough dragged about lie with their own age here; nothing is left behind in a layer already gone.
-            // Whoever left a keepsake only dug a small hole for it, however old it was.
-            int layer = Math.max(b.keepsake != BuriedArtefact.LOST ? 0 : Layer.of(b.definition.era()).ordinal(), trench.layers);
-            if (!b.isRecovered() && layer == trench.layers && trench.site().distance(b.x, b.z) < CLAIM) {
-                int depth = Math.round(100 * (layer + 0.5f) * TrenchWorks.LAYER_DEPTH) + 3;
+            // What a detector can hear lies where the plough left it, however old it is, and a keepsake in the small hole
+            // somebody dug for it. If the soil it lay in went before this season, it lies in plain sight.
+            int depth = Math.round(100 * b.depth);
+            for (Part p : plan.parts()) {
+                if (p.feature() == Feature.WALL && p.covers(b.x, b.z)) {
+                    depth = Math.max(1, Math.min(depth, p.depthCm() - 1)); // on top of a wall, never in it
+                }
+            }
+            if (!b.isRecovered() && Layer.at(depth).ordinal() <= trench.layers && trench.site().distance(b.x, b.z) < CLAIM) {
                 loose.add(new Loose(null, b.specimen, inside(trench.site(), b.x, b.z), depth, b));
             }
         }
         return loose;
+    }
+
+    /** Whether some trench has already had the soil out where this should lie: if it was ever there, it is gone. */
+    private boolean isDugOver(Deposit d) {
+        return all.stream().anyMatch(t -> t.layers > d.layer().ordinal() && t.site().distance(d.x(), d.z()) < 0);
     }
 
     /** In the trench's own coordinates, and just far enough from the edge to be seen whole. */
@@ -265,7 +273,7 @@ public final class Trenches {
 
     /** Lifts a find into the satchel, as muddy as any other. */
     public void take(Trench trench, Loose find) {
-        String layer = Layer.values()[trench.layers].name();
+        String layer = Layer.at(find.depthCm).name();
         if (find.buried != null) { // still one of the season's own burials, and saved as such
             find.buried.markRecovered();
             finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer, "",
@@ -274,7 +282,7 @@ public final class Trenches {
         }
         if (taken.add(find.laid.id())) {
             finds.add(new FindLog.Entry(find.specimen, spot(find.laid.x(), find.laid.z()), find.laid.x(), find.laid.z(), find.depthCm, true,
-                    trench.site().name(), layer, find.laid.id(), season, BuriedArtefact.LOST));
+                    trench.site().name(), find.laid.layer().name(), find.laid.id(), season, BuriedArtefact.LOST));
         }
     }
 
@@ -290,7 +298,7 @@ public final class Trenches {
 
     // --- what stays in the ground --------------------------------------------------------
 
-    /** What this trench cuts through at the bottom, perhaps nothing. Never say so before it is uncovered. */
+    /** What this trench cuts through, perhaps nothing. Never say so before it is uncovered. */
     public List<Part> cuts(Trench trench) {
         return plan.in(trench.site());
     }
@@ -333,7 +341,9 @@ public final class Trenches {
             return;
         }
         Vector2f middle = middle(part, site);
-        finds.restore(new FindLog.Discovery(part.id(), part.feature(), names, seen, spot(middle.x, middle.y), middle.x, middle.y,
+        FindSpot spot = part.place().startsWith("Hidden") || part.id().startsWith(LandPlan.KEPT) ? spot(middle.x, middle.y)
+                : part.place().equals("Old field wall") ? FindSpot.OLD_WALL : FindSpot.EARTHWORK;
+        finds.restore(new FindLog.Discovery(part.id(), part.feature(), names, seen, spot, middle.x, middle.y,
                 part.heading(middle.x, middle.y), part.depthCm(), after, when));
     }
 

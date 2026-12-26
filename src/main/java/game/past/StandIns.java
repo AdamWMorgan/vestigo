@@ -59,6 +59,7 @@ public final class StandIns {
             case DRYSTONE -> courses(0, y, 0.21f, 0.32f, 0.35f, main, trim);
             case MASONRY -> masonry();
             case HURDLE -> hurdle();
+            case RAMPART -> rampart();
             case TILES -> tiles();
             case THATCH -> thatch();
             case CONE -> cone();
@@ -139,6 +140,23 @@ public final class StandIns {
         courses(0, y - 0.55f, 0.27f, 0.52f, 0.10f, main, trim);
         box(0, y - 0.47f, 0, x, 0.08f, z, trim);
         box(-x / 2, y - 0.20f, 0, x / 2, 0.20f, z - 0.06f, main); // one merlon to a bay
+    }
+
+    /** The front is towards +z. */
+    private void rampart() {
+        int rows = Math.round(y / 0.17f);
+        float h = y / rows;
+        for (int row = 0; row < rows; row++) {
+            float back = -z + 0.95f * z * row / rows;
+            box(0, (row + 0.5f) * h, (back + 0.12f + z) / 2, x, h / 2, (z - back - 0.12f) / 2, (row % 2 == 0 ? trim : main).scale(0.8f));
+            for (int i = 0; i < 4; i++) { // the ends of the sods, grass still on them
+                Shapes.rock(mb, new Vector3f(-x + (i + (row % 2 == 0 ? 0.35f : 0.65f)) * x / 2, (row + 0.5f) * h, back + 0.14f), new Vector3f(x / 4.2f, h * 0.54f, 0.17f),
+                        UPRIGHT, 0.4f, 0.05f, 2, seed, linear(main.mix(trim, 0.6f * dice()).scale(0.84f + 0.3f * dice())));
+            }
+        }
+        for (int i = 0; i < 7; i++) {
+            box(-x + (i + 0.5f) * 2 * x / 7, y + 0.03f, 0.48f * z, x / 7 * 0.93f, 0.03f, 0.50f * z, Tint.hex(0x7A6247).scale(0.85f + 0.3f * dice()));
+        }
     }
 
     /** Stones laid in rows from one height to another. */
