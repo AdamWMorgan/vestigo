@@ -26,9 +26,10 @@ public final class GameSession extends BaseAppState {
     @Override
     protected void initialize(Application app) {
         WorldState world = getState(WorldState.class);
-        burials = new BurialField(world.valley(), world.obstacles(), new ArtefactCatalog(), seed);
+        ArtefactCatalog catalog = new ArtefactCatalog();
+        burials = new BurialField(world.valley(), world.obstacles(), catalog, seed);
         finds = new FindLog(burials.all().size());
-        registry = new AssetRegistry(app.getAssetManager());
+        registry = new AssetRegistry(app.getAssetManager(), catalog);
         LOG.info(() -> "Buried " + finds.total() + " finds (replay with --seed=" + seed + ")");
     }
 

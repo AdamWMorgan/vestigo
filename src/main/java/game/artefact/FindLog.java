@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 public final class FindLog {
     /** One find in the satchel or, once cleaned, one full journal entry. */
     public static final class Entry {
+        private final Specimen specimen;
         private final ArtefactDefinition definition;
         private final FindSpot spot;
         private final int depthCm;
@@ -19,11 +20,16 @@ public final class FindLog {
         private boolean cleaned;
 
         /** @param tidy marks a neat, well-pinpointed recovery */
-        public Entry(ArtefactDefinition definition, FindSpot spot, int depthCm, boolean tidy) {
-            this.definition = definition;
+        public Entry(Specimen specimen, FindSpot spot, int depthCm, boolean tidy) {
+            this.specimen = specimen;
+            this.definition = specimen.definition();
             this.spot = spot;
             this.depthCm = depthCm;
             this.tidy = tidy;
+        }
+
+        public Specimen specimen() {
+            return specimen;
         }
 
         public ArtefactDefinition definition() {
@@ -84,7 +90,7 @@ public final class FindLog {
         listeners.forEach(l -> l.accept(entry));
     }
 
-    /** The soil is off: name, era, value and story are known from here on. */
+    /** The soil is off: name, era, condition, value and story are known from here on. */
     public void clean(Entry entry) {
         entry.cleaned = true;
     }
@@ -104,6 +110,6 @@ public final class FindLog {
 
     /** Only what has been cleaned can be valued. */
     public int value() {
-        return entries.stream().filter(Entry::isCleaned).mapToInt(e -> e.definition().valuePounds()).sum();
+        return entries.stream().filter(Entry::isCleaned).mapToInt(e -> e.specimen().value()).sum();
     }
 }

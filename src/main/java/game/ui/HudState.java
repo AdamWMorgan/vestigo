@@ -106,7 +106,7 @@ public final class HudState extends BaseAppState {
         hintTime = 0;
         cardAge = 0;
         paintCard();
-        portrait.show(session.registry().encrusted(entry.definition(), 1));
+        portrait.show(session.registry().encrusted(entry.specimen(), 1));
         paintTally();
     }
 

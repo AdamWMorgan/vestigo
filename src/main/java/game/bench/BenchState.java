@@ -250,7 +250,7 @@ public final class BenchState extends BaseAppState implements ActionListener, An
 
     private void place(FindLog.Entry entry) {
         putAway();
-        job = jobs.computeIfAbsent(entry, e -> new CleaningJob(e, session.registry().crusted(e.definition())));
+        job = jobs.computeIfAbsent(entry, e -> new CleaningJob(e, session.registry().crusted(e.specimen())));
         job.model.soils().forEach(bench::lit);
         bench.surface().attachChild(job.node());
         settle = 0;

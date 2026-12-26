@@ -2,6 +2,7 @@ package game.artefact;
 
 /** An artefact still in (or freshly out of) the ground. */
 public final class BuriedArtefact {
+    public final Specimen specimen;
     public final ArtefactDefinition definition;
     public final FindSpot spot;
     public final float x;
@@ -10,8 +11,9 @@ public final class BuriedArtefact {
     public final float depth;
     private boolean recovered;
 
-    BuriedArtefact(ArtefactDefinition definition, FindSpot spot, float x, float z, float depth) {
-        this.definition = definition;
+    BuriedArtefact(Specimen specimen, FindSpot spot, float x, float z, float depth) {
+        this.specimen = specimen;
+        this.definition = specimen.definition();
         this.spot = spot;
         this.x = x;
         this.z = z;

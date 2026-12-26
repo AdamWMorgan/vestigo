@@ -275,7 +275,8 @@ public final class BenchPanels {
         Style.centred(g, "So that\u2019s what it is", mid, 50, Style.font(Font.ITALIC, 19), Style.FADED);
         Font title = Style.font(Font.BOLD, 28);
         Style.centred(g, Style.fit(g, d.name(), title, CARD_W - 50), mid, 88, title, Style.INK);
-        Style.centred(g, d.era().label + ", " + d.era().span, mid, 118, Style.font(Font.ITALIC, 19), Style.FADED);
+        String when = e.specimen().condition().label + "  \u00b7  " + d.era().label + ", " + d.era().span;
+        Style.centred(g, when, mid, 118, Style.snug(g, when, Style.font(Font.ITALIC, 19), CARD_W - 56), Style.FADED);
         Style.stars(g, d.rarity(), mid - 82, 146, 17);
         Style.text(g, d.rarity().label, mid + 14, 152, Style.font(Font.PLAIN, 18), Style.FADED);
         Style.rule(g, 80, CARD_W - 80, 174);
@@ -283,7 +284,7 @@ public final class BenchPanels {
         Font label = Style.font(Font.ITALIC, 16);
         Font value = Style.font(Font.PLAIN, 19);
         String[] labels = {"Material", "Weight", "Value"};
-        String[] values = {d.material().label, d.grams() + " g", Style.pounds(d.valuePounds())};
+        String[] values = {d.material().label, d.grams() + " g", Style.pounds(e.specimen().value())};
         for (int i = 0; i < 3; i++) {
             Style.text(g, labels[i], 34 + i * 145, 366, label, Style.FADED);
             Style.text(g, values[i], 34 + i * 145, 390, value, Style.INK);

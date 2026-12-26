@@ -21,8 +21,11 @@ import java.util.List;
 final class CleaningJob {
     /** Longest side of anything on the mat, in metres: small things are looked at closely. */
     static final float SIZE = 0.30f;
-    /** Face up, leaning a little towards the person at the bench. */
-    static final Quaternion PRESENTED = new Quaternion().fromAngleAxis(-FastMath.HALF_PI + 0.30f, Vector3f.UNIT_X);
+    /**
+     * Face up, leaning towards the person at the bench. Far enough that the low sun misses the face
+     * and the lantern lights it: at a lesser lean the sun rakes across and streaks it with shadow.
+     */
+    static final Quaternion PRESENTED = new Quaternion().fromAngleAxis(-FastMath.HALF_PI + 0.44f, Vector3f.UNIT_X);
 
     /** Where the brush meets the find, in the find's unit space. */
     record Contact(Vector3f point, Vector3f normal) {

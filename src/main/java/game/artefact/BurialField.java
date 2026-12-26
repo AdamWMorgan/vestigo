@@ -18,11 +18,13 @@ public final class BurialField {
     private final Valley valley;
     private final Obstacles obstacles;
     private final Random rnd;
+    private final long seed;
 
     public BurialField(Valley valley, Obstacles obstacles, ArtefactCatalog catalog, long seed) {
         this.valley = valley;
         this.obstacles = obstacles;
         this.rnd = new Random(seed);
+        this.seed = seed;
 
         // A friendly first signal a few paces up the path, so the loop explains itself.
         place(catalog.byId("claudian_as"), FindSpot.MEADOW, Valley.START.x - 0.6f, Valley.START.y - 6.5f, 0.12f);
@@ -54,7 +56,7 @@ public final class BurialField {
     }
 
     private void place(ArtefactDefinition definition, FindSpot spot, float x, float z, float depth) {
-        buried.add(new BuriedArtefact(definition, spot, x, z, depth));
+        buried.add(new BuriedArtefact(Specimen.of(definition, seed, buried.size()), spot, x, z, depth));
     }
 
     private Vector2f candidate(FindSpot spot) {

@@ -1,0 +1,116 @@
+// The engine's PBR lighting for one handled object, plus what the ground has done to it.
+// Takes every map a glTF material can carry; needs no texture coordinates of its own.
+MaterialDef Patina {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Float AlphaDiscardThreshold (AlphaTestFallOff)
+
+        Color BaseColor : 1.0 1.0 1.0 1.0
+        Float Metallic : 1.0
+        Float Roughness : 1.0
+        Color Emissive
+        Float EmissivePower : 3.0
+        Float EmissiveIntensity : 2.0
+        Texture2D BaseColorMap
+        Texture2D MetallicMap -LINEAR
+        Texture2D RoughnessMap -LINEAR
+        Texture2D MetallicRoughnessMap -LINEAR
+        Texture2D EmissiveMap
+        Texture2D NormalMap -LINEAR
+        Float NormalScale
+        Float NormalType : -1.0
+        Boolean UseSpecGloss
+        Texture2D SpecularMap
+        Texture2D GlossinessMap
+        Texture2D SpecularGlossinessMap
+        Color Specular : 1.0 1.0 1.0 1.0
+        Float Glossiness : 1.0
+        Boolean UseSpecularAA : true
+        Texture2D LightMap
+        Float AoStrength
+        Boolean SeparateTexCoord
+        Boolean LightMapAsAOMap
+        Boolean AoPackedInMRMap
+        Boolean UseVertexColor
+
+        // Mesh space to the find's unit space, where its longest side is 1
+        Matrix4 ToUnit
+        // Colour to recast an imported model in, with the strength in alpha
+        Color Cast : 1.0 1.0 1.0 0.0
+        Float CastMetallic : 1.0
+        // Average brightness of the imported colours
+        Float CastLevel : 1.0
+        Color Dulled : 1.0 1.0 1.0 1.0
+        Color Growth : 1.0 1.0 1.0 1.0
+        Color OldGrowth : 1.0 1.0 1.0 1.0
+        // Wear, cover, dullness, pitting: see ConditionGrade
+        Vector4 Condition : 0.0 0.0 0.0 0.0
+        Vector3 Grain : 0.0 0.0 0.0
+    }
+
+    Technique {
+        LightMode SinglePassAndImageBased
+
+        VertexShader GLSL300 GLSL150 : Common/MatDefs/Light/PBRLighting.vert
+        FragmentShader GLSL300 GLSL150 : Shaders/Patina.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            CameraPosition
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            BASECOLORMAP : BaseColorMap
+            METALLICMAP : MetallicMap
+            ROUGHNESSMAP : RoughnessMap
+            USE_PACKED_MR : MetallicRoughnessMap
+            EMISSIVE : Emissive
+            EMISSIVEMAP : EmissiveMap
+            NORMALMAP : NormalMap
+            NORMALSCALE : NormalScale
+            NORMAL_TYPE : NormalType
+            SPECGLOSSPIPELINE : UseSpecGloss
+            SPECULARMAP : SpecularMap
+            GLOSSINESSMAP : GlossinessMap
+            USE_PACKED_SG : SpecularGlossinessMap
+            SPECULAR_AA : UseSpecularAA
+            LIGHTMAP : LightMap
+            AO_STRENGTH : AoStrength
+            SEPARATE_TEXCOORD : SeparateTexCoord
+            AO_MAP : LightMapAsAOMap
+            AO_PACKED_IN_MR_MAP : AoPackedInMRMap
+            VERTEX_COLOR : UseVertexColor
+        }
+    }
+
+    Technique PreShadow {
+        VertexShader GLSL300 GLSL150 : Common/MatDefs/Shadow/PreShadow.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Shadow/PreShadowPBR.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldViewMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+            DISCARD_ALPHA : AlphaDiscardThreshold
+        }
+
+        ForcedRenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+            PolyOffset 5 3
+            ColorWrite Off
+        }
+    }
+}

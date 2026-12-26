@@ -45,7 +45,7 @@ At the restoration bench:
 | `Space` or `Enter` | Next find, once this one is clean |
 | `Esc` or `Tab` | Back to the field |
 
-Finds come out of the ground caked in soil, and the journal only holds a first impression. At 90% clean the last of the soil drops off, and the journal gains the find's name, era, value and history. You can leave a find half cleaned and come back to it.
+Finds come out of the ground caked in soil, and the journal only holds a first impression. At 90% clean the last of the soil drops off, and the journal gains the find's name, era, condition, value and history. You can leave a find half cleaned and come back to it.
 
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
 
@@ -59,11 +59,13 @@ The ring on the ground under the coil brightens with the signal and takes the me
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
+| How each condition looks and what it does to the price | `game.artefact.ConditionGrade` |
+| Colours of verdigris, rust and tarnish, and how often each condition turns up | `game.artefact.Surface` |
 | Where the bench stands | `BENCH` and `BENCH_YAW` in `game.world.Valley` |
 
 ## Adding real 3D models
 
-Drop a file into `assets/models/`, named after its mesh key. No code changes are needed: the soil coat and the cleaning view fit themselves to whatever model is there. See [assets/models/README.md](assets/models/README.md) for the keys.
+Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_coin.glb`. No code changes are needed: size, soil, condition and the cleaning view fit themselves to whatever model is there. See [assets/models/README.md](assets/models/README.md) for the names and export settings.
 
 ## Code map
 
@@ -72,7 +74,7 @@ Drop a file into `assets/models/`, named after its mesh key. No code changes are
 | `game` | Entry point, start-up order, pause and journal modes, the current session |
 | `game.world` | `Valley` (the shape of the land), terrain, grass, trees, props, the workbench, water, sky, light, craters |
 | `game.player` | Walking, the detector rig and its signal model, digging |
-| `game.artefact` | Artefact definitions and catalogue, burial clusters, find log, `AssetRegistry` |
+| `game.artefact` | Artefact definitions and catalogue, burial clusters, find log, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
 | `game.ui` | HUD, find cards, field journal, bench panels |

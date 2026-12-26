@@ -20,73 +20,103 @@ import game.world.MeshBuilder;
 import game.world.Shapes;
 import game.world.Tint;
 
+import java.io.IOException;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.logging.Level;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 /**
  * The single place that knows what an artefact looks like.
  *
- * <p>For mesh key {@code brooch} it uses the first of {@code assets/models/brooch.glb},
- * {@code .gltf} or {@code .j3o} that exists, and otherwise a procedural stand-in. Whatever the
- * source, models come back centred with their longest side equal to the size asked for, so
- * dropping in a real model needs no scaling and no code changes.
+ * <p>For mesh key {@code bow_brooch} it uses the first of {@code assets/models/bow_brooch.glb},
+ * {@code .gltf} or {@code .j3o} that exists and works, and otherwise a procedural stand-in.
+ * Whatever the source, models come back centred, with their longest side equal to the size asked
+ * for and the specimen's {@link ConditionGrade} showing on their surface, so dropping in a real
+ * model needs no scaling and no code changes.
  */
 public final class AssetRegistry {
     private static final Logger LOG = Logger.getLogger(AssetRegistry.class.getName());
     private static final String[] EXTENSIONS = {"glb", "gltf", "j3o"};
 
+    /** One look per mesh key and surface: a coin model serves bronze, silver and gold. */
+    private record Look(String meshKey, Surface surface) {
+        static Look of(ArtefactDefinition d) {
+            return new Look(d.meshKey(), d.surface());
+        }
+    }
+
     private final AssetManager assets;
     private final Path root;
-    private final ProceduralModels fallback;
-    private final Map<String, Spatial> prototypes = new HashMap<>();
+    private final ModelFitter fitter;
+    private final ProceduralModels standIns;
+    private final Map<Look, Node> prototypes = new HashMap<>();
     private final Map<String, Mesh> coats = new HashMap<>();
     private final Geometry clod;
 
-    public AssetRegistry(AssetManager assets) {
+    /** Loads everything up front, so a broken file shows up in the log at once and not mid-game. */
+    public AssetRegistry(AssetManager assets, ArtefactCatalog catalog) {
         this.assets = assets;
         this.root = Path.of(System.getProperty("vestigo.assets", "assets")).toAbsolutePath();
         if (Files.isDirectory(root)) {
             assets.registerLocator(root.toString(), FileLocator.class);
         }
-        this.fallback = new ProceduralModels(assets);
+        this.fitter = new ModelFitter(assets);
+        this.standIns = new ProceduralModels(assets);
+
+        Map<String, Set<Surface>> wanted = new TreeMap<>();
+        for (ArtefactDefinition d : catalog.all()) {
+            wanted.computeIfAbsent(d.meshKey(), k -> EnumSet.noneOf(Surface.class)).add(d.surface());
+        }
+        Set<String> files = modelFiles();
+        List<String> imported = new ArrayList<>();
+        wanted.forEach((key, surfaces) -> {
+            if (importModel(key, surfaces, files)) {
+                imported.add(key);
+            } else {
+                surfaces.forEach(s -> prototypes.put(new Look(key, s), fitter.fit(key, standIns.build(key, s), s, false)));
+            }
+        });
+        LOG.info(() -> "Artefact models: " + imported.size() + " loaded from assets/models"
+                + (imported.isEmpty() ? "" : " (" + String.join(", ", imported) + ")")
+                + ", " + (wanted.size() - imported.size()) + " procedural");
+        // A misspelt file name would otherwise be ignored without a word.
+        files.removeIf(f -> wanted.containsKey(f.substring(0, f.lastIndexOf('.'))));
+        if (!files.isEmpty()) {
+            LOG.warning("Not used in assets/models: " + String.join(", ", files) + ". Names must match one of these exactly: "
+                    + String.join(", ", wanted.keySet()));
+        }
 
         MeshBuilder mb = new MeshBuilder();
         Shapes.rock(mb, Vector3f.ZERO, new Vector3f(1, 0.8f, 0.9f), Quaternion.IDENTITY, 0.9f, 0.13f, 5, 7, Tint.hex(0xFFFFFF));
         clod = new Geometry("Mud", mb.build());
-
     }
 
-    /** The clean object, longest side = {@code size}. */
-    public Spatial model(ArtefactDefinition definition, float size) {
-        String key = definition.meshKey();
-        Spatial prototype = prototypes.computeIfAbsent(cacheKey(definition), k -> {
-            Spatial real = loadExternal(key);
-            return normalise(real != null ? real : fallback.build(key, definition.material()));
-        });
-        Node holder = new Node(definition.id());
-        holder.attachChild(prototype.clone());
+    /** The clean object in its own condition, longest side = {@code size}. */
+    public Spatial model(Specimen specimen, float size) {
+        Spatial copy = prototypes.get(Look.of(specimen.definition())).clone();
+        ModelFitter.weather(copy, specimen);
+        Node holder = new Node(specimen.definition().id());
+        holder.attachChild(copy);
         holder.setLocalScale(size);
         holder.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
         return holder;
     }
 
-    /** Imported models carry their own look; stand-ins are tinted by material class. */
-    private static String cacheKey(ArtefactDefinition definition) {
-        return definition.meshKey() + "/" + definition.material();
-    }
-
     /** The object as it leaves the ground: same model, hidden under clinging soil. */
-    public Spatial encrusted(ArtefactDefinition definition, float size) {
-        Node node = crusted(definition).node();
+    public Spatial encrusted(Specimen specimen, float size) {
+        Node node = crusted(specimen).node();
         node.setLocalScale(size);
         return node;
     }
@@ -95,18 +125,18 @@ public final class AssetRegistry {
      * The same, taken apart so the bench can brush it clean. Works on whatever {@link #model}
      * returns, so a real scan is cleaned exactly like a stand-in.
      */
-    public CrustedModel crusted(ArtefactDefinition definition) {
-        Node holder = (Node) model(definition, 1);
+    public CrustedModel crusted(Specimen specimen) {
+        Node holder = (Node) model(specimen, 1);
         holder.updateGeometricState();
         BoundingBox box = (BoundingBox) holder.getWorldBound();
         Vector3f half = box.getExtent(new Vector3f());
         List<Geometry> parts = holder.descendantMatches(Geometry.class);
-        Random rnd = new Random(definition.id().hashCode());
+        Random rnd = new Random(specimen.grain());
         float[] sides = {half.x, half.y, half.z};
         Arrays.sort(sides);
         float slimness = Math.max(0.32f, Math.min(1, sides[1] * 2.2f)); // a nail gets crumbs, not boulders
 
-        Geometry coat = new Geometry("Soil", coats.computeIfAbsent(cacheKey(definition), k -> CoatMesh.bake(parts)));
+        Geometry coat = new Geometry("Soil", coats.computeIfAbsent(specimen.definition().meshKey(), k -> CoatMesh.bake(parts)));
         coat.setMaterial(soil(0.012f + 0.016f * slimness));
         coat.getMaterial().getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
         Material lumps = soil(0.22f);
@@ -114,7 +144,7 @@ public final class AssetRegistry {
         List<Geometry> clods = new ArrayList<>();
         Vector3f spot = new Vector3f();
         Vector3f outward = new Vector3f();
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < specimen.condition().clods; i++) {
             pickSurfacePoint(parts, rnd, spot, outward);
             float s = slimness * (0.07f + 0.11f * rnd.nextFloat() * rnd.nextFloat());
             Geometry mud = clod.clone(false);
@@ -154,39 +184,50 @@ public final class AssetRegistry {
         part.localToWorld(spot, spot);
     }
 
-    private Spatial loadExternal(String key) {
+    /** Tries every file for this key; a broken one is reported and passed over. */
+    private boolean importModel(String key, Set<Surface> surfaces, Set<String> files) {
         for (String ext : EXTENSIONS) {
-            String name = "models/" + key + "." + ext;
-            if (!Files.isRegularFile(root.resolve(name))) {
+            if (!files.contains(key + "." + ext)) {
                 continue;
             }
+            String name = "models/" + key + "." + ext;
             try {
-                Spatial model = assets.loadModel(name);
-                LOG.log(Level.INFO, "Using {0} for mesh key ''{1}''", new Object[] {name, key});
-                return model;
-            } catch (RuntimeException e) {
-                LOG.log(Level.WARNING, "Could not load " + name + ", using the procedural stand-in", e);
+                Map<Look, Node> looks = new HashMap<>();
+                for (Surface s : surfaces) {
+                    looks.put(new Look(key, s), fitter.fit(key, assets.loadModel(name), s, surfaces.size() > 1));
+                }
+                Node any = looks.values().iterator().next();
+                any.updateGeometricState();
+                coats.put(key, CoatMesh.bake(any.descendantMatches(Geometry.class))); // proves the bench can clean it
+                prototypes.putAll(looks);
+                return true;
+            } catch (RuntimeException | LinkageError | OutOfMemoryError e) {
+                LOG.warning("Skipping assets/" + name + ": " + reason(e));
             }
         }
-        return null;
+        return false;
     }
 
-    private static Spatial normalise(Spatial model) {
-        Node pivot = new Node("Model");
-        pivot.attachChild(model);
-        pivot.updateGeometricState();
-        if (pivot.getWorldBound() instanceof BoundingBox box) {
-            Vector3f half = box.getExtent(new Vector3f());
-            float longest = 2 * Math.max(half.x, Math.max(half.y, half.z));
-            if (longest > 0) {
-                Vector3f centre = box.getCenter().clone();
-                Node centred = new Node("Centred");
-                centred.attachChild(model);
-                centred.setLocalScale(1 / longest);
-                centred.setLocalTranslation(centre.mult(-1 / longest));
-                pivot.attachChild(centred);
+    /** Loaders wrap the interesting message in several duller ones. */
+    private static String reason(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root.getMessage() == null ? root.toString() : root.getMessage();
+    }
+
+    /** Exact names as they are on disk, so a wrong capital fails here as it would on Linux. */
+    private Set<String> modelFiles() {
+        Set<String> names = new TreeSet<>();
+        Path folder = root.resolve("models");
+        if (Files.isDirectory(folder)) {
+            try (Stream<Path> files = Files.list(folder)) {
+                files.map(f -> f.getFileName().toString()).filter(f -> f.matches("(?i).+\\.(glb|gltf|j3o)")).forEach(names::add);
+            } catch (IOException e) {
+                LOG.warning("Could not list " + folder + ": " + e.getMessage());
             }
         }
-        return pivot;
+        return names;
     }
 }

@@ -168,7 +168,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         } else {
             FindLog.Entry entry = finds.entries().get(selected);
             AssetRegistry registry = getState(GameSession.class).registry();
-            portrait.show(entry.isCleaned() ? registry.model(entry.definition(), 1) : registry.encrusted(entry.definition(), 1));
+            portrait.show(entry.isCleaned() ? registry.model(entry.specimen(), 1) : registry.encrusted(entry.specimen(), 1));
         }
     }
 
@@ -298,12 +298,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
 
         Font title = Style.font(Font.BOLD, 30);
         Style.centred(g, Style.fit(g, d.name(), title, RIGHT_W), cx, 436, title, Style.INK);
-        Style.centred(g, d.era().label + ", " + d.era().span, cx, 466, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.centred(g, entry.specimen().condition().label + "  \u00b7  " + d.era().label + ", " + d.era().span, cx, 466,
+                Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
         Style.paragraph(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
 
         facts(g, new String[] {"Material", "Reading", "Depth", "Value"},
-                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", Style.pounds(d.valuePounds())});
+                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", Style.pounds(entry.specimen().value())});
         foundLine(g, entry);
     }
 

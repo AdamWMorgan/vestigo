@@ -10,15 +10,16 @@ import java.util.Set;
  * @param provisionalName first guess while it is still caked in mud
  * @param shape           what the muddy lump feels like in the hand, e.g. "disc"
  * @param grams           true weight
+ * @param surface         how it looks once clean, and how it ages
  * @param vdi             target reading on the detector, 0-99
- * @param valuePounds     estimated value
+ * @param valuePounds     estimated value in ordinary worn condition; see {@link Specimen#value}
  * @param note            short historical note
  * @param meshKey         looked up by {@link AssetRegistry}; gameplay never knows what it resolves to
- * @param displaySize     longest side in metres when lifted from the hole (gently exaggerated)
+ * @param displaySize     longest side in metres
  * @param spots           where it plausibly turns up
  */
 public record ArtefactDefinition(
         String id, String name, String provisionalName, String shape, int grams, Era era, MaterialClass material,
-        int vdi, Rarity rarity, int valuePounds, String note,
+        Surface surface, int vdi, Rarity rarity, int valuePounds, String note,
         String meshKey, float displaySize, Set<FindSpot> spots) {
 }

@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * Stylised stand-ins for artefacts that have no real model yet. Units are arbitrary because
- * {@link AssetRegistry} normalises size. Flat things lie facing +z so they present well.
+ * {@link ModelFitter} normalises size. Flat things lie facing +z so they present well.
  */
 final class ProceduralModels {
     private static final Tint NONE = Tint.hex(0xFFFFFF);
@@ -30,12 +30,24 @@ final class ProceduralModels {
         this.assets = assets;
     }
 
-    Spatial build(String key, MaterialClass material) {
+    Spatial build(String key, Surface surface) {
         MeshBuilder main = new MeshBuilder();
         MeshBuilder accent = new MeshBuilder();
         Material accentLook = null;
+        Surface accentSurface = Surface.INERT;
         switch (key) {
-            case "coin" -> coin(main);
+            case "roman_coin", "coin" -> coin(main);
+            case "bronze_ring" -> { // worn thin at the back, with a plain flat bezel
+                List<Vector3f> band = arc(0, 0, 0.44f, 0.42f, FastMath.HALF_PI, FastMath.HALF_PI + FastMath.TWO_PI, 40, false);
+                float[] r = new float[41];
+                for (int i = 0; i <= 40; i++) {
+                    r[i] = 0.058f + 0.034f * FastMath.cos(FastMath.TWO_PI * i / 40);
+                }
+                Shapes.tube(main, band, r, 12, 1.5f, NONE, NONE);
+                Shapes.rock(main, v(0, 0.485f, 0), v(0.21f, 0.055f, 0.165f), UPRIGHT, 0.85f, 0.006f, 7, 3, NONE);
+                Shapes.box(main, v(0, 0.533f, 0), v(0.085f, 0.012f, 0.016f), UPRIGHT, NONE);
+                Shapes.box(main, v(0, 0.533f, 0), v(0.016f, 0.012f, 0.085f), UPRIGHT, NONE);
+            }
             case "ringpull" -> {
                 hoop(main, 0, 0, 0.42f, 0.42f, 0.07f);
                 Shapes.rock(main, v(0, 0.72f, 0), v(0.17f, 0.36f, 0.03f), UPRIGHT, 0.5f, 0.02f, 4, 1, NONE);
@@ -74,7 +86,7 @@ final class ProceduralModels {
                 Shapes.tube(main, List.of(v(0, 0.2f, 0), v(0.02f, -0.15f, 0), v(0.13f, -0.42f, 0.02f)),
                         new float[] {0.10f, 0.085f, 0.02f}, 5, 1, NONE, NONE);
             }
-            case "nail" -> {
+            case "iron_nail" -> {
                 Shapes.tube(main, List.of(v(0, 0.95f, 0), v(0.01f, 0.4f, 0), v(-0.02f, -0.2f, 0), v(0.10f, -0.65f, 0.02f), v(0.30f, -0.95f, 0.03f)),
                         new float[] {0.085f, 0.085f, 0.075f, 0.055f, 0.012f}, 4, 1, NONE, NONE);
                 Shapes.rock(main, v(0, 0.97f, 0), v(0.23f, 0.07f, 0.21f), UPRIGHT, 0.45f, 0.05f, 4, 9, NONE);
@@ -108,7 +120,7 @@ final class ProceduralModels {
                     Shapes.rock(main, v(p[0], 0, p[1]), v(0.075f, 0.075f, 0.05f), UPRIGHT, 1, 0, 4, 1, NONE);
                 }
             }
-            case "brooch" -> {
+            case "bow_brooch" -> {
                 Shapes.tube(main, List.of(v(0, 0.62f, 0.02f), v(0, 0.52f, 0.16f), v(0, 0.36f, 0.27f), v(0, 0.12f, 0.29f),
                                 v(0, -0.12f, 0.20f), v(0, -0.42f, 0.07f), v(0, -0.72f, 0)),
                         new float[] {0.27f, 0.20f, 0.10f, 0.085f, 0.075f, 0.07f, 0.085f}, 14, 0.7f, NONE, NONE);
@@ -118,15 +130,12 @@ final class ProceduralModels {
                 Shapes.rod(main, v(0.03f, 0.58f, -0.10f), v(0, -0.66f, -0.09f), 0.028f, 0.010f, 6, NONE);
                 hoop(main, 0, 0.80f, 0.11f, 0.11f, 0.032f);
             }
-            case "potsherd" -> {
+            case "samian_sherd" -> {
                 curvedSherd(main);
                 Shapes.rod(accent, v(0.10f, 0.04f, -0.13f), v(0.10f, 0.04f, 0.17f), 0.06f, 0.06f, 8, NONE);
                 Shapes.rock(accent, v(0.10f, 0.04f, 0.16f), v(0.13f, 0.10f, 0.05f), UPRIGHT, 1, 0.04f, 4, 6, NONE);
-                accentLook = look(MaterialClass.LEAD);
-                Node node = new Node(key);
-                attach(node, main, Materials.pbr(assets, Tint.linear(0xA8452B), 0, 0.30f)); // glossy red samian
-                attach(node, accent, accentLook);
-                return node;
+                accentSurface = Surface.LEAD;
+                accentLook = look(accentSurface);
             }
             case "key" -> {
                 hoop(main, 0, 0, 0.42f, 0.42f, 0.085f);
@@ -167,21 +176,22 @@ final class ProceduralModels {
             default -> Shapes.rock(main, Vector3f.ZERO, v(0.5f, 0.38f, 0.42f), UPRIGHT, 0.85f, 0.07f, 7, 11, NONE);
         }
         Node node = new Node(key);
-        attach(node, main, look(material));
+        attach(node, main, look(surface));
         if (accentLook != null) {
-            attach(node, accent, accentLook);
+            attach(node, accent, accentLook).setUserData(ModelFitter.SURFACE, accentSurface.name());
         }
         return node;
     }
 
-    private Material look(MaterialClass c) {
-        return Materials.pbr(assets, Tint.linear(c.baseColour), c.metallic, c.roughness);
+    private Material look(Surface s) {
+        return Materials.pbr(assets, s.base, s.metallic, s.roughness);
     }
 
-    private static void attach(Node node, MeshBuilder mb, Material m) {
+    private static Geometry attach(Node node, MeshBuilder mb, Material m) {
         Geometry g = new Geometry("Part", mb.build());
         g.setMaterial(m);
         node.attachChild(g);
+        return g;
     }
 
     private static Vector3f v(float x, float y, float z) {

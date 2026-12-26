@@ -199,19 +199,22 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         phase = Phase.LIFTING;
         clock = 0;
         target.markRecovered();
-        lifted = session.registry().encrusted(target.definition, target.definition.displaySize());
+        lifted = session.registry().encrusted(target.specimen, target.definition.displaySize());
         lifted.setLocalTranslation(mouth.add(0, -0.15f, 0));
         root.attachChild(lifted);
         audio.pickup();
-        session.finds().add(new FindLog.Entry(target.definition, target.spot, Math.round(target.depth * 100), tidy));
+        session.finds().add(new FindLog.Entry(target.specimen, target.spot, Math.round(target.depth * 100), tidy));
     }
 
     /** Rises from the hole, turns once in the sunlight, then slips into the finds pouch. */
     private void lift(float tpf) {
         float rise = 1 - (float) Math.pow(1 - Math.min(1, clock / 0.9f), 3);
         Vector3f eye = getApplication().getCamera().getLocation();
-        Vector3f show = mouth.clone().interpolateLocal(eye, 0.42f * rise);
-        show.y = mouth.y - 0.15f + rise * 0.80f + 0.015f * FastMath.sin(clock * 3);
+        // Held up for a look: a coin comes right to the eye, a horseshoe to arm's length.
+        Vector3f gaze = getApplication().getCamera().getDirection();
+        float reach = 0.17f + 2.6f * target.definition.displaySize();
+        Vector3f held = eye.add(gaze.mult(reach)).addLocal(0, 0.006f * FastMath.sin(clock * 3), 0);
+        Vector3f show = mouth.add(0, -0.15f, 0).interpolateLocal(held, rise);
         float stowTime = FastMath.clamp((clock - 1.9f) / 0.4f, 0, 1);
         Vector3f pouch = eye.add(player.right().multLocal(0.25f)).addLocal(0, -0.55f, 0);
         show.interpolateLocal(pouch, stowTime * stowTime);
