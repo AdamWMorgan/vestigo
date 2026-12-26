@@ -65,8 +65,90 @@ final class FeatureSketch {
         g.fill(edges);
         g.clip(edges);
         Vector2f middle = axes.toLocal(part.frame().x(), part.frame().z());
-        float x = middle.x * u;
-        float y = middle.y * u;
+        body(g, part, body, axes, middle.x * u, middle.y * u, u);
+        g.setClip(clip);
+        g.setTransform(before);
+        g.translate(cx - paper.getCenterX() * u, cy - paper.getCenterY() * u);
+        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {9, 6}, 0));
+        g.setColor(Style.alpha(Style.INK, 0.7f));
+        g.draw(edges);
+        g.setTransform(before);
+        scale(g, cx, cy + (float) paper.getHeight() * u / 2 + 26, u);
+    }
+
+    /** Something built, and the trenches that show it. */
+    record Shown(Part part, List<TrenchSite> trenches) {
+    }
+
+    /**
+     * One place as far as anyone knows it: what the trenches there have shown, and a cross for each thing that said something.
+     *
+     * @param axes  which way to hold the paper
+     * @param spots where things lay, in the world
+     */
+    static void place(Graphics2D g, List<Shown> parts, List<TrenchSite> trenches, List<Vector2f> spots, TrenchSite axes, float cx, float cy,
+                      float width, float height) {
+        UnaryOperator<Vector2f> to = p -> axes.toLocal(p.x, p.y);
+        Path2D cut = new Path2D.Float();
+        trenches.forEach(t -> cut.append(outline(t, to), false));
+        Rectangle2D paper = trenches.isEmpty() ? null : cut.getBounds2D();
+        for (Vector2f spot : spots) {
+            Vector2f at = to.apply(spot);
+            Rectangle2D round = new Rectangle2D.Float(at.x - 0.6f, at.y - 0.6f, 1.2f, 1.2f);
+            paper = paper == null ? round : paper.createUnion(round);
+        }
+        if (paper == null) {
+            return;
+        }
+        float u = (float) Math.min(70, Math.min(width / paper.getWidth(), height / paper.getHeight()));
+        AffineTransform before = g.getTransform();
+        Shape clip = g.getClip();
+        g.translate(cx - paper.getCenterX() * u, cy - paper.getCenterY() * u);
+        AffineTransform paperAxes = g.getTransform();
+        AffineTransform enlarge = AffineTransform.getScaleInstance(u, u);
+        g.setColor(Style.alpha(CLAY, 0.22f));
+        for (TrenchSite t : trenches) {
+            g.fill(enlarge.createTransformedShape(outline(t, to)));
+        }
+        for (Shown shown : parts) {
+            Part part = shown.part;
+            for (TrenchSite t : shown.trenches) {
+                Shape whole = g.getClip();
+                g.clip(enlarge.createTransformedShape(outline(t, to)));
+                Shape body = enlarge.createTransformedShape(shape(part, to, 1));
+                switch (part.feature()) {
+                    case DITCH, FACING, RAMPART, RUBBLE -> body(g, part, body, axes, 0, 0, u);
+                    default -> { // these are drawn square to the paper
+                        Vector2f middle = axes.toLocal(part.frame().x(), part.frame().z());
+                        g.translate(middle.x * u, middle.y * u);
+                        g.rotate(axes.yaw() - part.frame().yaw());
+                        body(g, part, body, axes, 0, 0, u);
+                    }
+                }
+                g.setTransform(paperAxes);
+                g.setClip(whole);
+            }
+        }
+        g.setClip(clip);
+        g.setTransform(paperAxes);
+        g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {7, 5}, 0));
+        g.setColor(Style.alpha(Style.INK, 0.6f));
+        trenches.forEach(t -> g.draw(enlarge.createTransformedShape(outline(t, to))));
+        for (Vector2f spot : spots) {
+            Vector2f at = to.apply(spot);
+            for (int i = 0; i < 2; i++) { // paper first, so that it shows over stones
+                g.setStroke(new BasicStroke(i == 0 ? 4.6f : 2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.setColor(i == 0 ? Style.alpha(Style.CREAM, 0.9f) : Style.RUST);
+                g.draw(new Line2D.Float(at.x * u - 4, at.y * u - 4, at.x * u + 4, at.y * u + 4));
+                g.draw(new Line2D.Float(at.x * u - 4, at.y * u + 4, at.x * u + 4, at.y * u - 4));
+            }
+        }
+        g.setTransform(before);
+        scale(g, cx, cy + (float) paper.getHeight() * u / 2 + 24, u);
+    }
+
+    /** What it is made of, with its middle at x and y. */
+    private static void body(Graphics2D g, Part part, Shape body, TrenchSite axes, float x, float y, float u) {
         float half = part.length() / 2;
         switch (part.feature()) {
             case MOSAIC -> mosaic(g, x, y, u);
@@ -80,14 +162,6 @@ final class FeatureSketch {
             case RAMPART -> sods(g, body, u);
             case RUBBLE -> fallen(g, body, u);
         }
-        g.setClip(clip);
-        g.setTransform(before);
-        g.translate(cx - paper.getCenterX() * u, cy - paper.getCenterY() * u);
-        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[] {9, 6}, 0));
-        g.setColor(Style.alpha(Style.INK, 0.7f));
-        g.draw(edges);
-        g.setTransform(before);
-        scale(g, cx, cy + (float) paper.getHeight() * u / 2 + 26, u);
     }
 
     /** The outline of a trench, on any sheet of paper. */
@@ -120,7 +194,7 @@ final class FeatureSketch {
     }
 
     private static void scale(Graphics2D g, float cx, float y, float u) {
-        float metre = u > 160 ? 0.5f : 1;
+        float metre = u > 160 ? 0.5f : u < 22 ? 5 : 1;
         float x = cx - metre * u / 2;
         g.setStroke(new BasicStroke(1.4f));
         g.setColor(Style.FADED);
@@ -128,7 +202,7 @@ final class FeatureSketch {
         for (int i = 0; i <= 2; i++) {
             g.draw(new Line2D.Float(x + i * metre * u / 2, y - 5, x + i * metre * u / 2, y));
         }
-        Style.text(g, metre == 1 ? "1 m" : "50 cm", x + metre * u + 9, y + 3, Style.font(Font.ITALIC, 15), Style.FADED);
+        Style.text(g, metre == 5 ? "5 m" : metre == 1 ? "1 m" : "50 cm", x + metre * u + 9, y + 3, Style.font(Font.ITALIC, 15), Style.FADED);
     }
 
     /**

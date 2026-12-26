@@ -116,6 +116,10 @@ public final class SaveSlot {
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
         json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
         json.getAsJsonArray("discoveries").forEach(d -> whole(d, SaveGame.Discovery.class, "a discovery"));
+        json.getAsJsonArray("mysteries").forEach(m -> {
+            whole(m, SaveGame.Mystery.class, "a mystery");
+            m.getAsJsonObject().getAsJsonArray("notes").forEach(n -> whole(n, SaveGame.Jotting.class, "a note"));
+        });
 
         SaveGame game = GSON.fromJson(json, SaveGame.class);
         if (game.purse < 0) {
@@ -167,6 +171,17 @@ public final class SaveSlot {
         }
         if (game.taken.contains(null)) {
             throw new JsonParseException("something was taken that has no name");
+        }
+        for (SaveGame.Mystery m : game.mysteries) {
+            if (m.by < 0 || m.by >= game.people.size() || m.notes.stream().anyMatch(n -> n.by < 0 || n.by >= game.people.size())) {
+                throw new JsonParseException("somebody unheard of has been wondering about " + m.place);
+            }
+            if (m.after < 0 || m.after > m.notes.size()) {
+                throw new JsonParseException("somebody made up their mind about " + m.place + " after notes nobody wrote");
+            }
+            if (game.mysteries.stream().filter(o -> m.place.equals(o.place)).count() > 1) {
+                throw new JsonParseException("two pages are about " + m.place);
+            }
         }
         for (SaveGame.Trench t : game.trenches) {
             sound(t.x, t.z, t.yaw, t.length, t.width);
@@ -277,6 +292,7 @@ public final class SaveSlot {
                     f.getAsJsonObject().addProperty("keepsake", BuriedArtefact.LOST);
                 });
             }
+            case 10 -> json.add("mysteries", new JsonArray()); // from before anyone wondered; what they had found by then still counts
             default -> throw new JsonParseException("there is no way up from version " + from);
         }
     }

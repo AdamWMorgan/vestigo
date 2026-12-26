@@ -11,6 +11,7 @@ import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseAxisTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 import com.jme3.input.controls.AnalogListener;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
@@ -26,14 +27,19 @@ import game.artefact.Rarity;
 import game.artefact.Vessel;
 import game.audio.AudioState;
 import game.land.Part;
+import game.mystery.Answer;
+import game.mystery.Casebook;
 import game.notebook.Notebook;
 import game.people.Keepsake;
 import game.trench.Layer;
+import game.trench.Trench;
 import game.trench.Trenches;
+import game.world.Anomaly;
 import game.world.Tint;
 import game.world.TrenchSite;
 import game.world.TrenchSites;
 import game.world.TrenchWorks;
+import game.world.Valley;
 import game.world.WorldState;
 
 import java.awt.BasicStroke;
@@ -50,7 +56,10 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /** The field journal: every find on the left page, the story of the chosen one on the right. */
 public final class JournalState extends BaseAppState implements ActionListener, AnalogListener {
@@ -76,14 +85,14 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private static final int LEAF_X = RIGHT_X + (RIGHT_W - NotebookPage.W) / 2;
     private static final int LEAF_Y = 100;
     /** Always at the top of the list, and nothing to do with any find. */
-    private static final Page NOTEBOOK = new Page(null, null, null, null);
+    private static final Page NOTEBOOK = new Page(null, null, null, null, null);
 
     private enum Question {
         NONE, SELL, LAY_BACK
     }
 
-    /** One line on the left and the story that goes with it. Exactly one of the four is there, or none for the notebook. */
-    private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery, SeasonPage closing) {
+    /** One line on the left and the story that goes with it. Exactly one of the five is there, or none for the notebook. */
+    private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery, SeasonPage closing, Casebook.Case mystery) {
         long season() {
             return find != null ? find.season() : pot != null ? SeasonPage.season(pot) : discovery != null ? discovery.season() : closing.season();
         }
@@ -103,6 +112,16 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private Question question = Question.NONE;
     /** Where the old notebook is open, or -1 before it has been looked at. */
     private int leaf = -1;
+    /** The sheets of the mystery that is open, or null, and which of them. */
+    private MysteryPage sheets;
+    private int sheet;
+    /** Whether the answers are laid out again, though somebody has already chosen. */
+    private boolean wondering;
+    /** How many notes have been looked at on the page for each place. Those from earlier visits have. */
+    private final Map<Casebook.Case, Integer> looked = new HashMap<>();
+    /** A place somebody has only just begun to wonder about, until there is a moment to say so. */
+    private Casebook.Case puzzling;
+    private boolean begun;
     private int width;
     private int height;
     private float scale;
@@ -124,6 +143,11 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         in.addMapping("journal.click", new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
         in.addMapping("journal.wheelup", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         in.addMapping("journal.wheeldown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
+        getState(GameSession.class).casebook().onWritten(c -> {
+            if (looked.putIfAbsent(c, 0) == null) {
+                puzzling = c;
+            }
+        });
         in.addListener(this, "journal.up", "journal.down", "journal.back", "journal.on", "journal.click", "journal.wheelup", "journal.wheeldown");
     }
 
@@ -177,6 +201,29 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             turn(x < LEAF_X + NotebookPage.W / 2f ? -1 : 1);
             return;
         }
+        if (sheets != null) {
+            Answer answer = sheets.choiceAt(sheet, x, y);
+            if (answer != null) {
+                wondering = false;
+                getState(GameSession.class).casebook().choose(pages.get(selected).mystery, answer);
+                getState(AudioState.class).page();
+                lay();
+                sheet = sheets.sheetOfAnswer();
+                paint();
+                return;
+            }
+            if (sheets.isAgainAt(sheet, x, y)) {
+                wondering = true;
+                lay();
+                sheet = sheets.last();
+                paint();
+                return;
+            }
+            if (x > RIGHT_X - 20 && y > 90 && y < 710) {
+                turn(x < RIGHT_X + RIGHT_W / 2f ? -1 : 1);
+                return;
+            }
+        }
         if (entry != null && entry.isInHand() && LAY_BUTTON.contains(x, y)) {
             question = Question.LAY_BACK;
             paint();
@@ -201,15 +248,35 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
     }
 
-    /** Over to the next leaf of the old notebook, if it will come away from the one behind. */
+    /** Over to the next sheet about a place, or the next leaf of the old notebook, if it will come away from the one behind. */
     private void turn(int by) {
         Notebook notebook = notebook();
+        if (sheets != null && sheet + by >= 0 && sheet + by <= sheets.last()) {
+            sheet += by;
+            getState(AudioState.class).page();
+            paint();
+        }
         if (pages.get(selected) == NOTEBOOK && leaf + by >= 0 && leaf + by <= notebook.last()) {
             leaf += by;
             notebook.read(leaf);
             getState(AudioState.class).page();
             paint();
         }
+    }
+
+    /** Sets out the page about a place afresh. */
+    private void lay() {
+        sheets = new MysteryPage(pages.get(selected).mystery, getState(GameSession.class).people().all(), wondering, RIGHT_X, RIGHT_W);
+        sheet = Math.min(sheet, sheets.last());
+    }
+
+    /** Whether this is about a place nobody had wondered about before. */
+    private boolean isUnopened(Page page) {
+        return page.mystery != null && looked.getOrDefault(page.mystery, 0) == 0;
+    }
+
+    private boolean hasNews(Casebook.Case page) {
+        return page.notes().size() > looked.getOrDefault(page, 0);
     }
 
     private Notebook notebook() {
@@ -244,6 +311,10 @@ public final class JournalState extends BaseAppState implements ActionListener, 
 
     @Override
     public void update(float tpf) {
+        if (!begun) { // whatever was in the save has been looked at before
+            begun = true;
+            getState(GameSession.class).casebook().cases().forEach(c -> looked.putIfAbsent(c, c.notes().size()));
+        }
         boolean wanted = mode.mode() == ModeState.Mode.JOURNAL;
         if (wanted != open) {
             open = wanted;
@@ -262,16 +333,27 @@ public final class JournalState extends BaseAppState implements ActionListener, 
                 refresh();
             }
             portrait.update(tpf);
+        } else if (puzzling != null && mode.acceptsActions() && getState(HudState.class).isQuiet()) {
+            getState(HudState.class).hint(puzzling.riddle().bother() + " There's a page for it in the journal.", 7);
+            puzzling = null;
         }
     }
 
     private void show() {
         ((SimpleApplication) getApplication()).getGuiNode().attachChild(node);
         List<Page> before = pages;
+        Page open = pages.isEmpty() ? NOTEBOOK : pages.get(selected);
         pages = write();
+        if (open.mystery != null) {
+            selected = pages.indexOf(open);
+        }
         int count = pages.size();
         if (notebook().unread() > 0) {
             selected = 0;
+            scroll = 0;
+        } else if (pages.stream().anyMatch(this::isUnopened)) {
+            seen = count;
+            selected = pages.indexOf(pages.stream().filter(this::isUnopened).findFirst().orElseThrow());
             scroll = 0;
         } else if (count != seen) { // open at whatever is new, which for a mended pot need not be the end
             seen = count;
@@ -291,7 +373,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     /**
-     * The old notebook, then finds in the order they were made, discoveries where they fell among them, each pot after its last
+     * The old notebook, a page for each place somebody wonders about, then finds in the order they were made, discoveries where they fell among them, each pot after its last
      * piece, and a look back at the end of every season that brought something.
      */
     private List<Page> write() {
@@ -299,11 +381,12 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         List<Page> all = gather();
         List<Page> bound = new ArrayList<>();
         bound.add(NOTEBOOK);
+        session.casebook().cases().forEach(c -> bound.add(new Page(null, null, null, null, c)));
         for (int i = 0; i < all.size(); i++) {
             bound.add(all.get(i));
             long season = all.get(i).season();
             if (season < (i + 1 < all.size() ? all.get(i + 1).season() : session.season())) {
-                bound.add(new Page(null, null, null, SeasonPage.of(session, getState(WorldState.class).valley().zones(), season)));
+                bound.add(new Page(null, null, null, SeasonPage.of(session, getState(WorldState.class).valley().zones(), season), null));
             }
         }
         return bound;
@@ -316,13 +399,13 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         for (int i = 0; i <= entries.size(); i++) {
             for (FindLog.Discovery d : finds.discoveries()) {
                 if (Math.min(d.after(), entries.size()) == i) {
-                    all.add(new Page(null, null, d, null));
+                    all.add(new Page(null, null, d, null, null));
                 }
             }
             if (i < entries.size()) {
                 FindLog.Entry entry = entries.get(i);
-                all.add(new Page(entry, null, null, null));
-                pots.stream().filter(p -> p.sherds().get(p.sherds().size() - 1) == entry).forEach(p -> all.add(new Page(null, p, null, null)));
+                all.add(new Page(entry, null, null, null, null));
+                pots.stream().filter(p -> p.sherds().get(p.sherds().size() - 1) == entry).forEach(p -> all.add(new Page(null, p, null, null, null)));
             }
         }
         return all;
@@ -335,9 +418,19 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             leaf = unread > 0 ? unread : leaf < 0 ? notebook().pagesRead() : leaf;
             notebook().read(leaf);
         }
+        sheets = null;
+        if (page.mystery != null) {
+            wondering = false;
+            sheet = 0;
+            lay();
+            if (hasNews(page.mystery)) {
+                sheet = sheets.sheetOf(looked.getOrDefault(page.mystery, 0));
+                looked.put(page.mystery, page.mystery.notes().size());
+            }
+        }
         paint();
         AssetRegistry registry = getState(GameSession.class).registry();
-        if (page == NOTEBOOK || page.discovery != null || page.closing != null && page.closing.best() == null) { // drawn, not carried home
+        if (page == NOTEBOOK || page.mystery != null || page.discovery != null || page.closing != null && page.closing.best() == null) { // drawn, not carried home
             portrait.setVisible(false);
         } else if (page.pot != null) {
             portrait.show(registry.reassembled(page.pot.vessel(), page.pot.specimens()));
@@ -395,6 +488,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
         if (page == NOTEBOOK) {
             paintNotebook(g);
+        } else if (page.mystery != null) {
+            paintWondering(g, page.mystery);
         } else {
             if (page.closing == null) {
                 Style.right(g, "Season " + page.season(), RIGHT_X + RIGHT_W, 66, Style.font(Font.ITALIC, 20), Style.FADED);
@@ -444,6 +539,34 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
     }
 
+    private void paintWondering(Graphics2D g, Casebook.Case page) {
+        sheets.paint(g, sheet, paper -> paintPlace(paper, page));
+        Font arrow = Style.font(Font.PLAIN, 34);
+        if (sheet > 0) {
+            Style.text(g, "\u2039", RIGHT_X + RIGHT_W - 44, 750, arrow, Style.FADED);
+        }
+        if (sheet < sheets.last()) {
+            Style.right(g, "\u203a", RIGHT_X + RIGHT_W, 750, arrow, Style.FADED);
+        }
+    }
+
+    /** The lie of the place, north of the fort at the top or square to whatever was built there. */
+    private void paintPlace(Graphics2D g, Casebook.Case page) {
+        GameSession session = getState(GameSession.class);
+        Valley valley = getState(WorldState.class).valley();
+        Vector2f here = valley.fromFort(0, 0);
+        Vector2f east = valley.fromFort(1, 0);
+        float yaw = valley.zones().hidden().stream().filter(h -> TrenchSites.key(valley.zones(), h).equals(page.place())).map(Anomaly.Hidden::yaw)
+                .findFirst().orElse(FastMath.atan2(here.y - east.y, east.x - here.x));
+        List<Vector2f> spots = session.casebook().spots(page);
+        List<FeatureSketch.Shown> shown = finds.discoveries().stream().filter(d -> d.part().startsWith(page.place() + "/") && session.plan().part(d.part()) != null)
+                .map(d -> new FeatureSketch.Shown(session.plan().part(d.part()), session.trenches().sites(d.trenches())))
+                .sorted(Comparator.comparingInt((FeatureSketch.Shown s) -> s.part().depthCm()).reversed()).toList(); // the lowest first
+        List<TrenchSite> trenches = Stream.concat(shown.stream().flatMap(s -> s.trenches().stream()),
+                session.trenches().all().stream().filter(t -> t.layers() > 0).map(Trench::site).filter(t -> spots.stream().anyMatch(p -> t.distance(p.x, p.y) <= 0))).distinct().toList();
+        FeatureSketch.place(g, shown, trenches, spots, new TrenchSite("", here.x, here.y, yaw), RIGHT_X + RIGHT_W / 2f, 314, RIGHT_W - 40, 240);
+    }
+
     private static void button(Graphics2D g, Rectangle at, String text, boolean primary) {
         Style.button(g, at.x, at.y, at.width, at.height, text, primary, false);
     }
@@ -466,6 +589,24 @@ public final class JournalState extends BaseAppState implements ActionListener, 
                 g.fill(new Rectangle2D.Float(LIST_X + 19, y + 13, 8, 4));
                 Style.text(g, "The old notebook", LIST_X + 44, y + 27, Style.font(Font.ITALIC, 21), Style.INK);
                 if (notebook().unread() > 0) {
+                    g.setColor(Style.RUST);
+                    g.fill(new Ellipse2D.Float(LIST_X + LIST_W - 26, y + 15, 10, 10));
+                }
+                continue;
+            }
+            if (page.mystery != null) {
+                g.setStroke(new BasicStroke(1.4f)); // a loose sheet, with nothing much written on it yet
+                g.setColor(Style.CREAM);
+                g.fill(new Rectangle2D.Float(LIST_X + 15, y + 9, 15, 20));
+                g.setColor(Style.FADED);
+                g.draw(new Rectangle2D.Float(LIST_X + 15, y + 9, 15, 20));
+                for (int i = 0; i < 3; i++) {
+                    g.draw(new Line2D.Float(LIST_X + 18, y + 14 + i * 4, LIST_X + (i == 2 ? 23 : 27), y + 14 + i * 4));
+                }
+                Style.text(g, page.mystery.riddle().title(), LIST_X + 44, y + 27, Style.font(Font.ITALIC, 21), Style.INK);
+                Style.right(g, page.mystery.answer() == null ? "still wondering" : "settled, for now", LIST_X + LIST_W - (hasNews(page.mystery) ? 34 : 14), y + 26,
+                        meta, Style.FADED);
+                if (hasNews(page.mystery)) {
                     g.setColor(Style.RUST);
                     g.fill(new Ellipse2D.Float(LIST_X + LIST_W - 26, y + 15, 10, 10));
                 }

@@ -12,6 +12,7 @@ import game.GameSession;
 import game.ModeState;
 import game.artefact.FindLog;
 import game.audio.AudioState;
+import game.mystery.Casebook;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.ui.HudState;
@@ -99,11 +100,14 @@ public final class VisionState extends BaseAppState implements ActionListener {
     private void catchUp() {
         FindLog finds = session.finds();
         int now = 31 * finds.discoveries().hashCode() + finds.entries().size() - finds.uncleaned().size();
+        for (Casebook.Case c : session.casebook().cases()) {
+            now = 31 * now + (c.answer() == null ? 0 : (c.place() + c.answer().id()).hashCode());
+        }
         if (vision != null && now == known) {
             return;
         }
         known = now;
-        vision = new Vision(age, session.plan(), session.trenches(), finds, world.ground(), world.valley());
+        vision = new Vision(age, session.plan(), session.trenches(), finds, session.casebook(), world.ground(), world.valley());
         scene.show(vision);
         if (discoveries >= 0 && finds.discoveries().size() > discoveries && !told) {
             told = true;

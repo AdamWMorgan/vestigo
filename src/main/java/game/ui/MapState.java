@@ -438,7 +438,7 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
         PlayerState player = getState(PlayerState.class);
         EstateMap.Enquiry enquiry = enquiry();
         sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, session.people(), enquiry, session.trenches().all(), session.finds().discoveries(),
-                session.finds().entries(), buried(), arrowsShown,
+                session.finds().entries(), session.casebook().cases(), buried(), arrowsShown,
                 getState(FindArrows.class) != null, player.feet(), player.yaw()));
         sheet.at((width - sheet.pixelWidth()) / 2f, (height - sheet.pixelHeight()) / 2f, 10);
     }

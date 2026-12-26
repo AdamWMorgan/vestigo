@@ -11,7 +11,11 @@ import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
+import game.land.LandPlan;
 import game.land.Part;
+import game.mystery.Casebook;
+import game.mystery.Clue;
+import game.mystery.Tales;
 import game.people.Keepsake;
 import game.people.Person;
 import game.people.Voice;
@@ -32,7 +36,7 @@ import java.util.logging.Logger;
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
  * after each find, each cleaning, each refill, each sale, each find laid back, each upgrade, each step of a
- * trench, each page of the notebook, each new season, and when the game closes.
+ * trench, each page of the notebook, each change of mind, each new season, and when the game closes.
  * Attached last, once everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
@@ -44,6 +48,8 @@ public final class SaveState extends BaseAppState {
     /** Entries this version cannot name, carried along untouched so that a later one still can. */
     private final List<SaveGame.Find> strangers = new ArrayList<>();
     private final List<SaveGame.Discovery> oddities = new ArrayList<>();
+    /** Pages about questions this version does not ask, or not there. */
+    private final List<SaveGame.Mystery> riddles = new ArrayList<>();
     private GameSession session;
     private PlayerState player;
     private Excavations excavations;
@@ -72,6 +78,7 @@ public final class SaveState extends BaseAppState {
         session.trenches().onChange(this::save);
         session.kit().onChange(this::save);
         session.notebook().onChange(this::save);
+        session.casebook().onChange(this::save);
         excavations.onRefill(this::save);
         session.onSeason(this::save);
     }
@@ -130,10 +137,14 @@ public final class SaveState extends BaseAppState {
         for (SaveGame.Hole h : saved.holes) {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
-        for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
-            session.trenches().restore(new TrenchSite(t.name, t.x, t.z, t.yaw, t.length / 2, t.width / 2), t.paid, t.begun, t.layers,
-                    t.filled);
+        for (SaveGame.Trench t : saved.trenches) { // all of them before the first is opened
+            session.trenches().disturb(site(t), t.layers);
         }
+        for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
+            session.trenches().restore(site(t), t.paid, t.begun, t.layers, t.filled);
+        }
+        saved.mysteries.forEach(this::restore);
+        session.casebook().catchUp();
         if (!saved.finds.isEmpty() || !saved.trenches.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
         }
@@ -142,6 +153,30 @@ public final class SaveState extends BaseAppState {
         int elsewhere = moved;
         LOG.info(() -> "Restored " + finds + " finds and " + saved.holes.size() + " holes and " + saved.trenches.size() + " trenches"
                 + (elsewhere == 0 ? "" : "; " + elsewhere + " finds no longer match anything in the ground, and stay in the journal"));
+    }
+
+    private static TrenchSite site(SaveGame.Trench t) {
+        return new TrenchSite(t.name, t.x, t.z, t.yaw, t.length / 2, t.width / 2);
+    }
+
+    private void restore(SaveGame.Mystery m) {
+        LandPlan.Story story = session.plan().stories().get(m.place);
+        if (story == null || !story.riddle().equals(m.riddle)) {
+            LOG.warning(() -> "Leaving a page out of the journal, but keeping it in the save: nobody asks that about " + m.place);
+            riddles.add(m);
+            return;
+        }
+        List<Casebook.Note> notes = new ArrayList<>();
+        int after = m.after;
+        for (int i = 0; i < m.notes.size(); i++) {
+            Clue clue = Tales.riddle(m.riddle).clue(m.notes.get(i).clue);
+            if (clue != null) {
+                notes.add(new Casebook.Note(clue, m.notes.get(i).by));
+            } else if (i < m.after) {
+                after--;
+            }
+        }
+        session.casebook().restore(m.place, m.riddle, notes, m.answer, m.by, after, m.again);
     }
 
     /**
@@ -251,6 +286,23 @@ public final class SaveState extends BaseAppState {
         }
         game.discoveries.addAll(oddities);
         game.taken = session.trenches().taken();
+        for (Casebook.Case c : session.casebook().cases()) {
+            SaveGame.Mystery m = new SaveGame.Mystery();
+            m.place = c.place();
+            m.riddle = c.riddle().id();
+            for (Casebook.Note n : c.notes()) {
+                SaveGame.Jotting j = new SaveGame.Jotting();
+                j.clue = n.clue().id();
+                j.by = n.by();
+                m.notes.add(j);
+            }
+            m.answer = c.answer() == null ? "" : c.answer().id();
+            m.by = c.by();
+            m.after = c.after();
+            m.again = c.again();
+            game.mysteries.add(m);
+        }
+        riddles.stream().filter(r -> game.mysteries.stream().noneMatch(m -> m.place.equals(r.place))).toList().forEach(game.mysteries::add);
         for (Excavations.Pit pit : excavations.dug()) {
             if (game.finds.stream().noneMatch(f -> f.season == game.season && Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
                 continue; // closing the game mid-dig: the find stays put, so the turf does too

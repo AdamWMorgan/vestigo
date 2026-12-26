@@ -123,7 +123,7 @@ public final class ArtefactCatalog {
                 "The cross on the back doubled as a guide for cutting, if you wanted halfpennies and farthings. Nobody "
                         + "ever cut this one. Perhaps it was being saved for something.",
                 "long_cross_penny", 0.031f, OLD_WALL, FORD, MEADOW);
-        add("med_buckle", "Medieval Belt Buckle", "Lopsided Metal Loop?", "loop", 15, Era.MEDIEVAL, BRONZE, 62, COMMON, 25,
+        add("med_buckle", "Medieval Belt Buckle", "Lopsided Metal Loop?", "loop", 7, Era.MEDIEVAL, BRONZE, 62, COMMON, 25,
                 "Cast in copper alloy, once gilded. A belt carried purse, knife and keys, and did its bit for dignity "
                         + "too. Perhaps somebody walked home with one hand busy.",
                 "buckle", 0.05f, OLD_WALL, MEADOW, FORD);
@@ -155,7 +155,7 @@ public final class ArtefactCatalog {
                 "Straight off the fence. Perhaps somebody had a mouthful of these, and then thought of something they "
                         + "wanted to say. Every detectorist has a jar of them in the shed.",
                 "iron_nail", 0.06f, BOUNDARY, MEADOW);
-        add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 190, Era.MODERN, IRON, 18, COMMON, 4,
+        add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 90, Era.MODERN, IRON, 18, COMMON, 4,
                 "Some farmer probably spent a whole afternoon looking for this. Perhaps they used a bent nail instead, "
                         + "just until the weekend. Perhaps it is still in there.",
                 "linchpin", 0.10f, BOUNDARY, MEADOW);

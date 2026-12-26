@@ -32,7 +32,7 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each find you lay back, each page of the old notebook, each upgrade, each trench you pay for or fill in, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each find you lay back, each page of the old notebook, each upgrade, each trench you pay for or fill in, each layer you finish, each thing you uncover in one, each time you make up your mind about a place and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
@@ -42,6 +42,8 @@ To go back to an older save, close the game and rename that file to `save.json`.
 Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. Trenches from before you could draw your own stay where they were, 4 x 3 m, and an unfinished one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them. Handing on works the same way: until you have chosen who comes next, nothing has happened, and quitting puts you back in your last season with everything still in your satchel.
 
 A save from before anyone grew old carries on as the first detectorist's life, with at least three more seasons after the one you are in.
+
+A save from before the land had stories in it gains them. Things you had already cleaned or uncovered count as clues and are written up when it loads. Nothing new appears in soil you had already dug, so if you had dug a place out, whatever its story would have left there is not to be had.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -57,7 +59,7 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | `V` (hold) | Let the present slip away, and see the valley as it was. Let go to come back |
 | `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal, where you also sell your finds or lay them back |
-| `Left` and `Right`, `A` and `D`, or a click on the paper | Turn the pages of the old notebook in the journal |
+| `Left` and `Right`, `A` and `D`, or a click on the paper | Turn the pages of the old notebook in the journal, or of the page about a place |
 | `M` | Estate map (`M` or `Esc` closes it) |
 | `L` on the map | Switch between ink and aerial survey |
 | Mouse wheel, or right mouse (drag) on the map | Look closer, or slide the map |
@@ -162,6 +164,16 @@ You get a page to look back on, then the plough, winter and spring go by, and yo
 
 The journal shows the season on every page and keeps the page for each past season in which you found something. That page is written from your finds, so cleaning an old one later can still change it.
 
+## Wondering about a place
+
+Three places in every land have a question to them: the barracks, the fort gate, and one of the hidden places. Something happened there once, to ordinary people. The seed settles what, for good, and the game never tells you.
+
+What they left is in the ground with everything else, mostly in the Roman layer: a line of boot nails by a door, a bowl broken in the middle of a room, a wall where there should be a way through. Where a thing lay and what lay beside it can matter more than what it is. There is more than anyone needs, and always something that seems to belong to another story.
+
+- **A page appears** near the top of the journal once you have cleaned or uncovered something that raises the question. It has a drawing of the place as far as you know it, and a note for each clue in the order you came to it. A clue counts for good, even if you sell the find or lay it back.
+- **When there is enough to go on**, the page asks what you think happened. You can think again whenever you like. Nothing marks an answer right or wrong, but a later clue may sit well with it, or badly.
+- **Your answer stays with the place**: a line on the estate map in your handwriting, and something standing there when you hold `V`. It is what you believe, not what was so.
+
 ## Handing on
 
 Nobody keeps the detector for ever. The years begin to tell in small ways, none of which make finding or cleaning things any harder. Then one year the light stays low and long, and the meadow is quieter.
@@ -174,6 +186,8 @@ That season lasts as long as you like, too. When you go to the farm gate, you ar
 4. **Choose who comes next.**
 
 The new person starts the next season with everything you had: purse, journal, satchel, map, sites, detector parts and unfinished trenches. A find you left keeps its page and its pin, marked as left behind. The notebook gains a page about you, in your own handwriting, made from things that really happened.
+
+Pages about places are handed on as well, in the handwriting of whoever wrote each note. If you never made up your mind, the next person can. If you did, they can leave your answer alone or think again.
 
 What was left stays in the ground, whatever the seasons do. The detector stays quiet over it for a few years, then rings like it would for anything else. Its page says who left it, and what they wrote. It can be kept, laid back, or left again when your own time comes, but never sold.
 
@@ -201,12 +215,13 @@ It is built from what you have uncovered, and from nothing else:
 - **Walls, floors, roads, ramparts, mosaics, hearths and kilns** rise exactly where a trench found them. A little of a wall seen is a pale, broken outline. See more of it, and it stands. A roof needs the walls on both sides of it, and a fire burns once its hearth is well known.
 - **Cleaned Roman finds** leave something near where they lay. A hobnail brings back a strip of worn road, and a coin a table.
 - **Sounds** come from the buildings that earned them: a fire, hammering, a distant horn.
+- **What you think happened** at a place adds a thing or two beside the first clue that suggested it.
 
-Until then there is only mist, older trees and wind. The vision never shows where something is still hidden, not even as a gap or a mark in the grass.
+Until then there is only mist, older trees and wind. The vision never shows where something is still hidden, nor whether you guessed right, not even as a gap or a mark in the grass.
 
 Now and then somebody may be standing at the edge of sight.
 
-None of this is saved. The game works it out afresh from your finds and discoveries.
+None of this is saved. The game works it out afresh from your finds, your discoveries and your answers.
 
 ## Tuning
 
@@ -218,6 +233,9 @@ None of this is saved. The game works it out afresh from your finds and discover
 | Which find remembers what | `game.audio.Memory` |
 | The words in the old notebook, and how many blank leaves follow | `PAGES` and `BLANKS` in `game.notebook.Notebook` |
 | How long between one loose page and the next | `BETWEEN` and `SETTLING` in `game.ui.NotebookState` |
+| The questions, stories and clues about places, which story each clue goes with, and how everyone writes about them | `game.mystery.Tales` |
+| How many clues it takes before the page asks what you think | `ENOUGH` in `game.mystery.Casebook` |
+| What each story left behind, and where | `game.land.Traces`. This changes what is buried in existing land too |
 | Light, mist and colour long ago, what rises from what, and what each find brings back | `AGE` in `game.past.RomanAge` |
 | How long the past takes to come and go | `SLIPPING` and `RETURNING` in `game.past.VisionState` |
 | How much must be seen before something stands firm | `solid` in `game.past.Seen`, `FIRM` and `MOSTLY` in `game.past.Vision` |
@@ -272,14 +290,15 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `bow_broo
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
-| `game.land` | `LandPlan` (everything buried in this land for good, by seed: where, how deep and how old, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch, rampart or hearth) and `Deposit` (a small find or sherd) |
+| `game.land` | `LandPlan` (everything buried in this land for good, by seed: where, how deep and how old, with nothing about how it looks), `Planner` (lays it out), `Traces` (picks the true story of three places and buries what it left, after everything else and without moving any of it), `Part` (a wall, floor, road, ditch, rampart or hearth) and `Deposit` (a small find or sherd) |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next. `HandoverState`: a last season, from choosing what to leave to choosing who comes next. Nothing changes until its final step, `GameSession.handOn` |
 | `game.people` | `People` (everyone who has had the detector, how long each has, and how age shows as a `Sign`), `Person`, `Voice` (how each kind of person writes), `Keepsakes` (what was left in the ground on purpose, apart from the season's burials, and when the detector can hear it) and `Keepsake` |
 | `game.past` | Seeing the past. `Vision` decides what stands where, from discoveries and cleaned finds alone. `RomanAge` holds everything that is Roman about it, as data: another era is another `Age`. `PastScene` draws it, `StandIns` are its built-in models, `Glimpse` is the figure, and `VisionState` listens for `V` |
+| `game.mystery` | Wondering about a place. `Tales` holds every question, answer and clue as data (`Riddle`, `Answer`, `Clue`), and `Casebook` keeps the pages: which clues have turned up, who noted them, and what somebody thinks. It never looks up which story is true |
 | `game.notebook` | `Notebook`: the old notebook's words, which pages are loose, and what loosens them |
 | `game.audio` | Sound synthesis and playback, and `Memory` (what the rarest finds sound like) |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground, from above and in the trench's side), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it, `Hand` is whose writing it is in), `Memoir` (picks what a detectorist writes about their time) and `PlainWords` (what they call things), bench, trench, season and handover panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground, from above and in the trench's side), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), the old notebook (`NotebookState` picks the moment for a page, `NotebookPage` draws it, `Hand` is whose writing it is in), `MysteryPage` (the page about a place), `Memoir` (picks what a detectorist writes about their time) and `PlainWords` (what they call things), bench, trench, season and handover panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

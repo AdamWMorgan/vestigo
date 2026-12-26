@@ -48,6 +48,7 @@ public final class RomanAge {
             List.of(
                     Raising.of(Feature.WALL, "tower\\..*", Lay.ALONG, TOWER).levelled().heard(Echo.HORN),
                     Raising.of(Feature.WALL, "(wall|older)\\.\\d+", Lay.ALONG, DRYSTONE),
+                    Raising.of(Feature.WALL, "blocking", Lay.ALONG, DRYSTONE), // thrown up in a hurry, and never as high as the gate
                     Raising.of(Feature.WALL, "barn\\.(north|south)", Lay.ALONG, WATTLE).roofed(THATCH).heard(Echo.HAMMER),
                     Raising.of(Feature.WALL, "barn\\..*", Lay.ALONG, WATTLE).ending(WATTLE_GABLE),
                     Raising.of(Feature.WALL, FRONT, Lay.ALONG, WALL, DOORWAY, WALL, WINDOW, WALL).roofed(TILES).heard(Echo.HAMMER),

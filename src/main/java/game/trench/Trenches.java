@@ -181,6 +181,20 @@ public final class Trenches {
         (trench.isBackfilled() ? filled : pegged).forEach(l -> l.accept(trench));
     }
 
+    /**
+     * Lets go of whatever a story would have had in ground that was opened before anybody told it: had it been
+     * there, it would have been seen. Told of every trench before any of them is put back.
+     */
+    public void disturb(TrenchSite site, int layers) {
+        for (Part part : plan.in(site)) {
+            FindLog.Discovery known = discovered(part);
+            if (part.id().contains(LandPlan.STORY) && layers > 0 && part.depthCm() < TrenchWorks.bottom(layers - 1)
+                    && (known == null || !known.trenches().contains(site.name()))) {
+                plan.forget(part);
+            }
+        }
+    }
+
     /** Puts back a trench from an earlier visit, without announcing it as a change. */
     public void restore(TrenchSite site, int paid, boolean begun, int layers, long filled) {
         Trench trench = new Trench(site, paid);

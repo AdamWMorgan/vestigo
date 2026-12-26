@@ -11,6 +11,7 @@ import game.world.Valley;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Everything that lies buried in this land for good: what was built, and what was dropped around it. The
@@ -20,6 +21,8 @@ import java.util.List;
 public final class LandPlan {
     /** Prefix for what an earlier version of the game had put at the bottom of a trench. */
     public static final String KEPT = "kept/";
+    /** In the ids of whatever belongs to one of the {@link #stories}. */
+    public static final String STORY = "/story/";
     /** Square metres that must lie inside a trench before anyone would notice, or this share of a small one. */
     private static final float SLIVER = 0.3f;
     private static final float SLIVER_SHARE = 0.12f;
@@ -27,18 +30,39 @@ public final class LandPlan {
     private final List<Part> parts;
     private final List<Deposit> deposits;
     private final List<Part> kept = new ArrayList<>();
+    private final Map<String, Story> stories;
+
+    /**
+     * What once happened at a place. The seed chose it, and nothing in the game ever says which it was.
+     *
+     * @param riddle which set of stories it comes from, see {@code game.mystery.Tales}
+     * @param truth  which of them left its traces here
+     */
+    public record Story(String riddle, String truth) {
+    }
 
     public LandPlan(Valley valley, ArtefactCatalog catalog, long seed) {
         SurveyZones zones = valley.zones();
         Planner planner = new Planner(valley, zones, catalog, seed);
         parts = new ArrayList<>(planner.parts());
         deposits = planner.deposits(parts);
+        stories = new Traces(valley, catalog, seed, parts, deposits).told(); // last, so that it moves nothing
     }
 
     /** Adds something already found in this land that the plan knows nothing of. Whatever it has in the same spot makes way. */
     public void keep(Part part) {
         parts.add(part);
         kept.add(part);
+    }
+
+    /** Lets go of something that would have been seen by now, had it been there when the ground was opened. */
+    public void forget(Part part) {
+        parts.remove(part);
+    }
+
+    /** The places with a question to them, by {@link game.world.TrenchSites#key}. */
+    public Map<String, Story> stories() {
+        return Collections.unmodifiableMap(stories);
     }
 
     public List<Part> parts() {

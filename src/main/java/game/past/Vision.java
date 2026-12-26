@@ -8,6 +8,8 @@ import game.artefact.FindLog;
 import game.audio.Echo;
 import game.land.LandPlan;
 import game.land.Part;
+import game.mystery.Answer;
+import game.mystery.Casebook;
 import game.trench.Trenches;
 import game.world.Heightfield;
 import game.world.PropBuilder;
@@ -36,6 +38,8 @@ public final class Vision {
     /** Two things of one sort nearer than this are one thing. */
     private static final float APART = 2.6f;
     private static final float HEARTHSIDE = 9;
+    /** Near enough for two of the same thing to look like a mistake, in metres. */
+    private static final float NEARBY = 5;
     /** Anything deeper than this from front to back has to mind the slope across it as well. */
     private static final float BROAD = 0.6f;
 
@@ -70,7 +74,7 @@ public final class Vision {
     /** For each building, the average height of the ground under it, and the lowest. */
     private final Map<String, float[]> levels = new HashMap<>();
 
-    public Vision(Age age, LandPlan plan, Trenches trenches, FindLog finds, Heightfield ground, Valley valley) {
+    public Vision(Age age, LandPlan plan, Trenches trenches, FindLog finds, Casebook casebook, Heightfield ground, Valley valley) {
         this.age = age;
         this.ground = ground;
         this.valley = valley;
@@ -92,7 +96,8 @@ public final class Vision {
             }
         });
         roofs();
-        touches(finds);
+        List<Vector2f> taken = touches(finds);
+        casebook.cases().stream().filter(c -> c.answer() != null).forEach(c -> imagine(c.answer(), casebook.scene(c), taken));
     }
 
     // --- buildings -------------------------------------------------------------------------------
@@ -318,7 +323,8 @@ public final class Vision {
 
     // --- small things ----------------------------------------------------------------------------
 
-    private void touches(FindLog finds) {
+    /** @return where they all stand */
+    private List<Vector2f> touches(FindLog finds) {
         Map<String, List<Vector2f>> taken = new HashMap<>();
         List<Vector2f> all = new ArrayList<>();
         for (int i = 0; i < finds.entries().size(); i++) {
@@ -341,6 +347,26 @@ public final class Vision {
                 alike.add(spot);
                 all.add(spot);
                 place(touch, "find " + i, spot, turn);
+            }
+        }
+        return all;
+    }
+
+    /**
+     * What somebody thinks happened here, as a thing or two standing about where the first clue to it lay. It is there because
+     * they believe it, whether or not it was so. Whatever the finds have put there already is not put there twice, unless
+     * there would be nothing to show for it.
+     */
+    private void imagine(Answer answer, Vector2f scene, List<Vector2f> taken) {
+        List<String> missing = scene == null ? List.of() : answer.pieces().stream().filter(k -> standing.stream().noneMatch(s ->
+                s.piece().meshKey().equals(k) && new Vector2f(s.at().x, s.at().z).distance(scene) < NEARBY)).toList();
+        for (String key : scene != null && missing.isEmpty() ? answer.pieces().subList(0, 1) : missing) {
+            float turn = ((answer.id() + key).hashCode() & 1023) / 1023f * FastMath.TWO_PI;
+            Vector2f spot = room(scene, taken, turn);
+            Touch touch = age.touches().stream().filter(t -> t.piece().meshKey().equals(key)).findFirst().orElse(null);
+            if (spot != null && touch != null) {
+                taken.add(spot);
+                place(touch, "answer " + answer.id(), spot, turn);
             }
         }
     }

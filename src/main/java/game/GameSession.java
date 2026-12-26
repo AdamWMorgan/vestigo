@@ -9,6 +9,7 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.artefact.Specimen;
 import game.land.LandPlan;
+import game.mystery.Casebook;
 import game.notebook.Notebook;
 import game.past.Age;
 import game.people.Keepsake;
@@ -41,6 +42,7 @@ public final class GameSession extends BaseAppState {
     private AssetRegistry registry;
     private LandPlan plan;
     private Trenches trenches;
+    private Casebook casebook;
     private Kit kit;
 
     /** @param lastSeason start in somebody's last season, for test runs */
@@ -66,6 +68,7 @@ public final class GameSession extends BaseAppState {
         registry = new AssetRegistry(app.getAssetManager(), catalog, Age.pieces());
         plan = new LandPlan(world.valley(), catalog, seed);
         trenches = new Trenches(plan, world.valley().zones(), world.trenchSites(), catalog, finds);
+        casebook = new Casebook(plan, world.valley().zones(), finds, people); // listens first, so that every save has its notes
         bury();
     }
 
@@ -173,6 +176,11 @@ public final class GameSession extends BaseAppState {
 
     public Trenches trenches() {
         return trenches;
+    }
+
+    /** What anyone has wondered about this land, and what they made of it. */
+    public Casebook casebook() {
+        return casebook;
     }
 
     public Kit kit() {

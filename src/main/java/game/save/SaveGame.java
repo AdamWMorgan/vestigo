@@ -9,8 +9,9 @@ public final class SaveGame {
      *  layer each find lay in; 5 added seasons; 6 added what the detector is fitted with;
      *  7 tied trenches to the plan of the buried land; 8 let them be any size, anywhere, and filled in at
      *  any time; 9 added the old notebook and finds laid back in the ground; 10 added everyone who has had the
-     *  detector, and what they left behind. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 10;
+     *  detector, and what they left behind; 11 added what they wondered about, and what they made of it.
+     *  Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 11;
 
     int version = VERSION;
     long seed;
@@ -29,6 +30,8 @@ public final class SaveGame {
     List<Discovery> discoveries = new ArrayList<>();
     /** Everything lifted out of the buried land for good, by id, whichever trench it was in. */
     List<String> taken = new ArrayList<>();
+    /** A page for each place somebody has begun to wonder about. Which story is true is never written down. */
+    List<Mystery> mysteries = new ArrayList<>();
 
     /** Steps bought of each part, 0 being how it came. */
     static final class Detector {
@@ -145,6 +148,26 @@ public final class SaveGame {
         int depthCm;
         int after;
         long season;
+    }
+
+    static final class Mystery {
+        /** Which place, and which question, see {@code game.mystery.Tales}. */
+        String place;
+        String riddle;
+        /** In the order they were written. */
+        List<Jotting> notes = new ArrayList<>();
+        /** What somebody thinks happened, or empty. */
+        String answer;
+        /** Whose answer that is, a place in the list of people, how many notes there were by then, and whether it replaced another. */
+        int by;
+        int after;
+        boolean again;
+    }
+
+    static final class Jotting {
+        String clue;
+        /** Who wrote it, a place in the list of people. */
+        int by;
     }
 
     public long seed() {

@@ -10,6 +10,7 @@ import game.artefact.MaterialClass;
 import game.land.Deposit;
 import game.land.LandPlan;
 import game.land.Part;
+import game.mystery.Casebook;
 import game.people.People;
 import game.trench.Trench;
 import game.trench.Trenches;
@@ -258,11 +259,12 @@ final class EstateMap {
     /**
      * @param people  everyone who has had the detector: each marks the map with their own pen
      * @param enquiry what is picked out on the survey, or null
+     * @param cases    the places somebody has wondered about
      * @param buried   what to give away while testing; empty in a real game
      * @param planned  whether to give away the whole plan of the land as well
      */
     void paint(Graphics2D g, boolean surveyed, People people, Enquiry enquiry, List<Trench> trenches, List<FindLog.Discovery> discoveries, List<FindLog.Entry> entries,
-               List<BuriedArtefact> buried, boolean planned, boolean testing, Vector3f feet, float yaw) {
+               List<Casebook.Case> cases, List<BuriedArtefact> buried, boolean planned, boolean testing, Vector3f feet, float yaw) {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
         g.clip(SHEET);
@@ -319,8 +321,11 @@ final class EstateMap {
             }
         }
         for (Anomaly place : valley.zones().all()) {
-            if (certainty(place, entries) >= 1) {
-                name(g, place);
+            String key = TrenchSites.key(valley.zones(), place);
+            Casebook.Case thought = cases.stream().filter(c -> c.place().equals(key) && c.answer() != null).findFirst().orElse(null);
+            if (certainty(place, entries) >= 1 || thought != null) {
+                name(g, place, certainty(place, entries) >= 1, thought == null ? "" : thought.answer().onMap(),
+                        thought == null ? null : Hand.of(people.all(), thought.by()));
             }
         }
         you(g, sheetX(feet.x), sheetY(feet.z), yaw);
@@ -871,7 +876,11 @@ final class EstateMap {
         return n + 2;
     }
 
-    private void name(Graphics2D g, Anomaly place) {
+    /**
+     * @param known   whether it has earned its name
+     * @param thought what somebody believes happened there, written small in their own hand, or empty
+     */
+    private void name(Graphics2D g, Anomaly place, boolean known, String thought, Hand hand) {
         float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         contour(place, (ax, az, bx, bz) -> {
             box[0] = Math.min(box[0], ax);
@@ -880,8 +889,18 @@ final class EstateMap {
             box[3] = Math.max(box[3], az);
         });
         boolean tall = box[3] - box[1] > box[2] - box[0]; // lettering sits above most things, but below a long thin one
-        lettered(g, place.name(), sheetX((box[0] + box[2]) / 2), tall ? sheetY(box[3]) + 22 : sheetY(box[1]) - 9,
-                Style.font(Font.ITALIC, 21), SEPIA);
+        float x = sheetX((box[0] + box[2]) / 2);
+        float y = tall ? sheetY(box[3]) + 22 : sheetY(box[1]) - 9;
+        float below = known ? 20 : 0;
+        if (known) {
+            lettered(g, place.name(), x, thought.isEmpty() || tall ? y : y - below, Style.font(Font.ITALIC, 21), SEPIA);
+        }
+        if (!thought.isEmpty()) {
+            Font f = hand.font(18);
+            float half = Style.width(g, thought, f) / 2 + 12; // all of it on the sheet, however near the edge the place is
+            float at = half * 2 > SHEET.getWidth() ? x : (float) Math.clamp(x, SHEET.getMinX() + half, SHEET.getMaxX() - half);
+            jotted(g, thought, x < SHEET.getMinX() || x > SHEET.getMaxX() ? x : at, tall ? y + below : y, f, hand.mark());
+        }
     }
 
     /**
@@ -1064,6 +1083,18 @@ final class EstateMap {
         g.draw(letters);
         g.setColor(c);
         g.fill(letters);
+    }
+
+    /** The same for handwriting, whose thin strokes need less paper round them and a little more ink. */
+    private static void jotted(Graphics2D g, String s, float cx, float y, Font f, Color c) {
+        Shape letters = f.createGlyphVector(g.getFontRenderContext(), s).getOutline(cx - Style.width(g, s, f) / 2, y);
+        g.setStroke(new BasicStroke(5, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(243, 229, 197, 120));
+        g.draw(letters);
+        g.setStroke(new BasicStroke(0.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(c);
+        g.fill(letters);
+        g.draw(letters);
     }
 
     private static void line(Path2D p, float x, float y) {
