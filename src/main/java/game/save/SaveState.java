@@ -6,10 +6,13 @@ import game.GameSession;
 import game.artefact.ArtefactCatalog;
 import game.artefact.BuriedArtefact;
 import game.artefact.ConditionGrade;
+import game.artefact.Era;
 import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
+
+import game.land.Part;
 import game.player.Kit;
 import game.player.PlayerState;
 import game.trench.Layer;
@@ -76,7 +79,8 @@ public final class SaveState extends BaseAppState {
             try {
                 Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
                 String layer = f.layer.isEmpty() ? "" : Layer.valueOf(f.layer).name();
-                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer, f.season);
+                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer, f.source,
+                        f.season);
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
                 strangers.add(f);
@@ -95,13 +99,18 @@ public final class SaveState extends BaseAppState {
         }
         for (SaveGame.Discovery d : saved.discoveries) { // before the trenches, which look for them here
             try {
-                session.finds().restore(new FindLog.Discovery(Feature.valueOf(d.feature), d.trench, FindSpot.valueOf(d.spot), d.x, d.z, d.yaw,
-                        d.depthCm, d.after, d.season));
+                FindLog.Discovery known = new FindLog.Discovery(d.part, Feature.valueOf(d.feature), d.trenches, d.seen,
+                        FindSpot.valueOf(d.spot), d.x, d.z, d.yaw, d.depthCm, d.after, d.season);
+                session.finds().restore(known);
+                if (session.plan().part(d.part) == null) {
+                    session.plan().keep(asFound(known));
+                }
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a discovery out of the journal, but keeping it in the save: " + e.getMessage());
                 oddities.add(d);
             }
         }
+        session.trenches().restoreTaken(saved.taken);
         session.finds().restorePurse(saved.purse);
         session.kit().restore(Kit.Part.COIL, saved.detector.coil);
         session.kit().restore(Kit.Part.POINTER, saved.detector.pointer);
@@ -109,7 +118,7 @@ public final class SaveState extends BaseAppState {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
         for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
-            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.taken, t.backfilled);
+            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.backfilled);
         }
         if (!saved.finds.isEmpty() || !saved.trenches.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
@@ -119,6 +128,18 @@ public final class SaveState extends BaseAppState {
         int elsewhere = moved;
         LOG.info(() -> "Restored " + finds + " finds and " + saved.holes.size() + " holes and " + saved.trenches.size() + " trenches"
                 + (elsewhere == 0 ? "" : "; " + elsewhere + " finds no longer match anything in the ground, and stay in the journal"));
+    }
+
+    /**
+     * Something the land's own plan knows nothing of: it was uncovered before there was one, or the plan has
+     * been tuned since. Where it lay is known, but for a floor, a road or a ditch the size is a guess.
+     */
+    private static Part asFound(FindLog.Discovery d) {
+        TrenchSite axes = new TrenchSite("", d.x(), d.z(), d.yaw());
+        float halfX = Math.max(d.feature().halfX, 0.68f);
+        float halfZ = Math.max(d.feature().halfZ, 0.36f);
+        return new Part(d.part(), d.trenches().get(0), d.feature(), Era.ROMAN, d.depthCm(),
+                List.of(axes.toWorld(-halfX, 0), axes.toWorld(halfX, 0)), halfZ);
     }
 
     /** By kind and place, because the burial order changes whenever burials are tuned. */
@@ -164,14 +185,17 @@ public final class SaveState extends BaseAppState {
             f.soldFor = e.soldFor();
             f.trench = e.trench();
             f.layer = e.layer();
+            f.source = e.source();
             f.season = e.season();
             game.finds.add(f);
         }
         game.finds.addAll(strangers);
         for (FindLog.Discovery d : session.finds().discoveries()) {
             SaveGame.Discovery s = new SaveGame.Discovery();
+            s.part = d.part();
             s.feature = d.feature().name();
-            s.trench = d.trench();
+            s.trenches = d.trenches();
+            s.seen = d.seen();
             s.spot = d.spot().name();
             s.x = d.x();
             s.z = d.z();
@@ -182,6 +206,7 @@ public final class SaveState extends BaseAppState {
             game.discoveries.add(s);
         }
         game.discoveries.addAll(oddities);
+        game.taken = session.trenches().taken();
         for (Excavations.Pit pit : excavations.dug()) {
             if (game.finds.stream().noneMatch(f -> f.season == game.season && Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
                 continue; // closing the game mid-dig: the find stays put, so the turf does too
@@ -204,7 +229,7 @@ public final class SaveState extends BaseAppState {
             t.paid = trench.paid();
             t.begun = trench.isBegun();
             t.layers = trench.layers();
-            t.taken = trench.taken().stream().sorted().toList();
+
             t.backfilled = trench.isBackfilled();
             game.trenches.add(t);
         }

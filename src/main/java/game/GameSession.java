@@ -6,6 +6,7 @@ import game.artefact.ArtefactCatalog;
 import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
 import game.artefact.FindLog;
+import game.land.LandPlan;
 import game.player.Kit;
 import game.trench.Trenches;
 import game.world.WorldState;
@@ -25,6 +26,7 @@ public final class GameSession extends BaseAppState {
     private BurialField burials;
     private FindLog finds;
     private AssetRegistry registry;
+    private LandPlan plan;
     private Trenches trenches;
     private Kit kit;
 
@@ -40,7 +42,8 @@ public final class GameSession extends BaseAppState {
         finds = new FindLog();
         kit = new Kit(finds);
         registry = new AssetRegistry(app.getAssetManager(), catalog);
-        trenches = new Trenches(seed, world.valley().zones(), world.trenchSites(), catalog, finds);
+        plan = new LandPlan(world.valley(), catalog, seed);
+        trenches = new Trenches(plan, world.valley().zones(), world.trenchSites(), catalog, finds);
         bury();
     }
 
@@ -83,6 +86,11 @@ public final class GameSession extends BaseAppState {
 
     public FindLog finds() {
         return finds;
+    }
+
+    /** What lies buried for good, whatever the season. */
+    public LandPlan plan() {
+        return plan;
     }
 
     public Trenches trenches() {

@@ -86,7 +86,11 @@ Model these lying flat as they would in the ground, with +Y up and the long side
 | `mosaic` | Mosaic panel | 2.2 x 1.7 m |
 | `hearth` | Tiled hearth | 1.4 x 1.2 m |
 | `kiln` | Keyhole kiln, flue towards +X | 2.0 x 1.2 m |
-| `wall_footing` | Foot of a wall | 3.7 x 0.7 m |
+| `wall_footing` | Foot of a wall, laid end to end | 3.7 x 0.7 m |
+| `floor` | One square of stone floor, laid side by side | 1 x 1 m |
+| `road` | One square of cobbled road, laid side by side | 1 x 1 m |
+
+The last three are repeated to fill walls, floors and roads of any size, stretched a little to fit, so keep their edges plain and straight.
 
 ## Sharing models
 

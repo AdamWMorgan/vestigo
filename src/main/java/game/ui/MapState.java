@@ -63,7 +63,7 @@ public final class MapState extends BaseAppState implements ActionListener {
         mode = getState(ModeState.class);
         session = getState(GameSession.class);
         valley = getState(WorldState.class).valley();
-        map = new EstateMap(valley);
+
         sheet = new PaintedPanel("Estate map", app.getAssetManager());
         label = new PaintedPanel("Map label", app.getAssetManager());
         label.setOpacity(0);
@@ -163,6 +163,9 @@ public final class MapState extends BaseAppState implements ActionListener {
 
     @Override
     public void update(float tpf) {
+        if (map == null) { // by now any save has been restored
+            map = new EstateMap(valley, session.plan());
+        }
         boolean wanted = mode.mode() == ModeState.Mode.MAP;
         if (wanted != open) {
             open = wanted;
@@ -203,7 +206,7 @@ public final class MapState extends BaseAppState implements ActionListener {
         PlayerState player = getState(PlayerState.class);
         EstateMap.Enquiry enquiry = enquiry();
         sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, enquiry, session.trenches().all(), session.finds().discoveries(),
-                session.finds().entries(), buried(),
+                session.finds().entries(), buried(), arrowsShown,
                 getState(FindArrows.class) != null, player.feet(), player.yaw()));
         sheet.at((width - sheet.pixelWidth()) / 2f, (height - sheet.pixelHeight()) / 2f, 10);
     }
@@ -222,11 +225,11 @@ public final class MapState extends BaseAppState implements ActionListener {
                         + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : "");
             }
         }
-        for (FindLog.Discovery d : session.finds().discoveries()) {
-            float away = at.distance(new Vector2f(EstateMap.markX(d), EstateMap.markY(d)));
+        for (EstateMap.Mark m : EstateMap.marks(session.finds().discoveries())) {
+            float away = at.distance(new Vector2f(m.x(), m.y()));
             if (away < nearest) {
                 nearest = away;
-                title = d.feature().label;
+                title = m.feature().label;
                 detail = "Uncovered in your trench, and left in the ground";
             }
         }

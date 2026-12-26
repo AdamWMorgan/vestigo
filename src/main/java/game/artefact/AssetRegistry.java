@@ -93,6 +93,9 @@ public final class AssetRegistry {
             }
         }
         for (Feature f : Feature.values()) {
+            if (f.meshKey.isEmpty()) {
+                continue;
+            }
             wanted.put(f.meshKey, EnumSet.of(Surface.MASONRY));
             others.put(f.meshKey, () -> standIns.feature(f));
         }

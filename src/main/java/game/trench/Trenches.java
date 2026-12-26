@@ -2,15 +2,15 @@ package game.trench;
 
 import com.jme3.math.Vector2f;
 import game.artefact.ArtefactCatalog;
-import game.artefact.ArtefactDefinition;
 import game.artefact.BurialField;
 import game.artefact.BuriedArtefact;
-import game.artefact.ConditionGrade;
-import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
 import game.artefact.Vessel;
+import game.land.Deposit;
+import game.land.LandPlan;
+import game.land.Part;
 import game.world.Anomaly;
 import game.world.SurveyZones;
 import game.world.TrenchSite;
@@ -20,79 +20,57 @@ import game.world.TrenchWorks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
-import java.util.SplittableRandom;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
-import java.util.stream.IntStream;
 
-/** Every trench in this land: what one costs, who has claim to what lies in it, and what comes out. */
+/**
+ * Every trench in this land: what one costs, who has claim to what lies in it, and what comes out. What lies
+ * there is not decided here: a trench only opens a window on the {@link LandPlan} and the season's burials.
+ */
 public final class Trenches {
     // --- prices, in pounds: a careful player earns this from about ten ordinary finds ------
     public static final int PRICE = 150;
 
-    /** Finds in each layer, fewest and most. */
-    private static final int FEWEST = 1;
-    private static final int MOST = 2;
-    /** Chance of a broken pot in each layer from the top down, and how many of its pieces lie there. */
-    private static final float[] POTTERY_CHANCE = {0.20f, 0.40f, 0.50f};
-    private static final int FEWEST_SHERDS = 3;
-    private static final int MOST_SHERDS = 5;
-    /** What may lie at the bottom, by the kind of place. In order: nothing, then each {@link Feature}. */
-    private static final Map<String, int[]> LIKELY = Map.of(
-            //                          none mosaic hearth kiln wall
-            "Buried building", new int[] {15, 35, 18, 0, 32},
-            "Lost farmstead", new int[] {30, 0, 40, 18, 12},
-            "Levelled barrow", new int[] {70, 0, 30, 0, 0},
-            "Forgotten lane", new int[] {55, 0, 10, 25, 10},
-            "Gate road", new int[] {45, 0, 10, 0, 45},
-            "Barrack footings", new int[] {20, 0, 35, 0, 45},
-            "Earthwork ditch", new int[] {65, 0, 10, 25, 0},
-            "Old field wall", new int[] {55, 0, 5, 20, 20});
     /** Buried things this far outside the edge still belong to the trench: a hole there would break into it. */
     private static final float CLAIM = 0.55f;
 
     /**
      * Something waiting in a trench.
      *
-     * @param key    names it within its trench; null for a buried thing the trench happened to cover
+     * @param laid   its place in the plan of the land, or null for one of the season's own burials
      * @param at     where it shows, in the trench's own coordinates
-     * @param buried the buried thing itself, or null
+     * @param buried the season's burial, or null
      */
-    public record Loose(String key, Specimen specimen, Vector2f at, int depthCm, BuriedArtefact buried) {
+    public record Loose(Deposit laid, Specimen specimen, Vector2f at, int depthCm, BuriedArtefact buried) {
     }
 
-    /**
-     * Something at the bottom of a trench that will stay there.
-     *
-     * @param at   its middle, in the trench's own coordinates
-     * @param turn its long side against the trench's
-     */
-    public record Fixture(Feature feature, Vector2f at, float turn) {
-    }
-
-    /** All the pieces of one pot that a layer held, clean and fitted together. */
+    /** All the pieces of one pot that have come up so far, clean and fitted together. */
     public record Pot(Vessel vessel, Layer layer, List<FindLog.Entry> sherds) {
         public List<Specimen> specimens() {
             return sherds.stream().map(FindLog.Entry::specimen).toList();
         }
     }
 
-    private final long seed;
+    private final LandPlan plan;
     private final SurveyZones zones;
     private final TrenchSites sites;
     private final ArtefactCatalog catalog;
     private final FindLog finds;
     private final List<Trench> all = new ArrayList<>();
+    /** Ids of everything lifted out of the plan so far, so that nothing comes up twice, whichever trench it was in. */
+    private final Set<String> taken = new TreeSet<>();
     private final List<Consumer<Trench>> pegged = new ArrayList<>();
     private final List<Consumer<Trench>> filled = new ArrayList<>();
     private Runnable changed = () -> { };
     private BurialField burials;
     private long season;
 
-    public Trenches(long seed, SurveyZones zones, TrenchSites sites, ArtefactCatalog catalog, FindLog finds) {
-        this.seed = seed;
+    public Trenches(LandPlan plan, SurveyZones zones, TrenchSites sites, ArtefactCatalog catalog, FindLog finds) {
+        this.plan = plan;
         this.zones = zones;
         this.sites = sites;
         this.catalog = catalog;
@@ -151,6 +129,11 @@ public final class Trenches {
         return all.stream().filter(t -> t.site().anomaly().equals(key)).findFirst().orElse(null);
     }
 
+    /** The sites of the trenches that go by these names. */
+    public List<TrenchSite> sites(List<String> names) {
+        return all.stream().map(Trench::site).filter(s -> names.contains(s.anomaly())).toList();
+    }
+
     /** Pays for a trench and pegs it out, as one change. @return false, and nothing spent, if that cannot be done */
     public boolean open(Anomaly place) {
         TrenchSite site = siteOf(place);
@@ -168,17 +151,31 @@ public final class Trenches {
     }
 
     /** Puts back a trench from an earlier visit, without announcing it as a change. */
-    public void restore(TrenchSite site, int paid, boolean begun, int layers, Collection<String> taken, boolean backfilled) {
+    public void restore(TrenchSite site, int paid, boolean begun, int layers, boolean backfilled) {
         Trench trench = new Trench(site, paid);
         trench.begun = begun;
         trench.layers = layers;
         trench.backfilled = backfilled;
-        trench.taken.addAll(taken);
         add(trench);
-        if (trench.isFinished()) { // dug before there was anything at the bottom to see
-            Fixture fixture = fixture(trench);
-            if (fixture != null && discovered(trench) == null) {
-                finds.restore(discovery(trench, fixture));
+        if (trench.isFinished()) {
+            catchUp(trench);
+        }
+    }
+
+    /** Writes up whatever lies in a trench that was dug to the bottom before the land had a plan. */
+    private void catchUp(Trench trench) {
+        List<FindLog.Entry> entries = finds.entries();
+        int after = entries.size();
+        long when = season;
+        for (int i = 0; i < entries.size(); i++) { // among the other finds from there, if there were any
+            if (entries.get(i).trench().equals(trench.site().anomaly())) {
+                after = i + 1;
+                when = entries.get(i).season();
+            }
+        }
+        for (Part part : cuts(trench)) {
+            if (!isUncovered(trench, part)) {
+                write(trench, part, after, when);
             }
         }
     }
@@ -211,162 +208,28 @@ public final class Trenches {
         if (trench.isFinished()) {
             return loose;
         }
-        for (Loose l : own(trench.site(), trench.layers)) {
-            if (!trench.taken.contains(l.key)) {
-                loose.add(l);
-            }
-        }
-        for (Loose l : sherds(trench.site(), trench.layers)) {
-            if (!trench.taken.contains(l.key)) {
-                loose.add(l);
+        for (Deposit d : plan.in(trench.site(), Layer.values()[trench.layers])) {
+            if (!taken.contains(d.id())) {
+                loose.add(new Loose(d, d.specimen(), inside(trench.site(), d.x(), d.z()), d.depthCm(), null));
             }
         }
         for (BuriedArtefact b : burials.all()) {
             // Things the plough dragged about lie with their own age here; nothing is left behind in a layer already gone.
             int layer = Math.max(Layer.of(b.definition.era()).ordinal(), trench.layers);
             if (!b.isRecovered() && layer == trench.layers && trench.site().distance(b.x, b.z) < CLAIM) {
-                Vector2f p = trench.site().toLocal(b.x, b.z);
-                p.x = Math.max(-TrenchSite.HALF_X + 0.15f, Math.min(TrenchSite.HALF_X - 0.15f, p.x));
-                p.y = Math.max(-TrenchSite.HALF_Z + 0.15f, Math.min(TrenchSite.HALF_Z - 0.15f, p.y));
-                loose.add(new Loose(null, b.specimen, p, depth(layer, 0.5f), b));
+                int depth = Math.round(100 * (layer + 0.5f) * TrenchWorks.LAYER_DEPTH) + 3;
+                loose.add(new Loose(null, b.specimen, inside(trench.site(), b.x, b.z), depth, b));
             }
         }
         return loose;
     }
 
-    /** One or two ordinary things of the right age, the same every time for one seed. */
-    private List<Loose> own(TrenchSite site, int layer) {
-        long dice = new SplittableRandom(seed ^ (site.anomaly().hashCode() * 31L + layer + 1) * 0xD6E8FEB86659FD93L).nextLong();
-        Random rnd = new Random(dice);
-        int count = FEWEST + rnd.nextInt(MOST - FEWEST + 1);
-        List<Loose> loose = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            ArtefactDefinition d = catalog.draw(Layer.values()[layer].eras, rnd);
-            // Each in its own half of the trench.
-            float along = ((i + 0.2f + 0.6f * rnd.nextFloat()) / count * 2 - 1) * (TrenchSite.HALF_X - 0.2f);
-            float across = (rnd.nextFloat() * 2 - 1) * (TrenchSite.HALF_Z - 0.3f);
-            loose.add(new Loose((layer + 1) + "." + (i + 1), Specimen.of(d, dice, i), new Vector2f(along, across),
-                    depth(layer, 0.2f + 0.6f * rnd.nextFloat()), null));
-        }
-        return loose;
-    }
-
-    /** The pieces of one broken pot, strewn over the whole layer, or nothing. Fixed by the seed like the rest. */
-    private List<Loose> sherds(TrenchSite site, int layer) {
-        SplittableRandom rnd = dice(site, 0x51 + layer);
-        List<Loose> loose = new ArrayList<>();
-        List<Vessel> pots = catalog.vessels().stream().filter(v -> Layer.values()[layer].eras.contains(v.era())).toList();
-        if (rnd.nextDouble() >= POTTERY_CHANCE[layer] || pots.isEmpty()) {
-            return loose;
-        }
-        Vessel vessel = pots.get(rnd.nextInt(pots.size()));
-        List<Integer> pieces = new ArrayList<>(IntStream.range(0, Vessel.PIECES).boxed().toList());
-        Collections.shuffle(pieces, new Random(rnd.nextLong()));
-        int count = FEWEST_SHERDS + rnd.nextInt(MOST_SHERDS - FEWEST_SHERDS + 1);
-        long grain = rnd.nextLong();
-        ConditionGrade condition = Specimen.of(catalog.sherd(vessel, 0), grain, 0).condition(); // one pot, one history
-        for (int i = 0; i < count; i++) {
-            Vector2f at = null;
-            float clearest = -1;
-            for (int attempt = 0; attempt < 14; attempt++) { // the ploughs and worms have spread them out
-                Vector2f p = new Vector2f(between(rnd, TrenchSite.HALF_X - 0.2f), between(rnd, TrenchSite.HALF_Z - 0.2f));
-                float gap = 9;
-                for (Loose l : loose) {
-                    gap = Math.min(gap, l.at.distance(p));
-                }
-                if (gap > clearest) {
-                    clearest = gap;
-                    at = p;
-                }
-            }
-            ArtefactDefinition d = catalog.sherd(vessel, pieces.get(i));
-            loose.add(new Loose((layer + 1) + ".p" + (i + 1), new Specimen(d, condition, Specimen.of(d, grain, i + 1).grain()), at,
-                    depth(layer, 0.2f + 0.6f * (float) rnd.nextDouble()), null));
-        }
-        return loose;
-    }
-
-    private SplittableRandom dice(TrenchSite site, int which) {
-        return new SplittableRandom(new SplittableRandom(seed ^ (site.anomaly().hashCode() * 131L + which) * 0xA24BAED4963EE407L).nextLong());
-    }
-
-    private static float between(SplittableRandom rnd, float reach) {
-        return (float) (rnd.nextDouble() * 2 - 1) * reach;
-    }
-
-    // --- what stays in the ground --------------------------------------------------------
-
-    /** What lies at the bottom of this trench, or null for nothing but clay. Never say so before it is uncovered. */
-    public Fixture fixture(Trench trench) {
-        TrenchSite site = trench.site();
-        FindLog.Discovery known = discovered(trench);
-        if (known != null) { // as it was found, whatever the odds may be now
-            return new Fixture(known.feature(), site.toLocal(known.x(), known.z()), known.yaw() - site.yaw());
-        }
-        SplittableRandom rnd = dice(site, 0x77);
-        int[] odds = zones.all().stream().filter(a -> TrenchSites.key(zones, a).equals(site.anomaly())).findFirst()
-                .map(a -> LIKELY.get(a.name())).orElse(null);
-        if (odds == null) {
-            return null;
-        }
-        int pick = rnd.nextInt(IntStream.of(odds).sum());
-        int which = 0;
-        while ((pick -= odds[which]) >= 0) {
-            which++;
-        }
-        if (which == 0) {
-            return null;
-        }
-        Feature feature = Feature.values()[which - 1];
-        float turn = between(rnd, feature == Feature.WALL ? 0.03f : 0.14f);
-        float slack = 0.10f + Math.abs(turn) * feature.halfX;
-        return new Fixture(feature, new Vector2f(between(rnd, Math.max(0, TrenchSite.HALF_X - feature.halfX - slack)),
-                between(rnd, Math.max(0, TrenchSite.HALF_Z - feature.halfZ - slack))), turn);
-    }
-
-    /** The journal's record of what lies in this trench, or null while it is still covered. */
-    public FindLog.Discovery discovered(Trench trench) {
-        return finds.discoveries().stream().filter(d -> d.trench().equals(trench.site().anomaly())).findFirst().orElse(null);
-    }
-
-    /** Writes up what the trowel has just laid bare. @return false if there is nothing new to write up */
-    public boolean uncover(Trench trench) {
-        Fixture fixture = fixture(trench);
-        if (fixture == null || discovered(trench) != null) {
-            return false;
-        }
-        finds.discover(discovery(trench, fixture));
-        return true;
-    }
-
-    private FindLog.Discovery discovery(Trench trench, Fixture fixture) {
-        TrenchSite site = trench.site();
-        Vector2f p = site.toWorld(fixture.at.x, fixture.at.y);
-        int depth = depth(Layer.values().length, 0) - Math.round(100 * fixture.feature.rise);
-        return new FindLog.Discovery(fixture.feature, site.anomaly(), spot(site.anomaly()), p.x, p.y, site.yaw() + fixture.turn, depth,
-                finds.entries().size(), season);
-    }
-
-    // --- pots ------------------------------------------------------------------------------
-
-    /** Pots whose every piece from a finished layer has been cleaned. What was sold since still counts. */
-    public List<Pot> pots() {
-        List<Pot> pots = new ArrayList<>();
-        for (Trench t : all) {
-            for (int i = 0; i < t.layers; i++) {
-                Layer layer = Layer.values()[i];
-                List<FindLog.Entry> sherds = finds.entries().stream().filter(e -> e.trench().equals(t.site().anomaly())
-                        && e.layer().equals(layer.name()) && !e.definition().vessel().isEmpty()).toList();
-                if (sherds.size() > 1 && sherds.stream().allMatch(FindLog.Entry::isCleaned)) {
-                    pots.add(new Pot(catalog.vessel(sherds.get(0).definition().vessel()), layer, sherds));
-                }
-            }
-        }
-        return pots;
-    }
-
-    private static int depth(int layer, float into) {
-        return Math.round(100 * (layer + into) * TrenchWorks.LAYER_DEPTH) + 3;
+    /** In the trench's own coordinates, and just far enough from the edge to be seen whole. */
+    private static Vector2f inside(TrenchSite site, float x, float z) {
+        Vector2f p = site.toLocal(x, z);
+        p.x = Math.max(-TrenchSite.HALF_X + 0.15f, Math.min(TrenchSite.HALF_X - 0.15f, p.x));
+        p.y = Math.max(-TrenchSite.HALF_Z + 0.15f, Math.min(TrenchSite.HALF_Z - 0.15f, p.y));
+        return p;
     }
 
     /** Lifts a find into the satchel, as muddy as any other. */
@@ -374,15 +237,113 @@ public final class Trenches {
         String layer = Layer.values()[trench.layers].name();
         if (find.buried != null) { // still one of the season's own burials, and saved as such
             find.buried.markRecovered();
-            finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer,
+            finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer, "",
                     season));
             return;
         }
-        if (trench.taken.add(find.key)) {
-            Vector2f p = trench.site().toWorld(find.at.x, find.at.y);
-            finds.add(new FindLog.Entry(find.specimen, spot(trench.site().anomaly()), p.x, p.y, find.depthCm, true,
-                    trench.site().anomaly(), layer, season));
+        if (taken.add(find.laid.id())) {
+            finds.add(new FindLog.Entry(find.specimen, spot(trench.site().anomaly()), find.laid.x(), find.laid.z(), find.depthCm, true,
+                    trench.site().anomaly(), layer, find.laid.id(), season));
         }
+    }
+
+    /** Puts back what earlier visits lifted out of the plan. */
+    public void restoreTaken(Collection<String> ids) {
+        taken.addAll(ids);
+    }
+
+    /** Everything lifted out of the plan so far, by {@link Deposit#id}. */
+    public List<String> taken() {
+        return List.copyOf(taken);
+    }
+
+    // --- what stays in the ground --------------------------------------------------------
+
+    /** What this trench cuts through at the bottom, perhaps nothing. Never say so before it is uncovered. */
+    public List<Part> cuts(Trench trench) {
+        return plan.in(trench.site());
+    }
+
+    /** The journal's record of this part of the plan, or null while nobody has seen any of it. */
+    private FindLog.Discovery discovered(Part part) {
+        return finds.discoveries().stream().filter(d -> d.part().equals(part.id())).findFirst().orElse(null);
+    }
+
+    public boolean isUncovered(Trench trench, Part part) {
+        FindLog.Discovery known = discovered(part);
+        return known != null && known.trenches().contains(trench.site().anomaly());
+    }
+
+    /** Writes up what the trowel has just laid bare. @return false if there is nothing new to write up */
+    public boolean uncover(Trench trench, Part part) {
+        if (isUncovered(trench, part)) {
+            return false;
+        }
+        write(trench, part, finds.entries().size(), season);
+        finds.announceDiscovery();
+        return true;
+    }
+
+    /** A page of its own the first time. If another trench has met it already, that same page shows more of it. */
+    private void write(Trench trench, Part part, int after, long when) {
+        TrenchSite site = trench.site();
+        FindLog.Discovery known = discovered(part);
+        List<String> names = new ArrayList<>(known == null ? List.of() : known.trenches());
+        names.add(site.anomaly());
+        float seen = part.share(sites(names));
+        if (known != null) {
+            finds.widen(known, new FindLog.Discovery(known.part(), known.feature(), names, seen, known.spot(), known.x(), known.z(),
+                    known.yaw(), known.depthCm(), known.after(), known.season()));
+            return;
+        }
+        Vector2f middle = middle(part, site);
+        finds.restore(new FindLog.Discovery(part.id(), part.feature(), names, seen, spot(site.anomaly()), middle.x, middle.y,
+                part.heading(middle.x, middle.y), part.depthCm(), after, when));
+    }
+
+    /** The middle of what shows of it in this trench. */
+    private static Vector2f middle(Part part, TrenchSite site) {
+        Vector2f sum = new Vector2f();
+        int n = 0;
+        for (float a = -TrenchSite.HALF_X; a <= TrenchSite.HALF_X; a += 0.1f) {
+            for (float b = -TrenchSite.HALF_Z; b <= TrenchSite.HALF_Z; b += 0.1f) {
+                Vector2f p = site.toWorld(a, b);
+                if (part.covers(p.x, p.y)) {
+                    sum.addLocal(p);
+                    n++;
+                }
+            }
+        }
+        return n == 0 ? new Vector2f(site.x(), site.z()) : sum.divideLocal(n);
+    }
+
+    // --- pots ------------------------------------------------------------------------------
+
+    /**
+     * Pots whose every piece found so far has been cleaned, once the layers they lay in are finished. What was
+     * sold since still counts. More of a pot may lie beyond the edge of the trench.
+     */
+    public List<Pot> pots() {
+        Map<String, List<FindLog.Entry>> sherds = new LinkedHashMap<>();
+        for (FindLog.Entry e : finds.entries()) {
+            if (!e.definition().vessel().isEmpty()) {
+                // Before the land had a plan, whatever one layer of a trench held was one pot.
+                String pot = e.source().isEmpty() ? e.trench() + "/" + e.layer() : e.source().replaceFirst("#.*", "");
+                sherds.computeIfAbsent(pot, k -> new ArrayList<>()).add(e);
+            }
+        }
+        List<Pot> pots = new ArrayList<>();
+        for (List<FindLog.Entry> pieces : sherds.values()) {
+            if (pieces.size() > 1 && pieces.stream().allMatch(e -> e.isCleaned() && isLayerFinished(e))) {
+                FindLog.Entry first = pieces.get(0);
+                pots.add(new Pot(catalog.vessel(first.definition().vessel()), Layer.valueOf(first.layer()), pieces));
+            }
+        }
+        return pots;
+    }
+
+    private boolean isLayerFinished(FindLog.Entry find) {
+        return all.stream().noneMatch(t -> t.site().anomaly().equals(find.trench()) && t.layers <= Layer.valueOf(find.layer()).ordinal());
     }
 
     private static FindSpot spot(String anomaly) {

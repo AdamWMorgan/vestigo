@@ -54,6 +54,8 @@ public interface Anomaly {
     /** One such place, in its own turned frame. */
     record Hidden(Kind kind, Vector2f centre, float yaw, float halfX, float halfZ) implements Anomaly {
         private static final float MARGIN = 1.2f;
+        /** Half the width of the way into a farmstead, at the far end of its long side. */
+        public static final float WAY_IN = 1.3f;
 
         @Override
         public String name() {
@@ -93,7 +95,20 @@ public interface Anomaly {
             }
             float e = edge(x, z) / 0.85f;
             float broken = Noise.smooth(0.24f, 0.52f, Noise.fbm(x * 0.30f, z * 0.30f, 2, 1451));
-            return (kind.stone ? 1 : -1) * FastMath.exp(-e * e) * broken;
+            return (kind.stone ? 1 : -1) * FastMath.exp(-e * e) * broken * dug(dx, dz);
+        }
+
+        /** 1 along the ditch, 0 where there never was one: the open ends of a lane, and the way into a farmstead. */
+        private float dug(float dx, float dz) {
+            float c = FastMath.cos(yaw);
+            float s = FastMath.sin(yaw);
+            float along = dx * c - dz * s;
+            float across = Math.abs(dx * s + dz * c);
+            return switch (kind) {
+                case LANE -> 1 - Noise.smooth(halfX - 1.6f, halfX - 0.4f, Math.abs(along));
+                case ENCLOSURE -> along > 0 ? Noise.smooth(WAY_IN - 0.7f, WAY_IN + 0.5f, across) : 1;
+                default -> 1;
+            };
         }
     }
 }

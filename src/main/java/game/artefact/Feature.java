@@ -13,14 +13,26 @@ public enum Feature {
                     + "round chamber, where pots, tiles or damp grain were stacked."),
     WALL("Wall Footing", "the foot of a wall", "wall_footing", 1.85f, 0.36f, 0.16f,
             "Two neat faces of squared stone with rubble and mortar packed between. The wall above was "
-                    + "carted off long ago, but nobody troubles to steal a foundation.");
+                    + "carted off long ago, but nobody troubles to steal a foundation."),
+    FLOOR("Flagged Floor", "a stone floor", "floor", 0.50f, 0.50f, 0.045f,
+            "Big flat stones, fitted close and worn smooth down the middle of the room. You can tell where "
+                    + "the furniture stood, because nobody walked there."),
+    ROAD("Cobbled Road", "a cobbled road", "road", 0.50f, 0.50f, 0.07f,
+            "River cobbles rammed into gravel and cambered to shed the rain. Carts have polished two shallow "
+                    + "ruts into it, just as far apart as you would expect."),
+    DITCH("Silted Ditch", "an old ditch", "", 0, 0, 0,
+            "A dark stripe across the yellow clay. It silted up a little every winter, with leaves, mud and "
+                    + "whatever fell in, until only the soil remembered it.");
 
     public final String label;
     /** e.g. "a hearth", for the middle of a sentence. */
     public final String phrase;
-    /** Looked up by {@link AssetRegistry}. */
+    /** Looked up by {@link AssetRegistry}. Empty for a ditch, which is only soil of another colour. */
     public final String meshKey;
-    /** Half its length and width in metres, and how far it stands above the clay. */
+    /**
+     * Half the length and width of its model in metres, and how far it stands above the clay. Walls, floors
+     * and roads can be any size: the model is laid end to end, or side by side, to fill them.
+     */
     public final float halfX;
     public final float halfZ;
     public final float rise;

@@ -21,6 +21,7 @@ public final class FindLog {
         private final boolean tidy;
         private final String trench;
         private final String layer;
+        private final String source;
         private final long season;
         private boolean cleaned;
         private boolean sold;
@@ -32,15 +33,17 @@ public final class FindLog {
          * @param tidy marks a neat, well-pinpointed recovery
          */
         public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, long season) {
-            this(specimen, spot, x, z, depthCm, tidy, "", "", season);
+            this(specimen, spot, x, z, depthCm, tidy, "", "", "", season);
         }
 
         /**
          * @param trench the anomaly whose trench held it, or empty for anything the season itself had buried
          * @param layer  name of the trench layer it lay in, or empty if it was dug up on its own
+         * @param source id of its place in the plan of the land, or empty for anything else
          * @param season the season it came to light
          */
-        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer, long season) {
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer, String source,
+                     long season) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
@@ -50,6 +53,7 @@ public final class FindLog {
             this.tidy = tidy;
             this.trench = trench;
             this.layer = layer;
+            this.source = source;
             this.season = season;
         }
 
@@ -79,6 +83,10 @@ public final class FindLog {
 
         public String layer() {
             return layer;
+        }
+
+        public String source() {
+            return source;
         }
 
         public long season() {
@@ -135,12 +143,19 @@ public final class FindLog {
     /**
      * Something uncovered in a trench and left where it lies. It is known at once, and never for sale.
      *
-     * @param trench the anomaly whose trench it lies in
-     * @param yaw    which way its long side runs
-     * @param after  how many finds had been made before it, which gives it its place in the journal
-     * @param season the season it came to light
+     * @param part     id of its place in the plan of the land
+     * @param trenches the anomalies whose trenches show some of it
+     * @param seen     how much of the whole of it they show, 0 to 1. Kept for the record, never told
+     * @param x        where it was first seen, like z
+     * @param yaw      which way it runs there
+     * @param after    how many finds had been made before it, which gives it its place in the journal
+     * @param season   the season it came to light
      */
-    public record Discovery(Feature feature, String trench, FindSpot spot, float x, float z, float yaw, int depthCm, int after, long season) {
+    public record Discovery(String part, Feature feature, List<String> trenches, float seen, FindSpot spot, float x, float z, float yaw,
+                            int depthCm, int after, long season) {
+        public Discovery {
+            trenches = List.copyOf(trenches);
+        }
     }
 
     private final List<Entry> entries = new ArrayList<>();
@@ -180,14 +195,18 @@ public final class FindLog {
         discoveryListeners.add(listener);
     }
 
-    public void discover(Discovery discovery) {
-        discoveries.add(discovery);
+    public void announceDiscovery() {
         discoveryListeners.forEach(Runnable::run);
     }
 
-    /** Puts back a discovery from an earlier visit, without announcing it. */
+    /** Writes one up without a word, perhaps from an earlier visit. */
     public void restore(Discovery discovery) {
         discoveries.add(discovery);
+    }
+
+    /** More of the same thing has been seen. */
+    public void widen(Discovery known, Discovery now) {
+        discoveries.set(discoveries.indexOf(known), now);
     }
 
     public List<Discovery> discoveries() {

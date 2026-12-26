@@ -21,16 +21,20 @@ import game.GameSession;
 import game.ModeState;
 import game.artefact.Feature;
 import game.artefact.Rarity;
+import game.land.Part;
 import game.audio.AudioState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
 import game.ui.TrenchPanels;
+import game.world.Noise;
 import game.world.Shapes;
+import game.world.TrenchSite;
 import game.world.TrenchWorks;
 import game.world.WorldState;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +61,8 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private final Map<Trench, TrenchWorks> works = new LinkedHashMap<>();
+    /** What lies at the bottom of each open trench, looked up once. */
+    private final Map<Trench, List<Part>> cuts = new HashMap<>();
     private final List<Lift> lifts = new ArrayList<>();
     private final Vector2f lastCursor = new Vector2f();
     private ModeState mode;
@@ -111,6 +117,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
 
     private void fill(Trench t) {
         world.backfill(t.site(), works.remove(t));
+        cuts.remove(t);
         if (t == trench) {
             trench = null;
         }
@@ -118,10 +125,36 @@ public final class TrenchState extends BaseAppState implements ActionListener {
 
     private void open(Trench t, TrenchWorks w) {
         w.open(t.layers());
-        Trenches.Fixture fixture = session.trenches().fixture(t);
-        if (fixture != null) {
-            Feature f = fixture.feature();
-            w.plant(session.registry().feature(f), fixture.at(), fixture.turn(), f.halfX, f.halfZ, f.rise);
+        cuts.put(t, session.trenches().cuts(t));
+        for (Part part : cuts.get(t)) {
+            w.mark(part.id(), part::distance, part.feature().rise, part.feature() == Feature.DITCH);
+            if (!part.feature().meshKey.isEmpty()) {
+                lay(part, t.site(), w);
+            }
+        }
+    }
+
+    /** Fills a part of the plan with as many copies of its model as it takes, but only where this trench could show them. */
+    private void lay(Part part, TrenchSite site, TrenchWorks w) {
+        Feature f = part.feature();
+        TrenchSite axes = part.frame();
+        float halfX = part.length() / 2;
+        int along = Math.max(1, Math.round(halfX / f.halfX));
+        int across = Math.max(1, Math.round(part.half() / f.halfZ));
+        float hx = halfX / along;
+        float hz = part.half() / across;
+        for (int i = 0; i < along; i++) {
+            for (int j = 0; j < across; j++) {
+                Vector2f p = axes.toWorld((2 * i + 1) * hx - halfX, (2 * j + 1) * hz - part.half());
+                if (site.distance(p.x, p.y) > FastMath.sqrt(hx * hx + hz * hz)) {
+                    continue;
+                }
+                Node model = new Node(part.id());
+                model.attachChild(session.registry().feature(f));
+                model.setLocalScale(hx / f.halfX, 1, hz / f.halfZ);
+                boolean about = along * across > 1 && Noise.hash(i, j, part.id().hashCode()) < 0.5f; // so that no pattern repeats
+                w.plant(model, site.toLocal(p.x, p.y), axes.yaw() - site.yaw() + (about ? FastMath.PI : 0), f.rise);
+            }
         }
     }
 
@@ -231,7 +264,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             // Settled before the last crumbs have fallen, so leaving now loses nothing.
             session.trenches().waiting(trench).forEach(l -> lift(here, l));
             if (here.layer() == TrenchWorks.LAYERS - 1) {
-                uncover();
+                uncover(cuts.get(trench));
             }
             int pots = session.trenches().pots().size();
             session.trenches().finishLayer(trench);
@@ -239,16 +272,18 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             if (session.trenches().pots().size() > pots) {
                 tell("The broken edges fit! There is a pot in your journal");
             }
-        } else if (ready && here.bared() >= PLAIN_TO_SEE) {
-            uncover();
+        } else if (busy && here.layer() == TrenchWorks.LAYERS - 1) {
+            uncover(cuts.get(trench).stream().filter(p -> here.bared(p.id()) >= PLAIN_TO_SEE).toList());
         }
     }
 
-    private void uncover() {
-        if (session.trenches().uncover(trench)) {
+    private void uncover(List<Part> parts) {
+        List<String> found = parts.stream().filter(p -> session.trenches().uncover(trench, p)).map(p -> p.feature().phrase).distinct().toList();
+        if (!found.isEmpty()) {
             audio.reveal(Rarity.TREASURE);
-            tell("You have uncovered " + session.trenches().fixture(trench).feature().phrase
-                    + ". It stays where it lies, and has a page in your journal");
+            String things = found.size() == 1 ? found.get(0)
+                    : String.join(", ", found.subList(0, found.size() - 1)) + " and " + found.get(found.size() - 1);
+            tell("You have uncovered " + things + ". Drawn in your journal, and left where it lies");
         }
     }
 

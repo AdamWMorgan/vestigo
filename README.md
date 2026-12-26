@@ -25,7 +25,7 @@ Options go through `--args`:
 | `--fullscreen` | Fills the screen |
 | `--seed=1234` | Test run. The same land every time: hidden sites, clusters and what people there tended to lose. The log prints the seed of every run |
 | `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
-| `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. `F3` hides and shows them |
+| `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. The map also shows the whole plan of the buried land: walls red, floors yellow, roads grey, ditches blue, mosaics pink, hearths orange, kilns purple, and dots for small things in the topsoil (green), medieval (teal) and Roman (black) layers. `F3` hides and shows it all |
 
 Test runs never load your save and never write to it.
 
@@ -38,7 +38,7 @@ The game picks up where you left off. It saves after each find, each finished cl
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Saves from earlier versions of the game load as they are, with their finds and purse, and the detector as it came. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
+Saves from earlier versions of the game load as they are, with their finds, purse, trenches and discoveries, and any upgrades you had. An unfinished trench from one carries on with what the plan of the land holds there. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -111,12 +111,12 @@ The estate map helps you piece them together. The aerial survey shows every bump
 
 ## Trenches
 
-On the aerial survey, click a smudge to see what a trench there would cost, then pay and confirm. Each place has room for one trench, always in the same spot, and pegs and string mark it in the meadow. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
+On the aerial survey, click a smudge to see what a trench there would cost, then pay and confirm. Each place has room for one trench, always in the same spot, and pegs and string mark it in the meadow. What lies there was settled long ago: the land has one plan of buried walls, floors, roads and ditches, the same every season. The survey's smudges are a blurred view of that plan, and a trench is a small window cut into it. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
 
 Some things turn up nowhere else:
 
-- **Broken pots.** Pottery is silent to the detector, so only a trench can find it. A layer may hold several sherds of one pot. Finish the layer, clean every piece you found there, and the mended pot gets a page of its own in the journal. Sherds can be sold like any find, and the pot's page stays.
-- **Things left in place.** The Roman layer may hide a mosaic, a hearth, a kiln or the foot of a wall. What is likely depends on the kind of place, and some trenches hold only clay. Uncovering one adds a drawing to your journal and a mark on the map. It stays in the ground and can't be sold.
+- **Broken pots.** Pottery is silent to the detector, so only a trench can find it. A layer may hold several sherds of one pot. Finish the layer, clean every piece you found there, and the mended pot gets a page of its own in the journal. A few pieces may lie beyond the edge of the trench. Sherds can be sold like any find, and the pot's page stays.
+- **Things left in place.** Under the Roman layer may lie part of a wall, a floor, a road or an old ditch, or a mosaic, a hearth or a kiln. A buried building has walls that meet at corners and rooms between them, a farmstead has a ditch around a roundhouse, and some trenches hold only clay. Whatever runs on past the edge of the trench does so in your drawing too. Uncovering something adds that drawing to your journal and its shape to the map. It stays in the ground and can't be sold.
 
 The journal shows which layer each trench find came from, on a small drawing of the trench's side. The deeper it lay, the older it is.
 
@@ -146,11 +146,13 @@ The journal shows the season on every page and keeps the page for each past seas
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
 | What each detector upgrade costs and does | `Part`, `SWEEP_REACH`, `COIL_RADIUS`, `FOCUS` and `DEPTH_STEP` in `game.player.Kit` |
-| What a trench costs, and how many finds lie in each layer | `PRICE`, `FEWEST` and `MOST` in `game.trench.Trenches` |
-| How often layers hold a broken pot, and how many sherds | `POTTERY_CHANCE`, `FEWEST_SHERDS` and `MOST_SHERDS` in `game.trench.Trenches` |
-| What may lie at the bottom of each kind of place | `LIKELY` in `game.trench.Trenches` |
+| What a trench costs | `PRICE` in `game.trench.Trenches` |
+| How thickly small finds lie in each layer | `FIND_GRID` in `game.land.Planner` |
+| How often layers hold a broken pot, how many sherds, and how far they spread | `POT_GRID`, `POTTERY_CHANCE`, `FEWEST_SHERDS`, `MOST_SHERDS` and `STREWN` in `game.land.Planner` |
+| How often places have floors, mosaics, hearths, kilns and paving | The chances at the top of `game.land.Planner`. This changes what is buried in existing land too; anything already uncovered stays |
+| How strongly buried things show on the aerial survey | `strength` and `doubt` in `game.ui.EstateMap` |
 | The pots, and what a sherd is worth | The `pot` entries in `game.artefact.ArtefactCatalog` |
-| Size, height and story of a mosaic, hearth, kiln or wall | `game.artefact.Feature` |
+| Size, height and story of what stays in the ground | `game.artefact.Feature` |
 | Trowelling pace | `TROWEL_RADIUS`, `TROWEL_STRENGTH` and `CLEAR_ENOUGH` in `game.trench.TrenchState` |
 | Which eras belong to each layer | `game.trench.Layer` |
 | Soil colours and how deep each layer goes | `STRATA` and `LAYER_DEPTH` in `game.world.TrenchWorks` |
@@ -175,7 +177,8 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
-| `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out, what stays, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
+| `game.land` | `LandPlan` (everything buried in this land for good, by seed, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch or hearth) and `Deposit` (a small find or sherd) |
+| `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |

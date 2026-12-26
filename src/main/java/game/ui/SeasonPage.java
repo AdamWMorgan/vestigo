@@ -49,7 +49,8 @@ record SeasonPage(long season, FindLog.Entry best, String cameUp, String told) {
 
     private static String told(GameSession session, SurveyZones zones, long season, List<FindLog.Entry> all, List<FindLog.Entry> mine) {
         List<String> lines = new ArrayList<>();
-        List<String> uncovered = session.finds().discoveries().stream().filter(d -> d.season() == season).map(d -> d.feature().phrase).toList();
+        List<String> uncovered = session.finds().discoveries().stream().filter(d -> d.season() == season).map(d -> d.feature().phrase)
+                .distinct().toList();
         if (!uncovered.isEmpty()) {
             lines.add("You uncovered " + list(uncovered) + ".");
         }

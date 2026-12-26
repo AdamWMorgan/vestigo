@@ -23,7 +23,48 @@ final class Footings {
             case HEARTH -> hearth(mb);
             case KILN -> kiln(mb);
             case WALL -> wall(mb);
+            case FLOOR -> floor(mb);
+            case ROAD -> road(mb);
+            case DITCH -> { // nothing but soil
+            }
         }
+    }
+
+    /** A square metre of paving: three rows of flags, each split where the mason felt like it. */
+    private static void floor(MeshBuilder mb) {
+        Tint slab = Tint.hex(0xB3A689);
+        float[] rows = {-0.50f, -0.17f, 0.18f, 0.50f};
+        int seed = 0;
+        for (int row = 0; row < 3; row++) {
+            float z = (rows[row] + rows[row + 1]) / 2;
+            float hz = (rows[row + 1] - rows[row]) / 2 - 0.007f;
+            float cut = 0.12f + 0.14f * Noise.hash(row, 1, 867) * (row == 1 ? -2.4f : 1);
+            float[] edges = row == 1 ? new float[] {-0.50f, cut, 0.50f} : new float[] {-0.50f, cut - 0.30f, cut + 0.06f, 0.50f};
+            for (int i = 0; i + 1 < edges.length; i++, seed++) {
+                stone(mb, (edges[i] + edges[i + 1]) / 2, 0.018f + 0.006f * Noise.hash(seed, 2, 867), z, (edges[i + 1] - edges[i]) / 2 - 0.007f, 0.021f, hz,
+                        0, 0.10f, 500 + seed, slab.mix(Tint.hex(0x8E8A80), 0.6f * Noise.hash(seed, 4, 867)));
+            }
+        }
+        Shapes.box(mb, new Vector3f(0, 0.008f, 0), new Vector3f(0.5f, 0.008f, 0.5f), Quaternion.IDENTITY, linear(MORTAR.scale(0.66f)));
+    }
+
+    /** A square metre of cobbles, packed any way they would go. */
+    private static void road(MeshBuilder mb) {
+        Tint river = Tint.hex(0x9A9484);
+        int n = 8;
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                int seed = i * n + j;
+                float r = 0.056f + 0.018f * Noise.hash(seed, 3, 869);
+                float reach = 0.5f - r; // right up to the edge, where the next square metre begins
+                float x = Math.clamp((i + 0.5f + (j % 2) * 0.5f - 0.25f + 0.5f * (Noise.hash(seed, 1, 869) - 0.5f)) / n - 0.5f, -reach, reach);
+                float z = Math.clamp((j + 0.5f + 0.5f * (Noise.hash(seed, 2, 869) - 0.5f)) / n - 0.5f, -reach, reach);
+                Tint t = river.mix(Tint.hex(Noise.hash(seed, 4, 869) < 0.3f ? 0x8A6A54 : 0xBDB4A0), 0.7f * Noise.hash(seed, 5, 869));
+                Shapes.rock(mb, new Vector3f(x, 0.032f, z), new Vector3f(r, 0.036f, r * 0.86f), Shapes.yaw(6.3f * Noise.hash(seed, 6, 869)), 0.75f, 0.06f, 3,
+                        seed, linear(t.scale(0.84f + 0.30f * Noise.hash(seed, 7, 869))));
+            }
+        }
+        Shapes.box(mb, new Vector3f(0, 0.016f, 0), new Vector3f(0.515f, 0.016f, 0.515f), Quaternion.IDENTITY, linear(Tint.hex(0x5E5140)));
     }
 
     private static void mosaic(MeshBuilder mb) {

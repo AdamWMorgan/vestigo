@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import game.land.LandPlan;
 import game.player.Kit;
 import game.trench.Layer;
 import game.world.TrenchWorks;
@@ -120,7 +121,15 @@ public final class SaveSlot {
                 throw new JsonParseException("a hole has an impossible size: " + h.radius);
             }
         }
-        game.discoveries.forEach(d -> sound(d.x, d.z, d.yaw));
+        for (SaveGame.Discovery d : game.discoveries) {
+            sound(d.x, d.z, d.yaw, d.seen);
+            if (d.trenches.isEmpty() || d.trenches.contains(null)) {
+                throw new JsonParseException("a discovery lies in no trench at all");
+            }
+        }
+        if (game.taken.contains(null)) {
+            throw new JsonParseException("something was taken that has no name");
+        }
         for (SaveGame.Trench t : game.trenches) {
             sound(t.x, t.z, t.yaw);
             if (t.layers < 0 || t.layers > TrenchWorks.LAYERS) {
@@ -165,6 +174,25 @@ public final class SaveSlot {
                 detector.addProperty("coil", 0);
                 detector.addProperty("pointer", 0);
                 json.add("detector", detector);
+            }
+            case 6 -> { // from before the land had a plan; what was found then belongs to it all the same
+                JsonArray taken = new JsonArray();
+                json.getAsJsonArray("trenches").forEach(t -> {
+                    JsonObject trench = t.getAsJsonObject();
+                    String anomaly = trench.get("anomaly").getAsString();
+                    trench.remove("taken").getAsJsonArray().forEach(k -> taken.add(LandPlan.KEPT + anomaly + "/" + k.getAsString()));
+                });
+                json.add("taken", taken);
+                json.getAsJsonArray("finds").forEach(f -> f.getAsJsonObject().addProperty("source", ""));
+                json.getAsJsonArray("discoveries").forEach(d -> {
+                    JsonObject discovery = d.getAsJsonObject();
+                    String anomaly = discovery.remove("trench").getAsString();
+                    JsonArray trenches = new JsonArray();
+                    trenches.add(anomaly);
+                    discovery.addProperty("part", LandPlan.KEPT + anomaly);
+                    discovery.add("trenches", trenches);
+                    discovery.addProperty("seen", 1);
+                });
             }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }

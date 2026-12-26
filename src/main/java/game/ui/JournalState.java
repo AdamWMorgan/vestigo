@@ -25,9 +25,11 @@ import game.artefact.MaterialClass;
 import game.artefact.Rarity;
 import game.artefact.Vessel;
 import game.audio.AudioState;
+import game.land.Part;
 import game.trench.Layer;
 import game.trench.Trenches;
 import game.world.Tint;
+import game.world.TrenchSite;
 import game.world.TrenchWorks;
 import game.world.WorldState;
 
@@ -55,6 +57,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private static final int LIST_W = 530;
     private static final int RIGHT_X = 672;
     private static final int RIGHT_W = 510;
+    /** Seen this nearly whole, something needs no trench drawn round it. */
+    private static final float WHOLE = 0.97f;
     private static final Rectangle SCRAP_BUTTON = new Rectangle(LIST_X + LIST_W - 270, 640, 270, 46);
     private static final Rectangle SELL_BUTTON = new Rectangle(RIGHT_X + RIGHT_W - 200, 716, 200, 46);
     /** Away from the first button, so a double click never parts with a treasure. */
@@ -492,12 +496,23 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private void paintDiscovery(Graphics2D g, FindLog.Discovery d) {
         Feature f = d.feature();
         Style.text(g, "Uncovered, and left where it lies", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
-        FeatureSketch.plan(g, f, RIGHT_X + (RIGHT_W - 84) / 2f, 228, RIGHT_W - 110);
+        GameSession session = getState(GameSession.class);
+        Part part = session.plan().part(d.part());
+        List<TrenchSite> trenches = session.trenches().sites(d.trenches());
+        TrenchSite axes = new TrenchSite("", d.x(), d.z(), d.yaw());
+        boolean whole = d.seen() >= WHOLE;
+        if (whole && f.halfX > Feature.FLOOR.halfX && Math.abs(part.length() - 2 * f.halfX) < 0.01f) {
+            FeatureSketch.plan(g, f, RIGHT_X + (RIGHT_W - 84) / 2f, 228, RIGHT_W - 110);
+        } else {
+            FeatureSketch.part(g, part, trenches, axes, RIGHT_X + (RIGHT_W - 84) / 2f, 228, RIGHT_W - 110);
+        }
+        Vector2f size = part.extent(trenches, axes);
         heading(g, f.label, Era.ROMAN.label + ", " + Era.ROMAN.span, f.note);
         section(g, Layer.ROMAN.name(), d.depthCm());
-        facts(g, new String[] {"Drawn", "Layer", "Depth", "Size"}, new String[] {"From above", "Roman", d.depthCm() + " cm",
-                String.format("%.1f \u00d7 %.1f m", 2 * f.halfX, 2 * f.halfZ)});
-        Style.text(g, "At the bottom of a trench " + d.spot().label + ".", RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+        facts(g, new String[] {"Drawn", "Layer", "Depth", whole ? "Size" : "In view"}, new String[] {"From above", "Roman", d.depthCm() + " cm",
+                String.format("%.1f \u00d7 %.1f m", size.x, size.y)});
+        Style.text(g, "At the bottom of " + (trenches.size() > 1 ? "more than one trench " : "a trench ") + d.spot().label + "."
+                + (whole ? "" : " It runs on under the turf."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
     }
 
     private static void heading(Graphics2D g, String title, String below, String note) {

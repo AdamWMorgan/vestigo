@@ -4,8 +4,12 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import game.artefact.BuriedArtefact;
+import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.MaterialClass;
+import game.land.Deposit;
+import game.land.LandPlan;
+import game.land.Part;
 import game.world.Anomaly;
 import game.trench.Trench;
 import game.world.PropBuilder;
@@ -25,7 +29,13 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static game.world.Noise.fbm;
@@ -82,15 +92,27 @@ final class EstateMap {
 
     private static final Color WATER = new Color(0x7F9AA0);
     private static final Color SEPIA = new Color(0x6A3A20);
+    /** Floors and ditches first, so that walls and hearths are drawn over them. */
+    private static final Comparator<Part> BOTTOM_UP = Comparator.comparing(p -> List.of(Feature.DITCH, Feature.ROAD, Feature.FLOOR, Feature.WALL)
+            .indexOf(p.feature()) & 0xFF);
+    /** Colours nothing else on the map has, for test runs. */
+    private static final Map<Feature, Color> TESTING = Map.of(Feature.WALL, new Color(0xD01F1F), Feature.FLOOR, new Color(0xF2C230),
+            Feature.ROAD, new Color(0x8D8D8D), Feature.DITCH, new Color(0x2F62C9), Feature.MOSAIC, new Color(0xC53BC0),
+            Feature.HEARTH, new Color(0xFF7A00), Feature.KILN, new Color(0x7A2BE0));
+    private static final Color[] DOTS = {new Color(0x2E8B3A), new Color(0x17AFAF), new Color(0x101010)};
 
     private final Valley valley;
     private final BufferedImage parchment = parchment();
+    private final LandPlan plan;
     /** Flown once, in the background: a quarter of a million height readings take a moment. */
     private final CompletableFuture<BufferedImage> survey;
 
-    EstateMap(Valley valley) {
+    /** Make one only when any save has been restored, so that the survey sees what was found before. */
+    EstateMap(Valley valley, LandPlan plan) {
         this.valley = valley;
-        this.survey = CompletableFuture.supplyAsync(this::fly);
+        this.plan = plan;
+        List<Part> parts = List.copyOf(plan.parts());
+        this.survey = CompletableFuture.supplyAsync(() -> fly(parts));
     }
 
     static float mapX(float x) {
@@ -101,13 +123,25 @@ final class EstateMap {
         return TOP + (z - NORTH) * U;
     }
 
-    static float markX(FindLog.Discovery d) {
-        return mapX(d.x()) + 26;
+    /** A little drawing of something uncovered, in sheet coordinates. */
+    record Mark(Feature feature, float x, float y) {
     }
 
-    /** Beside its trench, clear of the pins standing in it. */
-    static float markY(FindLog.Discovery d) {
-        return mapY(d.z()) + 12;
+    /** One for each kind of thing in each trench, in rows beside it and clear of the pins standing in it. */
+    static List<Mark> marks(List<FindLog.Discovery> discoveries) {
+        Map<String, FindLog.Discovery> first = new HashMap<>();
+        Map<String, Set<Feature>> shown = new HashMap<>();
+        List<Mark> marks = new ArrayList<>();
+        for (FindLog.Discovery d : discoveries) {
+            String trench = d.trenches().get(0);
+            FindLog.Discovery anchor = first.computeIfAbsent(trench, k -> d);
+            Set<Feature> kinds = shown.computeIfAbsent(trench, k -> EnumSet.noneOf(Feature.class));
+            int n = kinds.size();
+            if (kinds.add(d.feature())) {
+                marks.add(new Mark(d.feature(), mapX(anchor.x()) + 26 + n % 3 * 26, mapY(anchor.z()) + 12 + n / 3 * 26));
+            }
+        }
+        return marks;
     }
 
     /** How sure we are of a place, from 0 (never heard of it) to 1 (it has a name). */
@@ -127,10 +161,11 @@ final class EstateMap {
 
     /**
      * @param enquiry what is picked out on the survey, or null
-     * @param buried  what to give away while testing; empty in a real game
+     * @param buried   what to give away while testing; empty in a real game
+     * @param planned  whether to give away the whole plan of the land as well
      */
     void paint(Graphics2D g, boolean surveyed, Enquiry enquiry, List<Trench> trenches, List<FindLog.Discovery> discoveries, List<FindLog.Entry> entries,
-               List<BuriedArtefact> buried, boolean testing, Vector3f feet, float yaw) {
+               List<BuriedArtefact> buried, boolean planned, boolean testing, Vector3f feet, float yaw) {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
         g.clip(SHEET);
@@ -152,12 +187,14 @@ final class EstateMap {
                 ink(g, place, sure);
             }
         }
+        if (planned) {
+            giveAway(g);
+        }
         for (Trench t : trenches) {
             trench(g, t);
         }
-        for (FindLog.Discovery d : discoveries) {
-            FeatureSketch.mark(g, d.feature(), markX(d), markY(d));
-        }
+        uncovered(g, trenches, discoveries);
+        marks(discoveries).forEach(m -> FeatureSketch.mark(g, m.feature, m.x, m.y));
         if (enquiry != null && enquiry.site != null) {
             pickedOut(g, enquiry);
         }
@@ -218,7 +255,7 @@ final class EstateMap {
     }
 
     /** Light from the north-west over the bare ground, with doubtful patches where the readings disagree. */
-    private BufferedImage fly() {
+    private BufferedImage fly(List<Part> parts) {
         int w = Math.round(ACROSS / PULSE);
         int h = Math.round(DOWN / PULSE);
         int rim = 30;
@@ -239,7 +276,7 @@ final class EstateMap {
             }
         }
         Vector3f light = new Vector3f(-0.55f, 0.62f, -0.55f).normalizeLocal();
-        List<Anomaly> places = valley.zones().all();
+        float[][] traces = traces(parts, w, h);
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         float across = 2 * reach * PULSE / 3.2f; // relief exaggerated about three times
         Vector3f normal = new Vector3f();
@@ -252,7 +289,7 @@ final class EstateMap {
                 float x = WEST + (i + 0.5f) * PULSE;
                 float z = NORTH + (j + 0.5f) * PULSE;
                 float grain = 0.05f * (hash(i, j, 641) - 0.5f);
-                float shade = 0.20f - lit * 1.25f + 0.34f * doubt(places, x, z) + grain;
+                float shade = 0.20f - lit * 1.25f + 0.40f * doubt(traces, i, j, x, z) + grain;
                 image.setRGB(i, j, shade > 0
                         ? Math.round(255 * Math.min(0.80f, shade)) << 24 | 0x3E3428
                         : Math.round(255 * Math.min(0.65f, -shade)) << 24 | 0xFFF8E4);
@@ -267,15 +304,81 @@ final class EstateMap {
         return (float) (total / ((2 * r + 1) * (2 * r + 1)));
     }
 
-    /** 0..1: a soft smudge about where something is, its edges wandering by a few metres. */
-    private static float doubt(List<Anomaly> places, float x, float z) {
-        float wx = x + (fbm(x * 0.10f, z * 0.10f, 2, 631) - 0.5f) * 20;
-        float wz = z + (fbm(x * 0.10f, z * 0.10f, 2, 633) - 0.5f) * 20;
-        float most = 0;
-        for (Anomaly a : places) {
-            most = Math.max(most, 1 - smooth(-4, 7, a.distance(wx, wz)));
+    /** How strongly each kind of thing shows through the turf. */
+    private static float strength(Feature f) {
+        return switch (f) {
+            case WALL -> 1;
+            case MOSAIC, HEARTH, KILN -> 0.9f;
+            case DITCH -> 0.8f;
+            case ROAD -> 0.55f;
+            case FLOOR -> 0.35f;
+        };
+    }
+
+    /** What is really down there, blurred by a metre or so of soil, with a wide faint halo of disturbed ground. */
+    private static float[][] traces(List<Part> parts, int w, int h) {
+        int rim = 10;
+        float[][] buried = new float[h + 2 * rim][w + 2 * rim];
+        for (Part p : parts) {
+            float strength = strength(p.feature());
+            float west = Float.MAX_VALUE;
+            float north = Float.MAX_VALUE;
+            float east = -Float.MAX_VALUE;
+            float south = -Float.MAX_VALUE;
+            for (Vector2f at : p.line()) {
+                west = Math.min(west, at.x - p.half());
+                east = Math.max(east, at.x + p.half());
+                north = Math.min(north, at.y - p.half());
+                south = Math.max(south, at.y + p.half());
+            }
+            int toJ = Math.min(buried.length - 1, (int) ((south - NORTH) / PULSE) + rim + 1);
+            int toI = Math.min(buried[0].length - 1, (int) ((east - WEST) / PULSE) + rim + 1);
+            for (int j = Math.max(0, (int) ((north - NORTH) / PULSE) + rim - 1); j <= toJ; j++) {
+                for (int i = Math.max(0, (int) ((west - WEST) / PULSE) + rim - 1); i <= toI; i++) {
+                    if (buried[j][i] < strength && p.distance(WEST + (i - rim + 0.5f) * PULSE, NORTH + (j - rim + 0.5f) * PULSE) < PULSE / 2) {
+                        buried[j][i] = strength;
+                    }
+                }
+            }
         }
-        return most * (0.35f + 0.65f * smooth(0.25f, 0.7f, fbm(x * 0.2f, z * 0.2f, 3, 637)));
+        double[][] near = sums(blurred(buried, 1));
+        double[][] sums = sums(buried);
+        float[][] traces = new float[h][w];
+        for (int j = 0; j < h; j++) {
+            for (int i = 0; i < w; i++) {
+                traces[j][i] = Math.min(1, 1.45f * mean(near, i + rim, j + rim, 1) + 0.55f * mean(sums, i + rim, j + rim, 7));
+            }
+        }
+        return traces;
+    }
+
+    private static double[][] sums(float[][] of) {
+        double[][] sums = new double[of.length + 1][of[0].length + 1];
+        for (int j = 0; j < of.length; j++) {
+            for (int i = 0; i < of[0].length; i++) {
+                sums[j + 1][i + 1] = of[j][i] + sums[j][i + 1] + sums[j + 1][i] - sums[j][i];
+            }
+        }
+        return sums;
+    }
+
+    private static float[][] blurred(float[][] of, int r) {
+        double[][] sums = sums(of);
+        float[][] soft = new float[of.length][of[0].length];
+        for (int j = r; j < of.length - r; j++) {
+            for (int i = r; i < of[0].length - r; i++) {
+                soft[j][i] = mean(sums, i, j, r);
+            }
+        }
+        return soft;
+    }
+
+    /** 0..1: a soft smudge where something is, its edges wandering by a metre and whole stretches of it lost. */
+    private static float doubt(float[][] traces, int i, int j, float x, float z) {
+        int di = Math.round((fbm(x * 0.16f, z * 0.16f, 2, 631) - 0.5f) * 5 / PULSE);
+        int dj = Math.round((fbm(x * 0.16f, z * 0.16f, 2, 633) - 0.5f) * 5 / PULSE);
+        float trace = traces[Math.max(0, Math.min(traces.length - 1, j + dj))][Math.max(0, Math.min(traces[0].length - 1, i + di))];
+        return trace * (0.25f + 0.75f * smooth(0.3f, 0.65f, fbm(x * 0.15f, z * 0.15f, 3, 637)));
     }
 
     // --- what anyone can see ----------------------------------------------------------------
@@ -413,14 +516,58 @@ final class EstateMap {
         g.draw(new Ellipse2D.Float(x + 4, y - 12, 7, 7));
     }
 
+    private static Vector2f onSheet(Vector2f land) {
+        return new Vector2f(mapX(land.x), mapY(land.y));
+    }
+
     private static Path2D outline(TrenchSite site) {
-        Path2D p = new Path2D.Float();
-        for (float[] c : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
-            Vector2f at = site.toWorld(c[0] * TrenchSite.HALF_X, c[1] * TrenchSite.HALF_Z);
-            line(p, mapX(at.x), mapY(at.y));
+        return FeatureSketch.outline(site, EstateMap::onSheet);
+    }
+
+    private static Shape outline(Part part) {
+        return FeatureSketch.shape(part, EstateMap::onSheet, U);
+    }
+
+    private static Color colour(Feature f) {
+        return switch (f) {
+            case WALL -> new Color(0xE4DAC2);
+            case FLOOR -> new Color(0xB9AB8C);
+            case ROAD -> new Color(0x9F9A8C);
+            case DITCH -> new Color(0x55483A);
+            case MOSAIC, HEARTH, KILN -> new Color(0xC0623C);
+        };
+    }
+
+    /** What the trowel has laid bare, true to shape, and only inside the trenches that show it. */
+    private void uncovered(Graphics2D g, List<Trench> trenches, List<FindLog.Discovery> discoveries) {
+        Shape clip = g.getClip();
+        for (Trench t : trenches) {
+            g.setClip(clip);
+            g.clip(outline(t.site()));
+            discoveries.stream().filter(d -> d.trenches().contains(t.site().anomaly())).map(d -> plan.part(d.part())).sorted(BOTTOM_UP).forEach(p -> {
+                Shape shape = outline(p);
+                g.setColor(colour(p.feature()));
+                g.fill(shape);
+                g.setStroke(new BasicStroke(0.8f));
+                g.setColor(Style.alpha(Style.INK, 0.8f));
+                g.draw(shape);
+            });
         }
-        p.closePath();
-        return p;
+        g.setClip(clip);
+    }
+
+    /** For testing only: the whole plan of the land in plain colours, with a dot for everything dropped in it. */
+    private void giveAway(Graphics2D g) {
+        plan.parts().stream().sorted(BOTTOM_UP).forEach(p -> {
+            Shape shape = outline(p);
+            g.setColor(Style.alpha(TESTING.get(p.feature()), 0.75f));
+            g.fill(shape);
+        });
+        for (Deposit d : plan.deposits()) {
+            float r = d.group().isEmpty() ? 1.6f : 1.1f;
+            g.setColor(DOTS[d.layer().ordinal()]);
+            g.fill(new Ellipse2D.Float(mapX(d.x()) - r, mapY(d.z()) - r, 2 * r, 2 * r));
+        }
     }
 
     /** String and pegs at first, filled in with bare earth once the turf is off, and a ghost of itself once it is back. */
@@ -614,7 +761,7 @@ final class EstateMap {
         if (testing) {
             y += 40;
             arrow(g, SIDE_X + 16, y + 3, MaterialClass.BRONZE);
-            Style.text(g, "Still buried (F3)", SIDE_X + 42, y, f, Style.RUST);
+            Style.text(g, "Buried things (F3)", SIDE_X + 42, y, f, Style.RUST);
         }
 
         String note = surveyed

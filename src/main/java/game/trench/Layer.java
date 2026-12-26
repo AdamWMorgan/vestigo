@@ -14,7 +14,7 @@ public enum Layer {
     /** For the middle of a sentence. */
     public final String phrase;
     public final String look;
-    final Set<Era> eras;
+    public final Set<Era> eras;
 
     Layer(String label, String phrase, String look, Set<Era> eras) {
         this.label = label;
