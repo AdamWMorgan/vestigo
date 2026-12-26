@@ -34,6 +34,10 @@ public final class Obstacles {
         trenches.add(site);
     }
 
+    void fill(TrenchSite site) {
+        trenches.remove(site);
+    }
+
     /** Pushes feet (radius body) out of anything solid, in place. */
     public void resolve(Vector3f feet, float body) {
         for (Post p : posts) {
@@ -69,7 +73,7 @@ public final class Obstacles {
         }
     }
 
-    /** True when something solid lies within margin of this spot. */
+    /** True when something solid lies within margin of this spot. Trenches come and go, so they don't count. */
     public boolean blocks(float x, float z, float margin) {
         for (Post p : posts) {
             if (FastMath.sqr(p.x - x) + FastMath.sqr(p.z - z) < FastMath.sqr(p.r + margin)) {

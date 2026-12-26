@@ -11,6 +11,7 @@ import game.player.ExcavationState;
 import game.player.PlayerState;
 import game.save.SaveSlot;
 import game.save.SaveState;
+import game.season.SeasonState;
 import game.trench.TrenchState;
 import game.ui.HudState;
 import game.ui.JournalState;
@@ -62,6 +63,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new ExcavationState());
             states.attach(new BenchState()); // after the player: it takes over the camera
             states.attach(new TrenchState()); // and so does this
+            states.attach(new SeasonState());
             states.attach(new HudState());
             states.attach(new JournalState());
             states.attach(new MapState());

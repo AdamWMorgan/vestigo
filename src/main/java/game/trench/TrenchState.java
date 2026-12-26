@@ -93,6 +93,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         trowel = TrenchWorks.trowel(app.getAssetManager());
         panels = new TrenchPanels(app);
         session.trenches().onPegged(this::peg);
+        session.trenches().onFilled(this::fill);
 
         InputManager in = app.getInputManager();
         in.addMapping(USE, new KeyTrigger(KeyInput.KEY_E));
@@ -105,6 +106,13 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         works.put(t, w);
         if (t.isBegun()) {
             open(t, w);
+        }
+    }
+
+    private void fill(Trench t) {
+        world.backfill(t.site(), works.remove(t));
+        if (t == trench) {
+            trench = null;
         }
     }
 

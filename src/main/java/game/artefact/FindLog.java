@@ -21,6 +21,7 @@ public final class FindLog {
         private final boolean tidy;
         private final String trench;
         private final String layer;
+        private final long season;
         private boolean cleaned;
         private boolean sold;
         private int soldFor;
@@ -30,15 +31,16 @@ public final class FindLog {
          * @param z    where it came out of the ground
          * @param tidy marks a neat, well-pinpointed recovery
          */
-        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy) {
-            this(specimen, spot, x, z, depthCm, tidy, "", "");
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, long season) {
+            this(specimen, spot, x, z, depthCm, tidy, "", "", season);
         }
 
         /**
          * @param trench the anomaly whose trench held it, or empty for anything the season itself had buried
          * @param layer  name of the trench layer it lay in, or empty if it was dug up on its own
+         * @param season the season it came to light
          */
-        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer) {
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer, long season) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
@@ -48,6 +50,7 @@ public final class FindLog {
             this.tidy = tidy;
             this.trench = trench;
             this.layer = layer;
+            this.season = season;
         }
 
         public Specimen specimen() {
@@ -76,6 +79,10 @@ public final class FindLog {
 
         public String layer() {
             return layer;
+        }
+
+        public long season() {
+            return season;
         }
 
         public int depthCm() {
@@ -131,8 +138,9 @@ public final class FindLog {
      * @param trench the anomaly whose trench it lies in
      * @param yaw    which way its long side runs
      * @param after  how many finds had been made before it, which gives it its place in the journal
+     * @param season the season it came to light
      */
-    public record Discovery(Feature feature, String trench, FindSpot spot, float x, float z, float yaw, int depthCm, int after) {
+    public record Discovery(Feature feature, String trench, FindSpot spot, float x, float z, float yaw, int depthCm, int after, long season) {
     }
 
     private final List<Entry> entries = new ArrayList<>();

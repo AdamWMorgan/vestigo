@@ -9,6 +9,8 @@ import game.artefact.FindLog;
 import game.trench.Trenches;
 import game.world.WorldState;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Logger;
 
 /** What this particular afternoon holds: the buried finds, the journal, the models. */
@@ -16,7 +18,9 @@ public final class GameSession extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(GameSession.class.getName());
 
     private final long seed;
-    private final long season;
+    private final List<Runnable> seasonListeners = new ArrayList<>();
+    private long season;
+    private ArtefactCatalog catalog;
     private BurialField burials;
     private FindLog finds;
     private AssetRegistry registry;
@@ -30,12 +34,35 @@ public final class GameSession extends BaseAppState {
     @Override
     protected void initialize(Application app) {
         WorldState world = getState(WorldState.class);
-        ArtefactCatalog catalog = new ArtefactCatalog();
-        burials = new BurialField(world.valley(), world.obstacles(), catalog, seed, season);
+        catalog = new ArtefactCatalog();
         finds = new FindLog();
         registry = new AssetRegistry(app.getAssetManager(), catalog);
-        trenches = new Trenches(seed, world.valley().zones(), world.trenchSites(), catalog, burials, finds);
+        trenches = new Trenches(seed, world.valley().zones(), world.trenchSites(), catalog, finds);
+        bury();
+    }
+
+    private void bury() {
+        WorldState world = getState(WorldState.class);
+        burials = new BurialField(world.valley(), world.obstacles(), catalog, seed, season);
+        trenches.begin(season, burials);
         LOG.info(() -> "World ready (replay with --seed=" + seed + " --season=" + season + ")");
+    }
+
+    /**
+     * The same land a year on: holes grown over, finished trenches filled in, and new things turned up.
+     * All of it happens between two frames, and only then is anyone told, so nobody ever sees or saves half of it.
+     */
+    public void nextSeason() {
+        getState(WorldState.class).heal();
+        trenches.backfill();
+        season++;
+        bury();
+        seasonListeners.forEach(Runnable::run);
+    }
+
+    /** Told once a new season is in place. Whatever was read from {@link #burials} before is out of date. */
+    public void onSeason(Runnable listener) {
+        seasonListeners.add(listener);
     }
 
     public long seed() {
@@ -46,6 +73,7 @@ public final class GameSession extends BaseAppState {
         return season;
     }
 
+    /** Ask again each time rather than keep it: every season has its own. */
     public BurialField burials() {
         return burials;
     }

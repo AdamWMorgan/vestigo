@@ -12,6 +12,7 @@ public final class Trench {
     final Set<String> taken = new LinkedHashSet<>();
     boolean begun;
     int layers;
+    boolean backfilled;
 
     Trench(TrenchSite site, int paid) {
         this.site = site;
@@ -38,6 +39,11 @@ public final class Trench {
 
     public boolean isFinished() {
         return layers >= Layer.values().length;
+    }
+
+    /** Dug out in an earlier season, filled in and grown over. The ground above is a field like any other. */
+    public boolean isBackfilled() {
+        return backfilled && isFinished();
     }
 
     /** Which of its own finds have come out, so that none does twice. */

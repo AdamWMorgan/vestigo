@@ -9,10 +9,10 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 
-/** Who has the mouse: the meadow, the journal, the estate map, the restoration bench, a trench, or the desktop. */
+/** Who has the mouse: the meadow, the journal, the estate map, the restoration bench, a trench, the turning year, or the desktop. */
 public final class ModeState extends BaseAppState implements ActionListener {
     public enum Mode {
-        PLAYING, PAUSED, JOURNAL, MAP, BENCH, TRENCH
+        PLAYING, PAUSED, JOURNAL, MAP, BENCH, TRENCH, SEASON
     }
 
     private static final String ESCAPE = "mode.escape";
@@ -38,7 +38,7 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     @Override
     public void onAction(String name, boolean pressed, float tpf) {
-        if (!pressed) {
+        if (!pressed || mode == Mode.SEASON) { // the seasons answer for themselves
             return;
         }
         switch (name) {
@@ -90,6 +90,18 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     public void leaveTrench() {
         if (mode == Mode.TRENCH) {
+            set(Mode.PLAYING);
+        }
+    }
+
+    public void enterSeason() {
+        if (mode == Mode.PLAYING) {
+            set(Mode.SEASON);
+        }
+    }
+
+    public void leaveSeason() {
+        if (mode == Mode.SEASON) {
             set(Mode.PLAYING);
         }
     }

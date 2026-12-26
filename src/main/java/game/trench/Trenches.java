@@ -83,24 +83,49 @@ public final class Trenches {
     private final SurveyZones zones;
     private final TrenchSites sites;
     private final ArtefactCatalog catalog;
-    private final BurialField burials;
     private final FindLog finds;
     private final List<Trench> all = new ArrayList<>();
     private final List<Consumer<Trench>> pegged = new ArrayList<>();
+    private final List<Consumer<Trench>> filled = new ArrayList<>();
     private Runnable changed = () -> { };
+    private BurialField burials;
+    private long season;
 
-    public Trenches(long seed, SurveyZones zones, TrenchSites sites, ArtefactCatalog catalog, BurialField burials, FindLog finds) {
+    public Trenches(long seed, SurveyZones zones, TrenchSites sites, ArtefactCatalog catalog, FindLog finds) {
         this.seed = seed;
         this.zones = zones;
         this.sites = sites;
         this.catalog = catalog;
-        this.burials = burials;
         this.finds = finds;
+    }
+
+    /**
+     * What the season has buried, which includes whatever lies under a trench. Something new under one that
+     * is still open comes out with the soil there; one that has been filled in leaves it to the detector.
+     */
+    public void begin(long season, BurialField burials) {
+        this.season = season;
+        this.burials = burials;
+    }
+
+    /** Fills in every trench that has been dug to the bottom. The others wait, however long it takes. */
+    public void backfill() {
+        for (Trench t : all) {
+            if (t.isFinished() && !t.backfilled) {
+                t.backfilled = true;
+                filled.forEach(l -> l.accept(t));
+            }
+        }
     }
 
     /** Told of every trench as it appears, newly paid for or restored from an earlier visit. */
     public void onPegged(Consumer<Trench> listener) {
         pegged.add(listener);
+    }
+
+    /** Told of every trench that is filled in, just now or in an earlier visit. */
+    public void onFilled(Consumer<Trench> listener) {
+        filled.add(listener);
     }
 
     /** Told after a trench is paid for, its turf lifted or a layer finished. Finds announce themselves. */
@@ -139,14 +164,15 @@ public final class Trenches {
 
     private void add(Trench trench) {
         all.add(trench);
-        pegged.forEach(l -> l.accept(trench));
+        (trench.isBackfilled() ? filled : pegged).forEach(l -> l.accept(trench));
     }
 
     /** Puts back a trench from an earlier visit, without announcing it as a change. */
-    public void restore(TrenchSite site, int paid, boolean begun, int layers, Collection<String> taken) {
+    public void restore(TrenchSite site, int paid, boolean begun, int layers, Collection<String> taken, boolean backfilled) {
         Trench trench = new Trench(site, paid);
         trench.begun = begun;
         trench.layers = layers;
+        trench.backfilled = backfilled;
         trench.taken.addAll(taken);
         add(trench);
         if (trench.isFinished()) { // dug before there was anything at the bottom to see
@@ -162,7 +188,7 @@ public final class Trenches {
     /** True where the ground belongs to a trench, and the detector and spade have no more business. */
     public boolean claims(float x, float z) {
         for (Trench t : all) {
-            if (t.site().distance(x, z) < CLAIM) {
+            if (!t.isBackfilled() && t.site().distance(x, z) < CLAIM) {
                 return true;
             }
         }
@@ -318,7 +344,7 @@ public final class Trenches {
         Vector2f p = site.toWorld(fixture.at.x, fixture.at.y);
         int depth = depth(Layer.values().length, 0) - Math.round(100 * fixture.feature.rise);
         return new FindLog.Discovery(fixture.feature, site.anomaly(), spot(site.anomaly()), p.x, p.y, site.yaw() + fixture.turn, depth,
-                finds.entries().size());
+                finds.entries().size(), season);
     }
 
     // --- pots ------------------------------------------------------------------------------
@@ -348,13 +374,14 @@ public final class Trenches {
         String layer = Layer.values()[trench.layers].name();
         if (find.buried != null) { // still one of the season's own burials, and saved as such
             find.buried.markRecovered();
-            finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer));
+            finds.add(new FindLog.Entry(find.specimen, find.buried.spot, find.buried.x, find.buried.z, find.depthCm, true, "", layer,
+                    season));
             return;
         }
         if (trench.taken.add(find.key)) {
             Vector2f p = trench.site().toWorld(find.at.x, find.at.y);
             finds.add(new FindLog.Entry(find.specimen, spot(trench.site().anomaly()), p.x, p.y, find.depthCm, true,
-                    trench.site().anomaly(), layer));
+                    trench.site().anomaly(), layer, season));
         }
     }
 

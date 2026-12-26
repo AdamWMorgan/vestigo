@@ -423,9 +423,15 @@ final class EstateMap {
         return p;
     }
 
-    /** String and pegs at first, filled in with bare earth once the turf is off. */
+    /** String and pegs at first, filled in with bare earth once the turf is off, and a ghost of itself once it is back. */
     private static void trench(Graphics2D g, Trench t) {
         Path2D cut = outline(t.site());
+        if (t.isBackfilled()) {
+            g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] {4, 4}, 0));
+            g.setColor(Style.alpha(Style.INK, 0.6f));
+            g.draw(cut);
+            return;
+        }
         g.setColor(t.isBegun() ? new Color(0x8A5A34) : Style.alpha(Style.CREAM, 0.75f));
         g.fill(cut);
         g.setStroke(new BasicStroke(1.7f));
@@ -640,7 +646,8 @@ final class EstateMap {
         if (e.site == null) {
             Style.paragraph(g, "The ground here is no good for a trench: too steep, too wet or too crowded.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
         } else if (e.trench != null) {
-            Style.paragraph(g, e.trench.isFinished() ? "You have dug this one down to the clay."
+            Style.paragraph(g, e.trench.isBackfilled() ? "You dug this one down to the clay, and the grass has grown back over it."
+                    : e.trench.isFinished() ? "You have dug this one down to the clay."
                     : e.trench.isBegun() ? "Your trench is open here. Stand at the edge and press E to carry on."
                     : "Your trench is pegged out here. Look for the string, and press E to start digging.", SIDE_X, 546, SIDE_W, 25, f, Style.INK);
         } else if (e.asking) {

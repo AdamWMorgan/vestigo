@@ -71,6 +71,11 @@ void main() {
         albedo = mix(albedo, albedo * vec3(1.22, 0.98, 0.66), plug * 0.75);
         bare = max(bare, max(seam * 0.72, crumbs * 0.62));
     }
+    // Where a trench has grown over: younger, paler turf inside a line that never quite closed.
+    float grown = smoothstep(0.004, 0.028, dig) * (1.0 - smoothstep(0.036, 0.075, dig));
+    albedo = mix(albedo, albedo * vec3(1.26, 1.10, 0.80), grown * (0.55 + 0.35 * fine));
+    float line = 4.0 * grown * (1.0 - grown) * (1.0 - smoothstep(0.024, 0.032, dig));
+    bare = max(bare, line * 0.42 * smoothstep(0.25, 0.70, fine * 0.6 + grit * 0.4));
     albedo = mix(albedo, mud, bare);
     albedo *= mix(0.52, 1.0, smoothstep(-0.05, 0.28, vWorld.y)); // damp earth by the water
 #endif

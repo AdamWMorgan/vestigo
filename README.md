@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, and pay to open a trench where something lies under the turf. No two seasons bury the same things.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, and pay to open a trench where something lies under the turf. When you are ready, shut the farm gate and let the year turn: the land stays yours, and the ground has something new to say.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -31,14 +31,14 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for, each layer you finish and each thing you uncover in one, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Saves from earlier versions of the game load as they are, with their finds and purse.
+Saves from earlier versions of the game load as they are, with their finds and purse. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -58,6 +58,7 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | Click a smudge on the aerial survey | Ask about opening a trench there |
 | `E` at a pegged trench | Start or carry on digging it |
 | `E` at the bench | Sit down to clean your finds |
+| `E` at the farm gate | End the season, if you say so when asked |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
 At the restoration bench:
@@ -107,6 +108,19 @@ The journal shows which layer each trench find came from, on a small drawing of 
 
 Anything already buried under a trench comes up in the layer of its own age, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
 
+## Seasons
+
+A season lasts as long as you like. To end it, walk to the farm gate at the south end of the path, look over it and press `E`. The game asks first, and nothing happens until you agree. You can't go back to a season afterwards.
+
+You get a page to look back on, then the plough, winter and spring go by, and you are back at the gate of the same meadow. A click or `Space` moves things along.
+
+- **What stays:** your purse, journal, satchel, map, mended pots and everything you uncovered. The hidden sites are where they were.
+- **What changes:** the ground holds new finds, and your old holes have grown over. What you didn't find last season is gone.
+- **Finished trenches** are filled in. They leave a faint mark in the grass, and the detector works there again. Each place still has room for only one trench.
+- **Unfinished trenches** stay open as you left them. Anything new under one comes up as you dig.
+
+The journal shows the season on every page and keeps the page for each past season in which you found something. That page is written from your finds, so cleaning an old one later can still change it.
+
 ## Tuning
 
 | What | Where |
@@ -114,6 +128,7 @@ Anything already buried under a trench comes up in the layer of its own age, so 
 | Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, trowel, chimes, coins | Constants at the top of `game.audio.AudioState` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
+| How long the turning of the year takes, and how near the gate to stand | `PICTURE`, `YEAR` and `REACH` in `game.season.SeasonState` |
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
 | What a trench costs, and how many finds lie in each layer | `PRICE`, `FEWEST` and `MOST` in `game.trench.Trenches` |
@@ -140,14 +155,15 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 
 | Package | What lives there |
 | --- | --- |
-| `game` | Entry point, start-up order, pause, journal, map and trench modes, the current session, testing arrows |
+| `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
 | `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSites` (where each trench goes), `TrenchWorks` (its pegs, walls and soil) |
 | `game.player` | Walking, the detector rig and its signal model, digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out, what stays, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
+| `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), bench and trench panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), bench, trench and season panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

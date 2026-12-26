@@ -78,6 +78,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         rig = new DetectorRig(app.getAssetManager());
         ((SimpleApplication) app).getRootNode().attachChild(rig.node);
         coil.set(restPoint(0));
+        session.onSeason(this::forget);
 
         InputManager in = app.getInputManager();
         in.addMapping(PINPOINT_KEY, new KeyTrigger(KeyInput.KEY_F));
@@ -301,6 +302,16 @@ public final class DetectorState extends BaseAppState implements ActionListener 
     /** True when the coil is held dead centre in pinpoint mode: earns a small, neat hole. */
     public boolean isCentred(BuriedArtefact b) {
         return isPinpointing() && distance(b) < 0.24f;
+    }
+
+    /** New ground: nothing it heard before is there any more. */
+    private void forget() {
+        target = null;
+        heard = null;
+        targetAge = 99;
+        readingHold = 0;
+        strength = 0;
+        shownStrength = 0;
     }
 
     /** Leaves the machine out of view altogether, e.g. while sitting at the bench. */

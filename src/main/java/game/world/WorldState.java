@@ -138,6 +138,20 @@ public final class WorldState extends BaseAppState {
         return works;
     }
 
+    /** Fills a trench in and lays the turf back, which leaves a faint scar. @param works its pegs and soil, if they were ever set out */
+    public void backfill(TrenchSite site, TrenchWorks works) {
+        if (works != null) {
+            works.node().removeFromParent();
+        }
+        obstacles.fill(site);
+        digs.fill(site);
+    }
+
+    /** Lets every hole and patch in the meadow grow over. Open trenches stay open. */
+    public void heal() {
+        excavations.heal();
+    }
+
     public CoilGlow coilGlow() {
         return coilGlow;
     }

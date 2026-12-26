@@ -149,6 +149,13 @@ public final class SaveSlot {
                             : Layer.values()[Math.max(0, Math.min(layer, TrenchWorks.LAYERS - 1))].name());
                 });
             }
+            case 4 -> { // from before the year could turn, so everything in it belongs to the season it was saved in
+                long season = json.get("season").getAsLong();
+                for (String list : new String[] {"finds", "discoveries"}) {
+                    json.getAsJsonArray(list).forEach(f -> f.getAsJsonObject().addProperty("season", season));
+                }
+                json.getAsJsonArray("trenches").forEach(t -> t.getAsJsonObject().addProperty("backfilled", false));
+            }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }
     }

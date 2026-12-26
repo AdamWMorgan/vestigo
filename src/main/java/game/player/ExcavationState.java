@@ -19,6 +19,7 @@ import game.artefact.BuriedArtefact;
 import game.artefact.FindLog;
 import game.audio.AudioState;
 import game.bench.BenchState;
+import game.season.SeasonState;
 import game.trench.TrenchState;
 import game.ui.HudState;
 import game.world.Excavations;
@@ -82,8 +83,9 @@ public final class ExcavationState extends BaseAppState implements ActionListene
             }
             return;
         }
-        if (getState(BenchState.class).isWithinReach() || getState(TrenchState.class).withinReach() != null) {
-            return; // E belongs to the bench or the trench here
+        if (getState(BenchState.class).isWithinReach() || getState(TrenchState.class).withinReach() != null
+                || getState(SeasonState.class).isAtGate()) {
+            return; // E belongs to the bench, the trench or the gate here
         }
         BuriedArtefact found = detector.diggable();
         if (found == null) {
@@ -208,7 +210,7 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         root.attachChild(lifted);
         audio.pickup();
         session.finds().add(new FindLog.Entry(target.specimen, target.spot, target.x, target.z,
-                Math.round(target.depth * 100), tidy));
+                Math.round(target.depth * 100), tidy, session.season()));
     }
 
     /** Rises from the hole, turns once in the sunlight, then slips into the finds pouch. */

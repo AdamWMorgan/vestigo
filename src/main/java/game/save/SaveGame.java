@@ -6,8 +6,8 @@ import java.util.List;
 /** What the save file holds, field for field. Every field must be present for a file to count as whole. */
 public final class SaveGame {
     /** 2 added the purse and what was sold; 3 added trenches; 4 added what stays in them and the
-     *  layer each find lay in. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 4;
+     *  layer each find lay in; 5 added seasons. Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 5;
 
     int version = VERSION;
     long seed;
@@ -43,6 +43,8 @@ public final class SaveGame {
         String trench;
         /** The trench layer it lay in, or empty if it was dug up on its own. */
         String layer;
+        /** When it came to light. Only finds from the current season can match anything {@code BurialField} buried. */
+        long season;
     }
 
     static final class Hole {
@@ -63,6 +65,7 @@ public final class SaveGame {
         boolean begun;
         int layers;
         List<String> taken;
+        boolean backfilled;
     }
 
     static final class Discovery {
@@ -74,6 +77,7 @@ public final class SaveGame {
         float yaw;
         int depthCm;
         int after;
+        long season;
     }
 
     public long seed() {

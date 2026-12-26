@@ -215,6 +215,17 @@ public final class Excavations {
         }
     }
 
+    /** By next spring nobody could tell where the holes were. */
+    void heal() {
+        for (Pit pit : dug) {
+            if (pit.crater != null) {
+                pit.crater.removeFromParent();
+            }
+        }
+        dug.clear();
+        digs.heal();
+    }
+
     /** Puts back a hole from an earlier visit exactly as it was left. */
     public void restore(float x, float z, float radius, float spoilAngle, int shape, boolean refilled) {
         Pit pit = new Pit(x, z, radius, spoilAngle, shape);

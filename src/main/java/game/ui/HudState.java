@@ -15,6 +15,7 @@ import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.season.SeasonState;
 import game.trench.Layer;
 import game.trench.TrenchState;
 import game.world.WorldState;
@@ -203,6 +204,8 @@ public final class HudState extends BaseAppState {
             text = getState(TrenchState.class).withinReach().isBegun() ? "[E] Carry on digging" : "[E] Start digging the trench";
         } else if (mode.isPlaying() && getState(ExcavationState.class).refillable() != null) {
             text = "[R] Refill turf";
+        } else if (getState(SeasonState.class).isAtGate()) {
+            text = "[E] End the season";
         }
         String state = text + "/" + waiting;
         if (!text.isEmpty() && !state.equals(promptPainted)) {

@@ -24,7 +24,8 @@ import java.util.logging.Logger;
 
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
- * after each find, each cleaning, each refill, each sale, each step of a trench, and when the game closes.
+ * after each find, each cleaning, each refill, each sale, each step of a trench, each new season, and when
+ * the game closes.
  * Attached last, once everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
@@ -62,6 +63,7 @@ public final class SaveState extends BaseAppState {
         session.finds().onDiscovery(this::save);
         session.trenches().onChange(this::save);
         excavations.onRefill(this::save);
+        session.onSeason(this::save);
     }
 
     private void restore(SaveGame saved) {
@@ -72,15 +74,15 @@ public final class SaveState extends BaseAppState {
             try {
                 Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
                 String layer = f.layer.isEmpty() ? "" : Layer.valueOf(f.layer).name();
-                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer);
+                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer, f.season);
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
                 strangers.add(f);
                 continue;
             }
             session.finds().restore(entry, f.cleaned, f.sold, f.soldFor);
-            if (!f.trench.isEmpty()) {
-                continue; // the trench itself remembers what came out of it
+            if (!f.trench.isEmpty() || f.season != saved.season) {
+                continue; // a trench remembers what came out of it, and other seasons buried other things
             }
             BuriedArtefact buried = stillBuried(f.id, f.x, f.z);
             if (buried != null) {
@@ -92,7 +94,7 @@ public final class SaveState extends BaseAppState {
         for (SaveGame.Discovery d : saved.discoveries) { // before the trenches, which look for them here
             try {
                 session.finds().restore(new FindLog.Discovery(Feature.valueOf(d.feature), d.trench, FindSpot.valueOf(d.spot), d.x, d.z, d.yaw,
-                        d.depthCm, d.after));
+                        d.depthCm, d.after, d.season));
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a discovery out of the journal, but keeping it in the save: " + e.getMessage());
                 oddities.add(d);
@@ -103,7 +105,7 @@ public final class SaveState extends BaseAppState {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
         for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
-            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.taken);
+            session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.taken, t.backfilled);
         }
         if (!saved.finds.isEmpty() || !saved.trenches.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
@@ -156,6 +158,7 @@ public final class SaveState extends BaseAppState {
             f.soldFor = e.soldFor();
             f.trench = e.trench();
             f.layer = e.layer();
+            f.season = e.season();
             game.finds.add(f);
         }
         game.finds.addAll(strangers);
@@ -169,11 +172,12 @@ public final class SaveState extends BaseAppState {
             s.yaw = d.yaw();
             s.depthCm = d.depthCm();
             s.after = d.after();
+            s.season = d.season();
             game.discoveries.add(s);
         }
         game.discoveries.addAll(oddities);
         for (Excavations.Pit pit : excavations.dug()) {
-            if (game.finds.stream().noneMatch(f -> Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
+            if (game.finds.stream().noneMatch(f -> f.season == game.season && Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
                 continue; // closing the game mid-dig: the find stays put, so the turf does too
             }
             SaveGame.Hole h = new SaveGame.Hole();
@@ -195,6 +199,7 @@ public final class SaveState extends BaseAppState {
             t.begun = trench.isBegun();
             t.layers = trench.layers();
             t.taken = trench.taken().stream().sorted().toList();
+            t.backfilled = trench.isBackfilled();
             game.trenches.add(t);
         }
         return game;

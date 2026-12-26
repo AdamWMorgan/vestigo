@@ -60,8 +60,11 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     /** Away from the first button, so a double click never parts with a treasure. */
     private static final Rectangle CONFIRM_BUTTON = new Rectangle(RIGHT_X, 716, 230, 46);
 
-    /** One line on the left and the story that goes with it. Exactly one of the three is there. */
-    private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery) {
+    /** One line on the left and the story that goes with it. Exactly one of the four is there. */
+    private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery, SeasonPage closing) {
+        long season() {
+            return find != null ? find.season() : pot != null ? SeasonPage.season(pot) : discovery != null ? discovery.season() : closing.season();
+        }
     }
 
     private final Node node = new Node("Journal");
@@ -226,21 +229,38 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         refresh();
     }
 
-    /** Finds in the order they were made, discoveries where they fell among them, and each pot after its last piece. */
+    /**
+     * Finds in the order they were made, discoveries where they fell among them, each pot after its last
+     * piece, and a look back at the end of every season that brought something.
+     */
     private List<Page> write() {
+        GameSession session = getState(GameSession.class);
+        List<Page> all = gather();
+        List<Page> bound = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            bound.add(all.get(i));
+            long season = all.get(i).season();
+            if (season < (i + 1 < all.size() ? all.get(i + 1).season() : session.season())) {
+                bound.add(new Page(null, null, null, SeasonPage.of(session, getState(WorldState.class).valley().zones(), season)));
+            }
+        }
+        return bound;
+    }
+
+    private List<Page> gather() {
         List<Page> all = new ArrayList<>();
         List<Trenches.Pot> pots = getState(GameSession.class).trenches().pots();
         List<FindLog.Entry> entries = finds.entries();
         for (int i = 0; i <= entries.size(); i++) {
             for (FindLog.Discovery d : finds.discoveries()) {
                 if (Math.min(d.after(), entries.size()) == i) {
-                    all.add(new Page(null, null, d));
+                    all.add(new Page(null, null, d, null));
                 }
             }
             if (i < entries.size()) {
                 FindLog.Entry entry = entries.get(i);
-                all.add(new Page(entry, null, null));
-                pots.stream().filter(p -> p.sherds().get(p.sherds().size() - 1) == entry).forEach(p -> all.add(new Page(null, p, null)));
+                all.add(new Page(entry, null, null, null));
+                pots.stream().filter(p -> p.sherds().get(p.sherds().size() - 1) == entry).forEach(p -> all.add(new Page(null, p, null, null)));
             }
         }
         return all;
@@ -250,12 +270,12 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         paint();
         Page page = pages.isEmpty() ? null : pages.get(selected);
         AssetRegistry registry = getState(GameSession.class).registry();
-        if (page == null || page.discovery != null) { // drawn, not carried home
+        if (page == null || page.discovery != null || page.closing != null && page.closing.best() == null) { // drawn, not carried home
             portrait.setVisible(false);
         } else if (page.pot != null) {
             portrait.show(registry.reassembled(page.pot.vessel(), page.pot.specimens()));
         } else {
-            FindLog.Entry entry = page.find;
+            FindLog.Entry entry = page.closing != null ? page.closing.best() : page.find;
             portrait.show(entry.isCleaned() ? registry.model(entry.specimen(), 1) : registry.encrusted(entry.specimen(), 1));
         }
     }
@@ -283,7 +303,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         g.fillRect(mid, 14, 44, H - 31);
 
         Style.text(g, "Field Journal", LIST_X + 6, 82, Style.font(Font.PLAIN, 46), Style.INK);
-        Style.text(g, "River meadow, by the old fortress", LIST_X + 8, 112, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.text(g, "River meadow, season " + getState(GameSession.class).season(), LIST_X + 8, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         int kinds = finds.kinds();
         if (kinds > 0) {
             Style.right(g, kinds + (kinds == 1 ? " kind" : " kinds"), LIST_X + LIST_W, 82, Style.font(Font.BOLD, 30), Style.INK);
@@ -301,7 +321,12 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         } else {
             paintList(g);
             Page page = pages.get(selected);
-            if (page.discovery != null) {
+            if (page.closing == null) {
+                Style.right(g, "Season " + page.season(), RIGHT_X + RIGHT_W, 66, Style.font(Font.ITALIC, 20), Style.FADED);
+            }
+            if (page.closing != null) {
+                page.closing.paint(g, RIGHT_X, RIGHT_W);
+            } else if (page.discovery != null) {
                 paintDiscovery(g, page.discovery);
             } else if (page.pot != null) {
                 paintPot(g, page.pot);
@@ -343,6 +368,15 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             if (index == selected) {
                 g.setColor(new Color(185, 138, 60, 62));
                 g.fill(new RoundRectangle2D.Float(LIST_X, y - 2, LIST_W, ROW - 4, 14, 14));
+            }
+            if (page.closing != null) {
+                g.setColor(Style.BRASS);
+                g.fill(new Ellipse2D.Float(LIST_X + 14, y + 11, 16, 16));
+                g.setColor(Style.CREAM);
+                g.fill(new Ellipse2D.Float(LIST_X + 19, y + 9, 14, 14)); // a waning moon
+                Style.text(g, "Season " + page.closing.season(), LIST_X + 44, y + 27, Style.font(Font.ITALIC, 21), Style.INK);
+                Style.right(g, "looking back", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
+                continue;
             }
             if (page.find == null) {
                 boolean pot = page.pot != null;

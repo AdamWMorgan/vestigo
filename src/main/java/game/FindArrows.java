@@ -45,20 +45,28 @@ public final class FindArrows extends BaseAppState implements ActionListener {
 
     @Override
     protected void initialize(Application app) {
-        WorldState world = getState(WorldState.class);
-        for (BuriedArtefact b : getState(GameSession.class).burials().all()) {
-            Geometry arrow = arrow(app, Tint.linear(b.definition.material().accent));
-            arrow.setLocalTranslation(b.x, world.ground().height(b.x, b.z) + HOVER, b.z);
-            arrow.addControl(new BillboardControl());
-            arrows.put(b, arrow);
-            node.attachChild(arrow);
-        }
+        point();
+        getState(GameSession.class).onSeason(this::point);
         // Drawn after the haze and colour grading, over anything in the way.
         node.setQueueBucket(RenderQueue.Bucket.Translucent);
         node.setShadowMode(RenderQueue.ShadowMode.Off);
         ((SimpleApplication) app).getRootNode().attachChild(node);
         app.getInputManager().addMapping(TOGGLE, new KeyTrigger(KeyInput.KEY_F3));
         app.getInputManager().addListener(this, TOGGLE);
+    }
+
+    /** Starts afresh over whatever this season has buried. */
+    private void point() {
+        node.detachAllChildren();
+        arrows.clear();
+        WorldState world = getState(WorldState.class);
+        for (BuriedArtefact b : getState(GameSession.class).burials().all()) {
+            Geometry arrow = arrow(getApplication(), Tint.linear(b.definition.material().accent));
+            arrow.setLocalTranslation(b.x, world.ground().height(b.x, b.z) + HOVER, b.z);
+            arrow.addControl(new BillboardControl());
+            arrows.put(b, arrow);
+            node.attachChild(arrow);
+        }
     }
 
     /** A flat arrow with its tip at the origin: a dark one first, then the metal's colour laid on top. */
@@ -115,7 +123,7 @@ public final class FindArrows extends BaseAppState implements ActionListener {
         clock += tpf;
         arrows.entrySet().removeIf(e -> e.getKey().isRecovered() && e.getValue().removeFromParent());
         ModeState.Mode mode = getState(ModeState.class).mode();
-        boolean shown = wanted && mode != ModeState.Mode.BENCH && mode != ModeState.Mode.TRENCH;
+        boolean shown = wanted && mode != ModeState.Mode.BENCH && mode != ModeState.Mode.TRENCH && mode != ModeState.Mode.SEASON;
         node.setCullHint(shown ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
         Vector3f eye = getApplication().getCamera().getLocation();
         float bob = 0.04f * FastMath.sin(clock * 3);
