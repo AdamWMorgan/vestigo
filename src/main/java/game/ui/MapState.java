@@ -159,7 +159,8 @@ public final class MapState extends BaseAppState implements ActionListener {
             if (e.isCleaned() && away < nearest) {
                 nearest = away;
                 title = e.definition().name();
-                detail = e.specimen().condition().label + "  \u00b7  " + e.definition().era().label;
+                detail = e.specimen().condition().label + "  \u00b7  " + e.definition().era().label
+                        + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : "");
             }
         }
         for (BuriedArtefact b : buried()) {

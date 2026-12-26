@@ -31,7 +31,7 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning and each refill, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill and each sale, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
@@ -50,7 +50,7 @@ Soil brushed off a find that isn't finished yet is not saved.
 | Left click or `E` | Dig |
 | `R` | Refill the open hole you are looking at |
 | `B` | Head-bob on or off |
-| `Tab` or `J` | Field journal |
+| `Tab` or `J` | Field journal, where you also sell your finds |
 | `M` | Estate map (`M` or `Esc` closes it) |
 | `L` on the map | Switch between ink and aerial survey |
 | `E` at the bench | Sit down to clean your finds |
@@ -69,6 +69,8 @@ At the restoration bench:
 
 Finds come out of the ground caked in soil, and the journal only holds a first impression. At 90% clean the last of the soil drops off, and the journal gains the find's name, era, condition, value and history. You can leave a find half cleaned and come back to it.
 
+Once a find is clean you can sell it from its page in the journal. Treasures ask twice. Fencing nails, linchpins and ring-pulls are scrap, and **Sell all scrap** clears every cleaned piece at once. A sold find keeps its journal page, its pin on the map and whatever it revealed about a site; only the thing itself is gone. The purse is at the foot of the journal, next to what your unsold finds are worth.
+
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
 
 The ring on the ground under the coil brightens with the signal and takes the metal's colour: rust for iron, brass for bronze and lead, pale gold for silver and gold.
@@ -85,10 +87,11 @@ The estate map helps you piece them together. The aerial survey shows every bump
 
 | What | Where |
 | --- | --- |
-| Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, chimes | Constants at the top of `game.audio.AudioState` |
+| Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, chimes, coins | Constants at the top of `game.audio.AudioState` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
+| What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
 | How each condition looks and what it does to the price | `game.artefact.ConditionGrade` |
 | Colours of verdigris, rust and tarnish, and how often each condition turns up | `game.artefact.Surface` |
 | How much is buried, how often treasures occur, how far each zone leans old or modern | `usualDensity`, `ANOMALY_DENSITY`, `TREASURE_CHANCE` and `ageBias` in `game.artefact.BurialField` |
@@ -108,7 +111,7 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game` | Entry point, start-up order, pause, journal and map modes, the current session, testing arrows |
 | `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters |
 | `game.player` | Walking, the detector rig and its signal model, digging |
-| `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log, `AssetRegistry`, condition and patina |
+| `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |

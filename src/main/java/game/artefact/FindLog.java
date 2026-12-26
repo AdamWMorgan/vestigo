@@ -20,6 +20,8 @@ public final class FindLog {
         private final int depthCm;
         private final boolean tidy;
         private boolean cleaned;
+        private boolean sold;
+        private int soldFor;
 
         /**
          * @param x    where it came out of the ground
@@ -68,6 +70,20 @@ public final class FindLog {
             return cleaned;
         }
 
+        public boolean isSold() {
+            return sold;
+        }
+
+        /** What it fetched, whatever such things may be worth later. */
+        public int soldFor() {
+            return soldFor;
+        }
+
+        /** Only what has been recognised can be sold, and only once. */
+        public boolean isForSale() {
+            return cleaned && !sold;
+        }
+
         /** The true name once cleaned, a hopeful guess before. */
         public String title() {
             return cleaned ? definition.name() : definition.provisionalName();
@@ -92,6 +108,8 @@ public final class FindLog {
     private final List<Entry> entries = new ArrayList<>();
     private final List<Consumer<Entry>> listeners = new ArrayList<>();
     private final List<Consumer<Entry>> cleanListeners = new ArrayList<>();
+    private final List<Runnable> saleListeners = new ArrayList<>();
+    private int purse;
 
     public void onFind(Consumer<Entry> listener) {
         listeners.add(listener);
@@ -101,21 +119,60 @@ public final class FindLog {
         cleanListeners.add(listener);
     }
 
+    public void onSale(Runnable listener) {
+        saleListeners.add(listener);
+    }
+
     public void add(Entry entry) {
         entries.add(entry);
         listeners.forEach(l -> l.accept(entry));
     }
 
     /** Puts back an entry from an earlier visit, without announcing it. */
-    public void restore(Entry entry, boolean cleaned) {
+    public void restore(Entry entry, boolean cleaned, boolean sold, int soldFor) {
         entry.cleaned = cleaned;
+        entry.sold = sold;
+        entry.soldFor = soldFor;
         entries.add(entry);
+    }
+
+    public void restorePurse(int pounds) {
+        purse = pounds;
     }
 
     /** The soil is off: name, era, condition, value and story are known from here on. */
     public void clean(Entry entry) {
         entry.cleaned = true;
         cleanListeners.forEach(l -> l.accept(entry));
+    }
+
+    /**
+     * Turns finds into pocket money. What was learned from them stays: the journal entry, the pin on the
+     * map and the sites they gave away. Anything not for sale is left alone.
+     */
+    public void sell(List<Entry> lot) {
+        boolean any = false;
+        for (Entry entry : lot) {
+            if (entry.isForSale()) {
+                entry.sold = true;
+                entry.soldFor = entry.specimen().value();
+                purse += entry.soldFor;
+                any = true;
+            }
+        }
+        if (any) {
+            saleListeners.forEach(Runnable::run);
+        }
+    }
+
+    /** Pounds in hand. */
+    public int purse() {
+        return purse;
+    }
+
+    /** Scrap that has been cleaned and not yet sold. */
+    public List<Entry> scrap() {
+        return entries.stream().filter(e -> e.isForSale() && e.definition().scrap()).toList();
     }
 
     public List<Entry> entries() {
@@ -143,8 +200,12 @@ public final class FindLog {
         return kinds == 0 ? "" : kinds + (kinds == 1 ? " kind, " : " kinds, ") + eras + (eras == 1 ? " era" : " eras");
     }
 
-    /** Only what has been cleaned can be valued. */
-    public int value() {
-        return entries.stream().filter(Entry::isCleaned).mapToInt(e -> e.specimen().value()).sum();
+    /** What the finds still in hand would fetch. Only what has been cleaned can be valued. */
+    public int unsoldValue() {
+        return worth(entries.stream().filter(Entry::isForSale).toList());
+    }
+
+    public static int worth(List<Entry> lot) {
+        return lot.stream().mapToInt(e -> e.specimen().value()).sum();
     }
 }

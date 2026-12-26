@@ -313,16 +313,7 @@ public final class BenchPanels {
     }
 
     private static void paintButton(Graphics2D g, String label, boolean primary, boolean hot) {
-        RoundRectangle2D shape = new RoundRectangle2D.Float(6, 5, BUTTON_W - 12, BUTTON_H - 14, 22, 22);
-        g.setColor(new Color(40, 24, 10, 60));
-        g.fill(new RoundRectangle2D.Float(7, 9, BUTTON_W - 14, BUTTON_H - 14, 22, 22));
-        Color base = primary ? Style.BRASS : Style.CREAM;
-        g.setColor(hot ? base.brighter() : base);
-        g.fill(shape);
-        g.setStroke(new BasicStroke(hot ? 2.2f : 1.4f));
-        g.setColor(primary ? new Color(0x7D5A20) : Style.BRASS);
-        g.draw(shape);
-        Style.centred(g, label, BUTTON_W / 2f, 37, Style.font(primary ? Font.BOLD : Font.PLAIN, 21), Style.INK);
+        Style.button(g, 6, 5, BUTTON_W - 12, BUTTON_H - 14, label, primary, hot);
     }
 
     private void updateHint(float tpf, String advice) {

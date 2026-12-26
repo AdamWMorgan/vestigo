@@ -19,6 +19,7 @@ import game.ModeState;
 import game.artefact.ArtefactDefinition;
 import game.artefact.AssetRegistry;
 import game.artefact.FindLog;
+import game.artefact.Rarity;
 import game.audio.AudioState;
 import game.world.WorldState;
 
@@ -27,6 +28,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.List;
@@ -37,11 +39,15 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private static final int H = 800;
     private static final int ROW = 46;
     private static final int LIST_TOP = 168;
-    private static final int VISIBLE = 11;
+    private static final int VISIBLE = 10;
     private static final int LIST_X = 48;
     private static final int LIST_W = 530;
     private static final int RIGHT_X = 672;
     private static final int RIGHT_W = 510;
+    private static final Rectangle SCRAP_BUTTON = new Rectangle(LIST_X + LIST_W - 270, 640, 270, 46);
+    private static final Rectangle SELL_BUTTON = new Rectangle(RIGHT_X + RIGHT_W - 200, 716, 200, 46);
+    /** Away from the first button, so a double click never parts with a treasure. */
+    private static final Rectangle CONFIRM_BUTTON = new Rectangle(RIGHT_X, 716, 230, 46);
 
     private final Node node = new Node("Journal");
     private PaintedPanel book;
@@ -52,6 +58,8 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private int selected;
     private int scroll;
     private int seen;
+    /** Asked to sell a treasure, and waiting to hear if that was meant. */
+    private boolean confirming;
     private int width;
     private int height;
     private float scale;
@@ -103,10 +111,40 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private void click(Vector2f cursor) {
         float x = (cursor.x - book.getLocalTranslation().x) / scale;
         float y = H - (cursor.y - book.getLocalTranslation().y) / scale;
+        FindLog.Entry entry = finds.entries().isEmpty() ? null : finds.entries().get(selected);
+        if (confirming) {
+            if (CONFIRM_BUTTON.contains(x, y)) {
+                sell(List.of(entry));
+            } else {
+                confirming = false;
+                paint();
+            }
+            return;
+        }
+        if (SCRAP_BUTTON.contains(x, y) && !finds.scrap().isEmpty()) {
+            sell(finds.scrap());
+            return;
+        }
+        if (entry != null && entry.isForSale() && SELL_BUTTON.contains(x, y)) {
+            if (entry.definition().rarity() == Rarity.TREASURE) {
+                confirming = true;
+                paint();
+            } else {
+                sell(List.of(entry));
+            }
+            return;
+        }
         int row = (int) Math.floor((y - LIST_TOP) / ROW);
         if (x > LIST_X && x < LIST_X + LIST_W && row >= 0 && row < VISIBLE) {
             select(scroll + row);
         }
+    }
+
+    private void sell(List<FindLog.Entry> lot) {
+        confirming = false;
+        finds.sell(lot);
+        getState(AudioState.class).coins();
+        paint();
     }
 
     private void select(int index) {
@@ -115,6 +153,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             return;
         }
         selected = index;
+        confirming = false;
         scroll = Math.max(selected - VISIBLE + 1, Math.min(scroll, selected));
         getState(AudioState.class).page();
         refresh();
@@ -133,6 +172,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         boolean wanted = mode.mode() == ModeState.Mode.JOURNAL;
         if (wanted != open) {
             open = wanted;
+            confirming = false;
             getState(AudioState.class).page();
             if (open) {
                 show();
@@ -222,9 +262,24 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         }
 
         Style.rule(g, LIST_X, LIST_X + LIST_W, 706);
-        Style.text(g, "Estimated value of cleaned finds", LIST_X + 8, 738, Style.font(Font.ITALIC, 20), Style.FADED);
-        Style.right(g, "\u00a3" + String.format("%,d", finds.value()), LIST_X + LIST_W, 740, Style.font(Font.BOLD, 26), Style.INK);
-        Style.right(g, "Click or use the arrow keys to browse   \u00b7   Tab to close", RIGHT_X + RIGHT_W, 740, Style.font(Font.ITALIC, 18), Style.FADED);
+        Font label = Style.font(Font.ITALIC, 20);
+        Font money = Style.font(Font.BOLD, 26);
+        Style.text(g, "Purse", LIST_X + 8, 742, label, Style.FADED);
+        Style.text(g, Style.pounds(finds.purse()), LIST_X + 70, 743, money, Style.INK);
+        String unsold = Style.pounds(finds.unsoldValue());
+        Style.right(g, unsold, LIST_X + LIST_W, 743, money, Style.INK);
+        Style.right(g, "Cleaned finds, still unsold", LIST_X + LIST_W - Style.width(g, unsold, money) - 14, 742, label, Style.FADED);
+        List<FindLog.Entry> scrap = finds.scrap();
+        if (!scrap.isEmpty()) {
+            button(g, SCRAP_BUTTON, "Sell all scrap for " + Style.pounds(FindLog.worth(scrap)), false);
+        }
+        if (!confirming) {
+            Style.text(g, "Arrow keys to browse   \u00b7   Tab to close", RIGHT_X, 745, Style.font(Font.ITALIC, 18), Style.FADED);
+        }
+    }
+
+    private static void button(Graphics2D g, Rectangle at, String text, boolean primary) {
+        Style.button(g, at.x, at.y, at.width, at.height, text, primary, false);
     }
 
     private void paintList(Graphics2D g, List<FindLog.Entry> entries) {
@@ -244,10 +299,14 @@ public final class JournalState extends BaseAppState implements ActionListener, 
             g.setStroke(new BasicStroke(1.2f));
             g.setColor(new Color(60, 40, 20, 110));
             g.draw(new Ellipse2D.Float(LIST_X + 14, y + 11, 16, 16));
-            Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name, entry.isCleaned() ? Style.INK : Style.FADED);
+            Style.text(g, Style.fit(g, entry.title(), name, 292), LIST_X + 44, y + 27, name, entry.isForSale() ? Style.INK : Style.FADED);
             if (entry.isCleaned()) {
                 Style.text(g, d.era().label, LIST_X + 348, y + 26, meta, Style.FADED);
-                Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
+                if (entry.isSold()) {
+                    Style.right(g, "sold", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
+                } else {
+                    Style.stars(g, d.rarity(), LIST_X + 452, y + 20, 13);
+                }
             } else {
                 Style.right(g, "needs cleaning", LIST_X + LIST_W - 14, y + 26, meta, Style.RUST);
             }
@@ -290,7 +349,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private static void foundLine(Graphics2D g, FindLog.Entry entry) {
-        Style.text(g, "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 707, Style.font(Font.ITALIC, 17), Style.FADED);
+        Style.text(g, "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
     }
 
     private void paintStory(Graphics2D g, FindLog.Entry entry) {
@@ -307,9 +366,20 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
         Style.paragraph(g, d.note(), RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
 
-        facts(g, new String[] {"Material", "Reading", "Depth", "Value"},
-                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", Style.pounds(entry.specimen().value())});
+        String price = Style.pounds(entry.isSold() ? entry.soldFor() : entry.specimen().value());
+        facts(g, new String[] {"Material", "Reading", "Depth", entry.isSold() ? "Sold for" : "Value"},
+                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", price});
+        if (confirming) {
+            Style.text(g, "Part with a treasure for good? You keep its story, not the thing itself.", RIGHT_X, 703,
+                    Style.font(Font.ITALIC, 17), Style.RUST);
+            button(g, CONFIRM_BUTTON, "Yes, for " + price, false);
+            button(g, SELL_BUTTON, "Keep it", true);
+            return;
+        }
         foundLine(g, entry);
+        if (entry.isForSale()) {
+            button(g, SELL_BUTTON, "Sell for " + price, true);
+        }
     }
 
     @Override

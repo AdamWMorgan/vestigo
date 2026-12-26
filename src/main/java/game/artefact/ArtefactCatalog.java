@@ -27,6 +27,9 @@ public final class ArtefactCatalog {
     /** Finds that look unlike what the detector hears: a lead rivet in a red pot, a tin-bright ring-pull. */
     private static final Map<String, Surface> LOOKS = Map.of("samian_rivet", Surface.CERAMIC, "ring_pull", Surface.ALUMINIUM);
 
+    /** Nobody's treasure, but the scrap dealer takes it. */
+    private static final Set<String> SCRAP = Set.of("fence_nail", "tractor_pin", "ring_pull");
+
     private final List<ArtefactDefinition> all = new ArrayList<>();
 
     public ArtefactCatalog() {
@@ -124,13 +127,13 @@ public final class ArtefactCatalog {
         add("horseshoe", "Worn Horseshoe", "Big Curved Iron?", "curved bar", 520, Era.MODERN, IRON, 24, COMMON, 5,
                 "Cast by a plough horse not so long ago. Hang it points-up, so the luck stays in.",
                 "horseshoe", 0.15f, BOUNDARY, MEADOW);
-        add("fence_nail", "Fencing Nail", "Rusty Nail?", "spike", 9, Era.MODERN, IRON, 9, COMMON, 0,
+        add("fence_nail", "Fencing Nail", "Rusty Nail?", "spike", 9, Era.MODERN, IRON, 9, COMMON, 1,
                 "Straight off the fence. Every detectorist has a jar of these in the shed.",
                 "iron_nail", 0.06f, BOUNDARY, MEADOW);
-        add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 190, Era.MODERN, IRON, 18, COMMON, 0,
+        add("tractor_pin", "Tractor Linchpin", "Chunky Iron Bolt?", "bolt", 190, Era.MODERN, IRON, 18, COMMON, 4,
                 "Some farmer spent a whole afternoon looking for this.",
                 "linchpin", 0.10f, BOUNDARY, MEADOW);
-        add("ring_pull", "Ring-pull", "Shiny Little Loop?", "loop", 1, Era.MODERN, BRONZE, 48, COMMON, 0,
+        add("ring_pull", "Ring-pull", "Shiny Little Loop?", "loop", 1, Era.MODERN, BRONZE, 48, COMMON, 2,
                 "Aluminium, vintage 1978. Somebody had a nice picnic.",
                 "ringpull", 0.035f, BOUNDARY, FORD, MEADOW);
         add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", "disc", 9, Era.MODERN, BRONZE, 78, COMMON, 4,
@@ -141,8 +144,8 @@ public final class ArtefactCatalog {
     private void add(String id, String name, String provisional, String shape, int grams, Era era, MaterialClass material, int vdi,
                      Rarity rarity, int value, String note, String meshKey, float size, FindSpot... spots) {
         Surface surface = LOOKS.getOrDefault(id, Surface.valueOf(material.name()));
-        all.add(new ArtefactDefinition(id, name, provisional, shape, grams, era, material, surface, vdi, rarity, value, note,
-                meshKey, size, Set.of(spots)));
+        all.add(new ArtefactDefinition(id, name, provisional, shape, grams, era, material, surface, vdi, rarity, value,
+                SCRAP.contains(id), note, meshKey, size, Set.of(spots)));
     }
 
     public List<ArtefactDefinition> all() {

@@ -42,6 +42,7 @@ public final class AudioState extends BaseAppState {
     private static final float BRUSHING = 0.42f;
     private static final float CRUMBLE = 0.32f;
     private static final float CHIMES = 0.62f;
+    private static final float COINS = 0.45f;
 
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
@@ -55,6 +56,7 @@ public final class AudioState extends BaseAppState {
     private AudioNode grandChime;
     private AudioNode page;
     private AudioNode knock;
+    private AudioNode coins;
     private AudioNode breeze;
     private AudioNode stream;
     private boolean audible;
@@ -80,6 +82,7 @@ public final class AudioState extends BaseAppState {
         grandChime = node("treasure", synth.discovery(true));
         page = node("page", synth.pageTurn());
         knock = node("knock", synth.knock());
+        coins = node("coins", synth.coins());
         breeze = loop("breeze", synth.breeze());
         stream = loop("stream", synth.stream());
         for (Surface surface : Surface.values()) {
@@ -219,6 +222,12 @@ public final class AudioState extends BaseAppState {
     public void page() {
         if (audible) {
             shot(page, 0.8f, 0.94f + 0.12f * FastMath.nextRandomFloat());
+        }
+    }
+
+    public void coins() {
+        if (audible) {
+            shot(coins, COINS, 0.95f + 0.10f * FastMath.nextRandomFloat());
         }
     }
 

@@ -160,6 +160,23 @@ final class SoundSynth {
         return finish(soften(out), 0.45f);
     }
 
+    /** Three small coins dropped into a palm. */
+    float[] coins() {
+        float[] out = seconds(0.62);
+        double[] at = {0, 0.075, 0.17};
+        double[] hz = {2310, 2790, 2520};
+        for (int c = 0; c < 3; c++) {
+            for (int i = (int) (at[c] * RATE); i < out.length; i++) {
+                double t = i / (double) RATE - at[c];
+                out[i] += (float) (Math.min(1, t / 0.002) * (1 - 0.18 * c)
+                        * (Math.sin(TAU * hz[c] * t) * Math.exp(-t / 0.085)
+                        + 0.55 * Math.sin(TAU * hz[c] * 1.53 * t) * Math.exp(-t / 0.045)
+                        + 0.30 * Math.sin(TAU * hz[c] * 0.52 * t) * Math.exp(-t / 0.030)));
+            }
+        }
+        return finish(soften(out), 0.5f);
+    }
+
     /** Meadow turf: mostly a low, cushioned thud, with a breath of grass around it. */
     float[] turfStep(int variant) {
         float[] out = seconds(0.28);

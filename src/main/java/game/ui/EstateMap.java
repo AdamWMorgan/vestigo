@@ -125,7 +125,7 @@ final class EstateMap {
         }
         for (FindLog.Entry e : entries) {
             if (e.isCleaned()) {
-                pin(g, mapX(e.x()), mapY(e.z()), e.definition().material());
+                pin(g, mapX(e.x()), mapY(e.z()), e.definition().material(), e.isSold());
             }
         }
         for (Anomaly place : valley.zones().all()) {
@@ -446,7 +446,8 @@ final class EstateMap {
                 Style.font(Font.ITALIC, 21), SEPIA);
     }
 
-    private static void pin(Graphics2D g, float x, float y, MaterialClass metal) {
+    /** @param hollow a find that has been sold: only its place is left */
+    private static void pin(Graphics2D g, float x, float y, MaterialClass metal, boolean hollow) {
         g.setColor(new Color(50, 30, 12, 70));
         g.fill(new Ellipse2D.Float(x - 2, y - 2, 9, 4));
         g.setStroke(new BasicStroke(1.7f));
@@ -457,6 +458,11 @@ final class EstateMap {
         g.setStroke(new BasicStroke(1.2f));
         g.setColor(Style.INK);
         g.draw(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
+        if (hollow) {
+            g.setColor(Style.CREAM);
+            g.fill(new Ellipse2D.Float(x - 3, y - 17.5f, 6, 6));
+            return;
+        }
         g.setColor(new Color(255, 250, 235, 170));
         g.fill(new Ellipse2D.Float(x - 3, y - 18, 3.5f, 3.5f));
     }
@@ -510,8 +516,13 @@ final class EstateMap {
         you(g, SIDE_X + 16, y - 5, 0);
         Style.text(g, "You", SIDE_X + 42, y, f, Style.INK);
         y += 40;
-        pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE);
+        pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE, false);
         Style.text(g, "A find you cleaned", SIDE_X + 42, y, f, Style.INK);
+        if (entries.stream().anyMatch(FindLog.Entry::isSold)) {
+            y += 40;
+            pin(g, SIDE_X + 16, y + 4, MaterialClass.BRONZE, true);
+            Style.text(g, "One you have sold", SIDE_X + 42, y, f, Style.INK);
+        }
         if (testing) {
             y += 40;
             arrow(g, SIDE_X + 16, y + 3, MaterialClass.BRONZE);

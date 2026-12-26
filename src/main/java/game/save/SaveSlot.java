@@ -87,8 +87,15 @@ public final class SaveSlot {
             throw new JsonParseException("it has no version");
         }
         int version = json.get("version").getAsInt();
-        if (version != SaveGame.VERSION) {
-            throw new JsonParseException("it is version " + version + ", and this game reads version " + SaveGame.VERSION);
+        if (version == 1) { // from before anything could be sold
+            json.addProperty("version", SaveGame.VERSION);
+            json.addProperty("purse", 0);
+            json.getAsJsonArray("finds").forEach(f -> {
+                f.getAsJsonObject().addProperty("sold", false);
+                f.getAsJsonObject().addProperty("soldFor", 0);
+            });
+        } else if (version != SaveGame.VERSION) {
+            throw new JsonParseException("it is version " + version + ", and this game reads up to version " + SaveGame.VERSION);
         }
         whole(json, SaveGame.class, "the save");
         whole(json.get("player"), SaveGame.Player.class, "the player");
@@ -96,6 +103,9 @@ public final class SaveSlot {
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
 
         SaveGame game = GSON.fromJson(json, SaveGame.class);
+        if (game.purse < 0) {
+            throw new JsonParseException("the purse holds less than nothing: " + game.purse);
+        }
         sound(game.player.x, game.player.z, game.player.yaw, game.player.pitch);
         game.finds.forEach(f -> sound(f.x, f.z));
         for (SaveGame.Hole h : game.holes) {

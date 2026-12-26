@@ -147,7 +147,21 @@ public final class Style {
     }
 
     static String pounds(int value) {
-        return value == 0 ? "Sentimental" : "\u00a3" + String.format("%,d", value);
+        return "\u00a3" + String.format("%,d", value);
+    }
+
+    /** A raised paper button, brass for the one most people want. */
+    static void button(Graphics2D g, float x, float y, float w, float h, String label, boolean primary, boolean hot) {
+        RoundRectangle2D shape = new RoundRectangle2D.Float(x, y, w, h, 22, 22);
+        g.setColor(new Color(40, 24, 10, 60));
+        g.fill(new RoundRectangle2D.Float(x + 1, y + 4, w - 2, h, 22, 22));
+        Color base = primary ? BRASS : CREAM;
+        g.setColor(hot ? base.brighter() : base);
+        g.fill(shape);
+        g.setStroke(new BasicStroke(hot ? 2.2f : 1.4f));
+        g.setColor(primary ? new Color(0x7D5A20) : BRASS);
+        g.draw(shape);
+        centred(g, label, x + w / 2, y + h / 2 + 8, font(primary ? Font.BOLD : Font.PLAIN, 21), INK);
     }
 
     /** One line of advice on a soft dark ribbon, centred in a panel 62 units high. */

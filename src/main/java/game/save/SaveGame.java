@@ -5,11 +5,13 @@ import java.util.List;
 
 /** What the save file holds, field for field. Every field must be present for a file to count as whole. */
 public final class SaveGame {
-    static final int VERSION = 1;
+    /** 2 added the purse and what was sold. */
+    static final int VERSION = 2;
 
     int version = VERSION;
     long seed;
     long season;
+    int purse;
     Player player = new Player();
     List<Find> finds = new ArrayList<>();
     List<Hole> holes = new ArrayList<>();
@@ -32,6 +34,8 @@ public final class SaveGame {
         int depthCm;
         boolean tidy;
         boolean cleaned;
+        boolean sold;
+        int soldFor;
     }
 
     static final class Hole {

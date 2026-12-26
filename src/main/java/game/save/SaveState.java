@@ -20,7 +20,7 @@ import java.util.logging.Logger;
 
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
- * after each find, each cleaning, each refill, and when the game closes. Attached last, once
+ * after each find, each cleaning, each refill, each sale, and when the game closes. Attached last, once
  * everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
@@ -53,6 +53,7 @@ public final class SaveState extends BaseAppState {
         }
         session.finds().onFind(e -> save());
         session.finds().onClean(e -> save());
+        session.finds().onSale(this::save);
         excavations.onRefill(this::save);
     }
 
@@ -69,7 +70,7 @@ public final class SaveState extends BaseAppState {
                 strangers.add(f);
                 continue;
             }
-            session.finds().restore(entry, f.cleaned);
+            session.finds().restore(entry, f.cleaned, f.sold, f.soldFor);
             BuriedArtefact buried = stillBuried(f.id, f.x, f.z);
             if (buried != null) {
                 buried.markRecovered();
@@ -77,6 +78,7 @@ public final class SaveState extends BaseAppState {
                 moved++;
             }
         }
+        session.finds().restorePurse(saved.purse);
         for (SaveGame.Hole h : saved.holes) {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
@@ -111,6 +113,7 @@ public final class SaveState extends BaseAppState {
         SaveGame game = new SaveGame();
         game.seed = session.seed();
         game.season = session.season();
+        game.purse = session.finds().purse();
         game.player.x = player.feet().x;
         game.player.z = player.feet().z;
         game.player.yaw = player.yaw();
@@ -126,6 +129,8 @@ public final class SaveState extends BaseAppState {
             f.depthCm = e.depthCm();
             f.tidy = e.tidy();
             f.cleaned = e.isCleaned();
+            f.sold = e.isSold();
+            f.soldFor = e.soldFor();
             game.finds.add(f);
         }
         game.finds.addAll(strangers);
