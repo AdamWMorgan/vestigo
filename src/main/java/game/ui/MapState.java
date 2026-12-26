@@ -202,7 +202,8 @@ public final class MapState extends BaseAppState implements ActionListener {
         arrowsShown = showsBuried();
         PlayerState player = getState(PlayerState.class);
         EstateMap.Enquiry enquiry = enquiry();
-        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, enquiry, session.trenches().all(), session.finds().entries(), buried(),
+        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, enquiry, session.trenches().all(), session.finds().discoveries(),
+                session.finds().entries(), buried(),
                 getState(FindArrows.class) != null, player.feet(), player.yaw()));
         sheet.at((width - sheet.pixelWidth()) / 2f, (height - sheet.pixelHeight()) / 2f, 10);
     }
@@ -219,6 +220,14 @@ public final class MapState extends BaseAppState implements ActionListener {
                 title = e.definition().name();
                 detail = e.specimen().condition().label + "  \u00b7  " + e.definition().era().label
                         + (e.isSold() ? "  \u00b7  Sold for " + Style.pounds(e.soldFor()) : "");
+            }
+        }
+        for (FindLog.Discovery d : session.finds().discoveries()) {
+            float away = at.distance(new Vector2f(EstateMap.markX(d), EstateMap.markY(d)));
+            if (away < nearest) {
+                nearest = away;
+                title = d.feature().label;
+                detail = "Uncovered in your trench, and left in the ground";
             }
         }
         for (BuriedArtefact b : buried()) {

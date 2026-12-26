@@ -31,7 +31,7 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for and each layer you finish, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for, each layer you finish and each thing you uncover in one, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
@@ -98,6 +98,13 @@ The estate map helps you piece them together. The aerial survey shows every bump
 
 On the aerial survey, click a smudge to see what a trench there would cost, then pay and confirm. Each place has room for one trench, always in the same spot, and pegs and string mark it in the meadow. Stand at the edge and dig down through topsoil, a medieval layer and a Roman layer. The deeper the layer, the older its finds. They go into your satchel for cleaning like any others.
 
+Some things turn up nowhere else:
+
+- **Broken pots.** Pottery is silent to the detector, so only a trench can find it. A layer may hold several sherds of one pot. Finish the layer, clean every piece you found there, and the mended pot gets a page of its own in the journal. Sherds can be sold like any find, and the pot's page stays.
+- **Things left in place.** The Roman layer may hide a mosaic, a hearth, a kiln or the foot of a wall. What is likely depends on the kind of place, and some trenches hold only clay. Uncovering one adds a drawing to your journal and a mark on the map. It stays in the ground and can't be sold.
+
+The journal shows which layer each trench find came from, on a small drawing of the trench's side. The deeper it lay, the older it is.
+
 Anything already buried under a trench comes up in the layer of its own age, so the detector stays quiet there. Open holes right beside a new trench are filled in for you.
 
 ## Tuning
@@ -110,6 +117,10 @@ Anything already buried under a trench comes up in the layer of its own age, so 
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
 | What a trench costs, and how many finds lie in each layer | `PRICE`, `FEWEST` and `MOST` in `game.trench.Trenches` |
+| How often layers hold a broken pot, and how many sherds | `POTTERY_CHANCE`, `FEWEST_SHERDS` and `MOST_SHERDS` in `game.trench.Trenches` |
+| What may lie at the bottom of each kind of place | `LIKELY` in `game.trench.Trenches` |
+| The pots, and what a sherd is worth | The `pot` entries in `game.artefact.ArtefactCatalog` |
+| Size, height and story of a mosaic, hearth, kiln or wall | `game.artefact.Feature` |
 | Trowelling pace | `TROWEL_RADIUS`, `TROWEL_STRENGTH` and `CLEAR_ENOUGH` in `game.trench.TrenchState` |
 | Which eras belong to each layer | `game.trench.Layer` |
 | Soil colours and how deep each layer goes | `STRATA` and `LAYER_DEPTH` in `game.world.TrenchWorks` |
@@ -132,11 +143,11 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game` | Entry point, start-up order, pause, journal, map and trench modes, the current session, testing arrows |
 | `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSites` (where each trench goes), `TrenchWorks` (its pegs, walls and soil) |
 | `game.player` | Walking, the detector rig and its signal model, digging |
-| `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina |
+| `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
-| `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out), `Layer`, and `TrenchState` (the digging view) |
+| `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out, what stays, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
-| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), bench and trench panels |
+| `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), bench and trench panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

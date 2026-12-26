@@ -20,11 +20,13 @@ import com.jme3.scene.Geometry;
 import game.GameSession;
 import game.ModeState;
 import game.artefact.FindLog;
+import game.artefact.Rarity;
 import game.audio.AudioState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
 import game.ui.BenchPanels;
+import game.ui.HudState;
 import game.world.DirtSpray;
 import game.world.Workbench;
 import game.world.WorldState;
@@ -420,8 +422,13 @@ public final class BenchState extends BaseAppState implements ActionListener, An
         presenting = true;
         sinceFinish = 0;
         held.remove(BRUSH);
+        int pots = session.trenches().pots().size();
         session.finds().clean(job.entry);
-        audio.reveal(job.entry.definition().rarity());
+        boolean mended = session.trenches().pots().size() > pots;
+        audio.reveal(mended ? Rarity.RARE : job.entry.definition().rarity());
+        if (mended) {
+            getState(HudState.class).hint("Those broken edges fit together. There is a pot in your journal");
+        }
     }
 
     /** The brush follows the cursor over the find and otherwise lies in its corner. */

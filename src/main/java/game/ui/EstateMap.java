@@ -101,6 +101,15 @@ final class EstateMap {
         return TOP + (z - NORTH) * U;
     }
 
+    static float markX(FindLog.Discovery d) {
+        return mapX(d.x()) + 26;
+    }
+
+    /** Beside its trench, clear of the pins standing in it. */
+    static float markY(FindLog.Discovery d) {
+        return mapY(d.z()) + 12;
+    }
+
     /** How sure we are of a place, from 0 (never heard of it) to 1 (it has a name). */
     static float certainty(Anomaly place, List<FindLog.Entry> entries) {
         long telling = entries.stream().filter(e -> e.isCleaned() && tells(e, place)).count();
@@ -120,7 +129,7 @@ final class EstateMap {
      * @param enquiry what is picked out on the survey, or null
      * @param buried  what to give away while testing; empty in a real game
      */
-    void paint(Graphics2D g, boolean surveyed, Enquiry enquiry, List<Trench> trenches, List<FindLog.Entry> entries,
+    void paint(Graphics2D g, boolean surveyed, Enquiry enquiry, List<Trench> trenches, List<FindLog.Discovery> discoveries, List<FindLog.Entry> entries,
                List<BuriedArtefact> buried, boolean testing, Vector3f feet, float yaw) {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
@@ -145,6 +154,9 @@ final class EstateMap {
         }
         for (Trench t : trenches) {
             trench(g, t);
+        }
+        for (FindLog.Discovery d : discoveries) {
+            FeatureSketch.mark(g, d.feature(), markX(d), markY(d));
         }
         if (enquiry != null && enquiry.site != null) {
             pickedOut(g, enquiry);

@@ -34,6 +34,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
@@ -62,6 +63,8 @@ public final class AssetRegistry {
     private final ModelFitter fitter;
     private final ProceduralModels standIns;
     private final Map<Look, Node> prototypes = new HashMap<>();
+    /** Pots mended from particular pieces, built when first looked at. */
+    private final Map<String, Node> mended = new HashMap<>();
     private final Map<String, Mesh> coats = new HashMap<>();
     private final Geometry clod;
 
@@ -79,13 +82,32 @@ public final class AssetRegistry {
         for (ArtefactDefinition d : catalog.all()) {
             wanted.computeIfAbsent(d.meshKey(), k -> EnumSet.noneOf(Surface.class)).add(d.surface());
         }
+        Map<String, Supplier<Spatial>> others = new HashMap<>();
+        for (Vessel v : catalog.vessels()) {
+            wanted.put(v.id(), EnumSet.of(v.surface()));
+            others.put(v.id(), () -> null); // depends on which pieces turned up: see reassembled()
+            for (int i = 0; i < Vessel.PIECES; i++) {
+                int piece = i;
+                wanted.put(v.sherdKey(i), EnumSet.of(v.surface()));
+                others.put(v.sherdKey(i), () -> standIns.sherd(v, piece));
+            }
+        }
+        for (Feature f : Feature.values()) {
+            wanted.put(f.meshKey, EnumSet.of(Surface.MASONRY));
+            others.put(f.meshKey, () -> standIns.feature(f));
+        }
         Set<String> files = modelFiles();
         List<String> imported = new ArrayList<>();
         wanted.forEach((key, surfaces) -> {
             if (importModel(key, surfaces, files)) {
                 imported.add(key);
-            } else {
-                surfaces.forEach(s -> prototypes.put(new Look(key, s), fitter.fit(key, standIns.build(key, s), s, false)));
+                return;
+            }
+            for (Surface s : surfaces) {
+                Spatial standIn = others.containsKey(key) ? others.get(key).get() : standIns.build(key, s);
+                if (standIn != null) {
+                    prototypes.put(new Look(key, s), fitter.fit(key, standIn, s, false));
+                }
             }
         });
         LOG.info(() -> "Artefact models: " + imported.size() + " loaded from assets/models"
@@ -111,6 +133,30 @@ public final class AssetRegistry {
         holder.attachChild(copy);
         holder.setLocalScale(size);
         holder.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
+        return holder;
+    }
+
+    /** A pot put back together from the given pieces of it, longest side 1. */
+    public Spatial reassembled(Vessel vessel, List<Specimen> sherds) {
+        Node whole = prototypes.get(new Look(vessel.id(), vessel.surface()));
+        if (whole == null) {
+            Set<Integer> pieces = new TreeSet<>();
+            sherds.forEach(s -> pieces.add(Integer.parseInt(s.definition().id().substring(vessel.id().length() + 1))));
+            whole = mended.computeIfAbsent(vessel.id() + pieces, k -> fitter.fit(k, standIns.mended(vessel, pieces), vessel.surface(), false));
+        }
+        Spatial copy = whole.clone();
+        ModelFitter.weather(copy, sherds.get(0));
+        Node holder = new Node(vessel.id());
+        holder.attachChild(copy);
+        return holder;
+    }
+
+    /** Something that stays in the ground, true to size and centred on its own middle. */
+    public Spatial feature(Feature feature) {
+        Node holder = new Node(feature.meshKey);
+        holder.attachChild(prototypes.get(new Look(feature.meshKey, Surface.MASONRY)).clone());
+        holder.setLocalScale(2 * feature.halfX);
+        holder.setShadowMode(RenderQueue.ShadowMode.Receive); // so low that casting would only speckle it
         return holder;
     }
 

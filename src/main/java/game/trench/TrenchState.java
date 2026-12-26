@@ -19,6 +19,8 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import game.GameSession;
 import game.ModeState;
+import game.artefact.Feature;
+import game.artefact.Rarity;
 import game.audio.AudioState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
@@ -43,6 +45,9 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     private static final float LEAN_SECONDS = 0.9f;
     private static final float REACH = 3.2f;
     private static final float FOV = 58;
+    /** Share of something at the bottom that must show before it is recognised. */
+    private static final float PLAIN_TO_SEE = 0.72f;
+    private static final float NEWS_SECONDS = 9;
 
     private static final String USE = "trench.use";
     private static final String DIG = "trench.dig";
@@ -72,6 +77,9 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     private boolean clearing;
     private float scrapeLevel;
     private float crumbDebt;
+    /** Something worth saying instead of the usual advice, for a while. */
+    private String news = "";
+    private float newsLeft;
 
     @Override
     protected void initialize(Application app) {
@@ -96,7 +104,16 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         TrenchWorks w = world.peg(t.site());
         works.put(t, w);
         if (t.isBegun()) {
-            w.open(t.layers());
+            open(t, w);
+        }
+    }
+
+    private void open(Trench t, TrenchWorks w) {
+        w.open(t.layers());
+        Trenches.Fixture fixture = session.trenches().fixture(t);
+        if (fixture != null) {
+            Feature f = fixture.feature();
+            w.plant(session.registry().feature(f), fixture.at(), fixture.turn(), f.halfX, f.halfZ, f.rise);
         }
     }
 
@@ -164,7 +181,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
 
         TrenchWorks here = works.get(trench);
         if (leaning && lean > 0.6f && !trench.isBegun()) {
-            here.open(0);
+            open(trench, here);
             here.burst();
             audio.dig(1);
             session.trenches().begin(trench);
@@ -172,6 +189,7 @@ public final class TrenchState extends BaseAppState implements ActionListener {
         if (clearing) {
             bare(here, dt);
         }
+        newsLeft = leaning ? newsLeft - dt : 0;
         dig(here, dt);
         panels.update(tpf, eased, getApplication().getInputManager().getCursorPosition(),
                 here.layer() < TrenchWorks.LAYERS ? Layer.values()[here.layer()] : null, here.isOpen() ? here.cleared() : 0, advice(here));
@@ -204,9 +222,31 @@ public final class TrenchState extends BaseAppState implements ActionListener {
             digging = false;
             // Settled before the last crumbs have fallen, so leaving now loses nothing.
             session.trenches().waiting(trench).forEach(l -> lift(here, l));
+            if (here.layer() == TrenchWorks.LAYERS - 1) {
+                uncover();
+            }
+            int pots = session.trenches().pots().size();
             session.trenches().finishLayer(trench);
             audio.crumble();
+            if (session.trenches().pots().size() > pots) {
+                tell("The broken edges fit! There is a pot in your journal");
+            }
+        } else if (ready && here.bared() >= PLAIN_TO_SEE) {
+            uncover();
         }
+    }
+
+    private void uncover() {
+        if (session.trenches().uncover(trench)) {
+            audio.reveal(Rarity.TREASURE);
+            tell("You have uncovered " + session.trenches().fixture(trench).feature().phrase
+                    + ". It stays where it lies, and has a page in your journal");
+        }
+    }
+
+    private void tell(String line) {
+        news = line;
+        newsLeft = NEWS_SECONDS;
     }
 
     /** Scrapes along the cursor's path since last frame, so quick strokes leave no gaps. */
@@ -308,6 +348,9 @@ public final class TrenchState extends BaseAppState implements ActionListener {
     }
 
     private String advice(TrenchWorks here) {
+        if (newsLeft > 0) {
+            return news;
+        }
         if (here.layer() >= TrenchWorks.LAYERS) {
             return "Clean yellow clay. Nobody has ever set foot below this";
         }

@@ -20,6 +20,7 @@ public final class FindLog {
         private final int depthCm;
         private final boolean tidy;
         private final String trench;
+        private final String layer;
         private boolean cleaned;
         private boolean sold;
         private int soldFor;
@@ -30,11 +31,14 @@ public final class FindLog {
          * @param tidy marks a neat, well-pinpointed recovery
          */
         public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy) {
-            this(specimen, spot, x, z, depthCm, tidy, "");
+            this(specimen, spot, x, z, depthCm, tidy, "", "");
         }
 
-        /** @param trench the anomaly whose trench held it, or empty for anything the season itself had buried */
-        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench) {
+        /**
+         * @param trench the anomaly whose trench held it, or empty for anything the season itself had buried
+         * @param layer  name of the trench layer it lay in, or empty if it was dug up on its own
+         */
+        public Entry(Specimen specimen, FindSpot spot, float x, float z, int depthCm, boolean tidy, String trench, String layer) {
             this.specimen = specimen;
             this.definition = specimen.definition();
             this.spot = spot;
@@ -43,6 +47,7 @@ public final class FindLog {
             this.depthCm = depthCm;
             this.tidy = tidy;
             this.trench = trench;
+            this.layer = layer;
         }
 
         public Specimen specimen() {
@@ -69,9 +74,8 @@ public final class FindLog {
             return trench;
         }
 
-        /** e.g. "in a trench beside the old field wall". */
-        public String whereabouts() {
-            return (trench.isEmpty() ? "" : "in a trench ") + spot.label;
+        public String layer() {
+            return layer;
         }
 
         public int depthCm() {
@@ -121,7 +125,19 @@ public final class FindLog {
         }
     }
 
+    /**
+     * Something uncovered in a trench and left where it lies. It is known at once, and never for sale.
+     *
+     * @param trench the anomaly whose trench it lies in
+     * @param yaw    which way its long side runs
+     * @param after  how many finds had been made before it, which gives it its place in the journal
+     */
+    public record Discovery(Feature feature, String trench, FindSpot spot, float x, float z, float yaw, int depthCm, int after) {
+    }
+
     private final List<Entry> entries = new ArrayList<>();
+    private final List<Discovery> discoveries = new ArrayList<>();
+    private final List<Runnable> discoveryListeners = new ArrayList<>();
     private final List<Consumer<Entry>> listeners = new ArrayList<>();
     private final List<Consumer<Entry>> cleanListeners = new ArrayList<>();
     private final List<Runnable> saleListeners = new ArrayList<>();
@@ -150,6 +166,24 @@ public final class FindLog {
         entry.sold = sold;
         entry.soldFor = soldFor;
         entries.add(entry);
+    }
+
+    public void onDiscovery(Runnable listener) {
+        discoveryListeners.add(listener);
+    }
+
+    public void discover(Discovery discovery) {
+        discoveries.add(discovery);
+        discoveryListeners.forEach(Runnable::run);
+    }
+
+    /** Puts back a discovery from an earlier visit, without announcing it. */
+    public void restore(Discovery discovery) {
+        discoveries.add(discovery);
+    }
+
+    public List<Discovery> discoveries() {
+        return Collections.unmodifiableList(discoveries);
     }
 
     public void restorePurse(int pounds) {
@@ -209,9 +243,10 @@ public final class FindLog {
         return entries.stream().filter(e -> !e.cleaned).toList();
     }
 
-    /** Different things identified so far. How many more there might be is never said. */
+    /** Different things identified so far; pieces of one sort of pot are one thing. How many more there might be is never said. */
     public int kinds() {
-        return (int) entries.stream().filter(Entry::isCleaned).map(e -> e.definition().id()).distinct().count();
+        return (int) entries.stream().filter(Entry::isCleaned).map(Entry::definition)
+                .map(d -> d.vessel().isEmpty() ? d.id() : d.vessel()).distinct().count();
     }
 
     public int eras() {

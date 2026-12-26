@@ -1,9 +1,11 @@
 package game.world;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.bounding.BoundingBox;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -11,6 +13,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.util.BufferUtils;
 
@@ -56,6 +59,12 @@ public final class TrenchWorks {
     private final ByteBuffer colours = BufferUtils.createByteBuffer(turf.length * 4);
     private Mesh floor;
     private int layer;
+    /** What stands on the clay, if anything: its middle, turn, half sizes and height. */
+    private Vector2f bedAt;
+    private float bedTurn;
+    private float bedX;
+    private float bedZ;
+    private float bedRise;
 
     TrenchWorks(AssetManager assets, Heightfield ground, DigMap digs, Excavations excavations, TrenchSite site) {
         this.assets = assets;
@@ -224,6 +233,76 @@ public final class TrenchWorks {
         attach("Floor", floor, earth, RenderQueue.ShadowMode.Receive);
     }
 
+    /**
+     * Sets something on the clay, to come to light as the last layer goes.
+     *
+     * @param model true to size and centred on its own middle
+     * @param rise  how far it stands above the clay
+     */
+    public void plant(Spatial model, Vector2f at, float turn, float halfX, float halfZ, float rise) {
+        bedAt = at;
+        bedTurn = turn;
+        bedX = halfX;
+        bedZ = halfZ;
+        bedRise = rise;
+        Vector2f middle = site.toWorld(at.x, at.y);
+        Vector2f east = site.toWorld(at.x + 0.5f, at.y);
+        Vector2f south = site.toWorld(at.x, at.y + 0.5f);
+        Vector3f along = new Vector3f(east.x - middle.x, clay(at.x + 0.5f, at.y) - clay(at.x, at.y), east.y - middle.y);
+        Vector3f across = new Vector3f(south.x - middle.x, clay(at.x, at.y + 0.5f) - clay(at.x, at.y), south.y - middle.y);
+        Vector3f up = across.cross(along).normalizeLocal();
+        Vector3f axis = Vector3f.UNIT_Y.cross(up);
+        Quaternion lie = new Quaternion();
+        if (axis.length() > 1e-4f) { // builders level things, but the ground has crept since
+            lie.fromAngleAxis(FastMath.acos(Math.min(1, up.y)), axis);
+        }
+        model.updateGeometricState();
+        float half = ((BoundingBox) model.getWorldBound()).getYExtent();
+        model.setLocalRotation(lie.mult(Shapes.yaw(site.yaw() + turn)));
+        model.setLocalTranslation(new Vector3f(middle.x, clay(at.x, at.y), middle.y).addLocal(up.mult(rise - half)));
+        node.attachChild(model);
+    }
+
+    private float clay(float along, float across) {
+        int k = nearest(along, across);
+        return top(LAYERS, turf[k], level[k]);
+    }
+
+    /** Whether something stands on the clay at this spot. */
+    private boolean onBed(float along, float across) {
+        if (bedAt == null) {
+            return false;
+        }
+        float dx = along - bedAt.x;
+        float dz = across - bedAt.y;
+        float c = FastMath.cos(bedTurn);
+        float s = FastMath.sin(bedTurn);
+        return Math.abs(dx * c - dz * s) < bedX && Math.abs(dx * s + dz * c) < bedZ;
+    }
+
+    /** Share of whatever stands on the clay that has come to light, 0 to 1. */
+    public float bared() {
+        if (bedAt == null || layer < LAYERS - 1) {
+            return 0;
+        }
+        int over = 0;
+        int bare = 0;
+        for (int j = 0, k = 0; j <= NZ; j++) {
+            for (int i = 0; i <= NX; i++, k++) {
+                if (onBed(along(i), across(j))) {
+                    over++;
+                    bare += layer >= LAYERS || soil[k] < THIN ? 1 : 0;
+                }
+            }
+        }
+        return bare / (float) Math.max(1, over);
+    }
+
+    /** Colour of one layer's soil, or of the clay below them all. */
+    public static Tint soil(int which) {
+        return STRATA[which];
+    }
+
     /** The four cut sides, each layer showing as a band of its own colour. */
     private Mesh sections() {
         MeshBuilder mb = new MeshBuilder();
@@ -266,11 +345,16 @@ public final class TrenchWorks {
     private void side(MeshBuilder mb, float ax, float az, float bx, float bz, float inX, float inZ) {
         int columns = Math.round((Math.abs(bx - ax) + Math.abs(bz - az)) / 0.10f);
         int rows = 18;
-        float depth = LAYERS * LAYER_DEPTH + 0.08f;
         int[][] v = new int[columns + 1][rows + 1];
         Vector3f inward = new Vector3f(site.toWorld(inX, inZ).x - site.x(), 0, site.toWorld(inX, inZ).y - site.z());
         for (int c = 0; c <= columns; c++) {
             float t = c / (float) columns;
+            // Where the turf stands above the even slope of the clay, the cut has further to go.
+            float ex = Noise.lerp(ax, bx, t);
+            float ez = Noise.lerp(az, bz, t);
+            Vector2f edge = site.toWorld(ex, ez);
+            float brink = ground.height(edge.x, edge.y);
+            float depth = Math.max(LAYERS * LAYER_DEPTH, brink - top(LAYERS, brink, level(ex, ez))) + 0.08f;
             // The lip tucks under the turf outside, and corners stretch to meet the next side.
             for (int r = 0; r <= rows; r++) {
                 float out = r == 0 ? 0.18f : r == 1 ? 0.06f : 0;
@@ -378,7 +462,8 @@ public final class TrenchWorks {
     /** The surface at this spot in the trench's own coordinates. */
     public Vector3f surface(Vector2f at) {
         Vector2f p = site.toWorld(at.x, at.y);
-        return new Vector3f(p.x, height(nearest(at.x, at.y)), p.y);
+        float y = height(nearest(at.x, at.y));
+        return new Vector3f(p.x, layer >= LAYERS - 1 && onBed(at.x, at.y) ? Math.max(y, clay(at.x, at.y) + bedRise) : y, p.y);
     }
 
     /** Scrapes soil away around a spot. @return how much came loose, roughly 0 to 1 */

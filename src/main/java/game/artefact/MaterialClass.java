@@ -6,7 +6,9 @@ public enum MaterialClass {
     LEAD("Lead", "lead", Voice.MID, 0x8C8F98),
     BRONZE("Copper alloy", "bronze", Voice.MID, 0xC28A3E),
     SILVER("Silver", "silver", Voice.HIGH, 0xC9D2DA),
-    GOLD("Gold", "gold", Voice.HIGH, 0xF0C24A);
+    GOLD("Gold", "gold", Voice.HIGH, 0xF0C24A),
+    /** No voice: a detector passes straight over it, so it is never among the buried finds of a season. */
+    POTTERY("Pottery", "pottery", null, 0xB4613F);
 
     /** Audio discrimination band. */
     public enum Voice {
@@ -16,6 +18,7 @@ public enum MaterialClass {
     public final String label;
     /** What a detectorist would call it before anyone has had a proper look. */
     public final String guess;
+    /** Null for what a detector cannot hear. */
     public final Voice voice;
     /** sRGB accent used across the interface. */
     public final int accent;

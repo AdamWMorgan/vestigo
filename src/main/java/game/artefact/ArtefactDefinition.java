@@ -17,10 +17,11 @@ import java.util.Set;
  * @param note            short historical note
  * @param meshKey         looked up by {@link AssetRegistry}; gameplay never knows what it resolves to
  * @param displaySize     longest side in metres
- * @param spots           where it plausibly turns up
+ * @param spots           where it plausibly turns up; empty for what only a trench can find
+ * @param vessel          the {@link Vessel} it is a piece of, or empty
  */
 public record ArtefactDefinition(
         String id, String name, String provisionalName, String shape, int grams, Era era, MaterialClass material,
         Surface surface, int vdi, Rarity rarity, int valuePounds, boolean scrap, String note,
-        String meshKey, float displaySize, Set<FindSpot> spots) {
+        String meshKey, float displaySize, Set<FindSpot> spots, String vessel) {
 }

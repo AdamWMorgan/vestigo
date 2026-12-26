@@ -6,10 +6,12 @@ import game.GameSession;
 import game.artefact.ArtefactCatalog;
 import game.artefact.BuriedArtefact;
 import game.artefact.ConditionGrade;
+import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
 import game.player.PlayerState;
+import game.trench.Layer;
 import game.trench.Trench;
 import game.ui.HudState;
 import game.world.Excavations;
@@ -33,6 +35,7 @@ public final class SaveState extends BaseAppState {
     private final SaveSlot slot;
     /** Entries this version cannot name, carried along untouched so that a later one still can. */
     private final List<SaveGame.Find> strangers = new ArrayList<>();
+    private final List<SaveGame.Discovery> oddities = new ArrayList<>();
     private GameSession session;
     private PlayerState player;
     private Excavations excavations;
@@ -56,6 +59,7 @@ public final class SaveState extends BaseAppState {
         session.finds().onFind(e -> save());
         session.finds().onClean(e -> save());
         session.finds().onSale(this::save);
+        session.finds().onDiscovery(this::save);
         session.trenches().onChange(this::save);
         excavations.onRefill(this::save);
     }
@@ -67,7 +71,8 @@ public final class SaveState extends BaseAppState {
             FindLog.Entry entry;
             try {
                 Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
-                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench);
+                String layer = f.layer.isEmpty() ? "" : Layer.valueOf(f.layer).name();
+                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy, f.trench, layer);
             } catch (IllegalArgumentException e) {
                 LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
                 strangers.add(f);
@@ -84,6 +89,15 @@ public final class SaveState extends BaseAppState {
                 moved++;
             }
         }
+        for (SaveGame.Discovery d : saved.discoveries) { // before the trenches, which look for them here
+            try {
+                session.finds().restore(new FindLog.Discovery(Feature.valueOf(d.feature), d.trench, FindSpot.valueOf(d.spot), d.x, d.z, d.yaw,
+                        d.depthCm, d.after));
+            } catch (IllegalArgumentException e) {
+                LOG.warning(() -> "Leaving a discovery out of the journal, but keeping it in the save: " + e.getMessage());
+                oddities.add(d);
+            }
+        }
         session.finds().restorePurse(saved.purse);
         for (SaveGame.Hole h : saved.holes) {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
@@ -91,7 +105,7 @@ public final class SaveState extends BaseAppState {
         for (SaveGame.Trench t : saved.trenches) { // after the holes, which they may have swallowed
             session.trenches().restore(new TrenchSite(t.anomaly, t.x, t.z, t.yaw), t.paid, t.begun, t.layers, t.taken);
         }
-        if (!saved.finds.isEmpty()) {
+        if (!saved.finds.isEmpty() || !saved.trenches.isEmpty()) {
             getState(HudState.class).hint("", 0); // no need to explain walking again
         }
         player.place(saved.player.x, saved.player.z, saved.player.yaw, saved.player.pitch);
@@ -141,9 +155,23 @@ public final class SaveState extends BaseAppState {
             f.sold = e.isSold();
             f.soldFor = e.soldFor();
             f.trench = e.trench();
+            f.layer = e.layer();
             game.finds.add(f);
         }
         game.finds.addAll(strangers);
+        for (FindLog.Discovery d : session.finds().discoveries()) {
+            SaveGame.Discovery s = new SaveGame.Discovery();
+            s.feature = d.feature().name();
+            s.trench = d.trench();
+            s.spot = d.spot().name();
+            s.x = d.x();
+            s.z = d.z();
+            s.yaw = d.yaw();
+            s.depthCm = d.depthCm();
+            s.after = d.after();
+            game.discoveries.add(s);
+        }
+        game.discoveries.addAll(oddities);
         for (Excavations.Pit pit : excavations.dug()) {
             if (game.finds.stream().noneMatch(f -> Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
                 continue; // closing the game mid-dig: the find stays put, so the turf does too

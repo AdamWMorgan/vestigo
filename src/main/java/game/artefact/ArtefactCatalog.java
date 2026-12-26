@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Stream;
 
 import static game.artefact.FindSpot.BOUNDARY;
 import static game.artefact.FindSpot.EARTHWORK;
@@ -31,6 +32,9 @@ public final class ArtefactCatalog {
     private static final Set<String> SCRAP = Set.of("fence_nail", "tractor_pin", "ring_pull");
 
     private final List<ArtefactDefinition> all = new ArrayList<>();
+    private final List<Vessel> vessels = new ArrayList<>();
+    /** Kept apart from everything else: nothing here is ever drawn for the season's burials. */
+    private final List<ArtefactDefinition> sherds = new ArrayList<>();
 
     public ArtefactCatalog() {
         // Roman
@@ -139,22 +143,71 @@ public final class ArtefactCatalog {
         add("bun_penny", "Victorian Bun Penny", "Large Brown Coin?", "disc", 9, Era.MODERN, BRONZE, 78, COMMON, 4,
                 "Named for the young Queen's hair, tied up in a bun. Struck from 1860 to 1894.",
                 "coin", 0.042f, BOUNDARY, MEADOW, OLD_WALL);
+
+        // Pottery: silent to a detector, so only trenches yield it
+        pot(new Vessel("samian_bowl", "Samian Bowl", Era.ROMAN, Surface.CERAMIC, 11,
+                        "Best tableware, shipped from Gaul by the crate. The pattern came from a mould, so somewhere "
+                                + "there is another bowl with the very same medallions."),
+                "Curved Red Sherd?", "Samian Bowl Sherd", 45, 4, 0.10f,
+                "Glossy red tableware from Gaul, thin and hard. The broken edges are still sharp enough to fit together.");
+        pot(new Vessel("cooking_jar", "Black-burnished Cooking Jar", Era.ROMAN, Surface.BLACKWARE, 18,
+                        "The everyday saucepan of Roman Britain. The criss-cross was rubbed on with a smooth pebble "
+                                + "before firing, and the soot outside is from somebody\u2019s supper."),
+                "Dark Curved Sherd?", "Cooking Jar Sherd", 60, 2, 0.11f,
+                "Black, gritty and made for the fire. Its broken edges look fresh, as if the rest never went far.");
+        pot(new Vessel("green_jug", "Green-glazed Jug", Era.MEDIEVAL, Surface.GLAZE, 28,
+                        "For ale, most likely, on somebody\u2019s good table. The potter dribbled the glaze over the top half "
+                                + "and let it run where it liked."),
+                "Shiny Green Sherd?", "Green-glazed Jug Sherd", 70, 3, 0.12f,
+                "A splash of green lead glaze on buff clay. Jugs were dropped on the way back from the well since there were wells.");
+        pot(new Vessel("slipware_dish", "Slipware Dish", Era.POST_MEDIEVAL, Surface.GLAZE, 6,
+                        "Trailed with liquid clay like icing on a cake, then glazed honey-yellow. Cheerful, cheap, "
+                                + "and brought out for pies."),
+                "Yellow Stripy Sherd?", "Slipware Dish Sherd", 50, 2, 0.11f,
+                "Brown lines trailed on yellow. Broken dishes went on the midden, and the midden went on the field.");
+    }
+
+    private void pot(Vessel vessel, String provisional, String name, int grams, int value, float size, String note) {
+        vessels.add(vessel);
+        for (int piece = 0; piece < Vessel.PIECES; piece++) {
+            sherds.add(new ArtefactDefinition(vessel.id() + "." + piece, name, provisional, "sherd", grams, vessel.era(), MaterialClass.POTTERY,
+                    vessel.surface(), 0, COMMON, value, false, note, vessel.sherdKey(piece), size, Set.of(), vessel.id()));
+        }
     }
 
     private void add(String id, String name, String provisional, String shape, int grams, Era era, MaterialClass material, int vdi,
                      Rarity rarity, int value, String note, String meshKey, float size, FindSpot... spots) {
         Surface surface = LOOKS.getOrDefault(id, Surface.valueOf(material.name()));
         all.add(new ArtefactDefinition(id, name, provisional, shape, grams, era, material, surface, vdi, rarity, value,
-                SCRAP.contains(id), note, meshKey, size, Set.of(spots)));
+                SCRAP.contains(id), note, meshKey, size, Set.of(spots), ""));
     }
 
+    /** Everything a detector could find. Pottery is in {@link #sherds}. */
     public List<ArtefactDefinition> all() {
         return List.copyOf(all);
     }
 
+    public List<ArtefactDefinition> sherds() {
+        return List.copyOf(sherds);
+    }
+
+    public List<Vessel> vessels() {
+        return List.copyOf(vessels);
+    }
+
     public ArtefactDefinition byId(String id) {
-        return all.stream().filter(d -> d.id().equals(id)).findFirst()
+        return Stream.concat(all.stream(), sherds.stream()).filter(d -> d.id().equals(id)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No artefact called " + id));
+    }
+
+    public Vessel vessel(String id) {
+        return vessels.stream().filter(v -> v.id().equals(id)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No vessel called " + id));
+    }
+
+    /** @param piece 0 to {@link Vessel#PIECES} - 1 */
+    public ArtefactDefinition sherd(Vessel vessel, int piece) {
+        return byId(vessel.id() + "." + piece);
     }
 
     /** Draws something plausible for this spot, weighted by rarity and by {@code favour}. */

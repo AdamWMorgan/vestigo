@@ -36,7 +36,7 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 The game logs one line as it starts:
 
 ```
-Artefact models: 1 loaded from assets/models (roman_coin), 20 procedural
+Artefact models: 1 loaded from assets/models (roman_coin), 60 procedural
 ```
 
 A file with a name the game doesn't know is listed in a warning.
@@ -63,5 +63,31 @@ These work the same way.
 | `horseshoe` | Horseshoe |
 | `linchpin` | Tractor linchpin |
 | `ringpull` | Ring-pull |
+
+## Pottery
+
+Each pot has one model for the whole vessel and one for each of its eight pieces: `_sherd_0` is the base, `1` to `3` the body and `4` to `7` the rim.
+
+| Whole pot | Pieces |
+| --- | --- |
+| `samian_bowl` | `samian_bowl_sherd_0` to `samian_bowl_sherd_7` |
+| `cooking_jar` | `cooking_jar_sherd_0` to `cooking_jar_sherd_7` |
+| `green_jug` | `green_jug_sherd_0` to `green_jug_sherd_7` |
+| `slipware_dish` | `slipware_dish_sherd_0` to `slipware_dish_sherd_7` |
+
+The built-in pots are mended from the very pieces you found, with plaster in the gaps. A model of your own for the whole pot replaces that and always looks complete.
+
+## Things that stay in the ground
+
+Model these lying flat as they would in the ground, with +Y up and the long side along X. The game never soils or ages them.
+
+| Name | Used for | Real size |
+| --- | --- | --- |
+| `mosaic` | Mosaic panel | 2.2 x 1.7 m |
+| `hearth` | Tiled hearth | 1.4 x 1.2 m |
+| `kiln` | Keyhole kiln, flue towards +X | 2.0 x 1.2 m |
+| `wall_footing` | Foot of a wall | 3.7 x 0.7 m |
+
+## Sharing models
 
 Finds that share a name share a model. To give a find its own, change its mesh key in `ArtefactCatalog`, for example from `roman_coin` to `aureus`. For each name the game tries `.glb`, then `.gltf`, then `.j3o`.

@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import game.trench.Layer;
 import game.world.TrenchWorks;
 
 import java.io.IOException;
@@ -101,6 +102,7 @@ public final class SaveSlot {
         json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
         json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
+        json.getAsJsonArray("discoveries").forEach(d -> whole(d, SaveGame.Discovery.class, "a discovery"));
 
         SaveGame game = GSON.fromJson(json, SaveGame.class);
         if (game.purse < 0) {
@@ -114,6 +116,7 @@ public final class SaveSlot {
                 throw new JsonParseException("a hole has an impossible size: " + h.radius);
             }
         }
+        game.discoveries.forEach(d -> sound(d.x, d.z, d.yaw));
         for (SaveGame.Trench t : game.trenches) {
             sound(t.x, t.z, t.yaw);
             if (t.layers < 0 || t.layers > TrenchWorks.LAYERS) {
@@ -136,6 +139,15 @@ public final class SaveSlot {
             case 2 -> { // from before trenches
                 json.add("trenches", new JsonArray());
                 json.getAsJsonArray("finds").forEach(f -> f.getAsJsonObject().addProperty("trench", ""));
+            }
+            case 3 -> { // from before layers were written down; for a trench's own finds the depth tells
+                json.add("discoveries", new JsonArray());
+                json.getAsJsonArray("finds").forEach(f -> {
+                    JsonObject find = f.getAsJsonObject();
+                    int layer = (int) ((find.get("depthCm").getAsInt() - 3) / (100 * TrenchWorks.LAYER_DEPTH));
+                    find.addProperty("layer", find.get("trench").getAsString().isEmpty() ? ""
+                            : Layer.values()[Math.max(0, Math.min(layer, TrenchWorks.LAYERS - 1))].name());
+                });
             }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }

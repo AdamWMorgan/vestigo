@@ -18,9 +18,17 @@ import game.GameSession;
 import game.ModeState;
 import game.artefact.ArtefactDefinition;
 import game.artefact.AssetRegistry;
+import game.artefact.Era;
+import game.artefact.Feature;
 import game.artefact.FindLog;
+import game.artefact.MaterialClass;
 import game.artefact.Rarity;
+import game.artefact.Vessel;
 import game.audio.AudioState;
+import game.trench.Layer;
+import game.trench.Trenches;
+import game.world.Tint;
+import game.world.TrenchWorks;
 import game.world.WorldState;
 
 import java.awt.BasicStroke;
@@ -30,7 +38,10 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
 import java.util.List;
 
 /** The field journal: every find on the left page, the story of the chosen one on the right. */
@@ -49,7 +60,12 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     /** Away from the first button, so a double click never parts with a treasure. */
     private static final Rectangle CONFIRM_BUTTON = new Rectangle(RIGHT_X, 716, 230, 46);
 
+    /** One line on the left and the story that goes with it. Exactly one of the three is there. */
+    private record Page(FindLog.Entry find, Trenches.Pot pot, FindLog.Discovery discovery) {
+    }
+
     private final Node node = new Node("Journal");
+    private List<Page> pages = List.of();
     private PaintedPanel book;
     private ItemPreview portrait;
     private ModeState mode;
@@ -111,7 +127,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     private void click(Vector2f cursor) {
         float x = (cursor.x - book.getLocalTranslation().x) / scale;
         float y = H - (cursor.y - book.getLocalTranslation().y) / scale;
-        FindLog.Entry entry = finds.entries().isEmpty() ? null : finds.entries().get(selected);
+        FindLog.Entry entry = pages.isEmpty() ? null : pages.get(selected).find;
         if (confirming) {
             if (CONFIRM_BUTTON.contains(x, y)) {
                 sell(List.of(entry));
@@ -148,8 +164,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private void select(int index) {
-        List<FindLog.Entry> entries = finds.entries();
-        if (index < 0 || index >= entries.size() || index == selected) {
+        if (index < 0 || index >= pages.size() || index == selected) {
             return;
         }
         selected = index;
@@ -160,7 +175,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private void scrollTo(int row) {
-        int clamped = Math.max(0, Math.min(row, finds.entries().size() - VISIBLE));
+        int clamped = Math.max(0, Math.min(row, pages.size() - VISIBLE));
         if (clamped != scroll) {
             scroll = clamped;
             paint();
@@ -192,22 +207,55 @@ public final class JournalState extends BaseAppState implements ActionListener, 
 
     private void show() {
         ((SimpleApplication) getApplication()).getGuiNode().attachChild(node);
-        int count = finds.entries().size();
-        if (count != seen) { // open at the newest find
+        List<Page> before = pages;
+        pages = write();
+        int count = pages.size();
+        if (count != seen) { // open at whatever is new, which for a mended pot need not be the end
             seen = count;
             selected = count - 1;
-            scroll = Math.max(0, count - VISIBLE);
+            if (!before.isEmpty()) {
+                for (int i = count - 1; i >= 0; i--) {
+                    Page page = pages.get(i);
+                    if (page.pot != null && before.stream().noneMatch(b -> b.pot != null && b.pot.sherds().equals(page.pot.sherds()))) {
+                        selected = i;
+                    }
+                }
+            }
+            scroll = Math.max(0, Math.min(selected, count - VISIBLE));
         }
         refresh();
     }
 
+    /** Finds in the order they were made, discoveries where they fell among them, and each pot after its last piece. */
+    private List<Page> write() {
+        List<Page> all = new ArrayList<>();
+        List<Trenches.Pot> pots = getState(GameSession.class).trenches().pots();
+        List<FindLog.Entry> entries = finds.entries();
+        for (int i = 0; i <= entries.size(); i++) {
+            for (FindLog.Discovery d : finds.discoveries()) {
+                if (Math.min(d.after(), entries.size()) == i) {
+                    all.add(new Page(null, null, d));
+                }
+            }
+            if (i < entries.size()) {
+                FindLog.Entry entry = entries.get(i);
+                all.add(new Page(entry, null, null));
+                pots.stream().filter(p -> p.sherds().get(p.sherds().size() - 1) == entry).forEach(p -> all.add(new Page(null, p, null)));
+            }
+        }
+        return all;
+    }
+
     private void refresh() {
         paint();
-        if (finds.entries().isEmpty()) {
+        Page page = pages.isEmpty() ? null : pages.get(selected);
+        AssetRegistry registry = getState(GameSession.class).registry();
+        if (page == null || page.discovery != null) { // drawn, not carried home
             portrait.setVisible(false);
+        } else if (page.pot != null) {
+            portrait.show(registry.reassembled(page.pot.vessel(), page.pot.specimens()));
         } else {
-            FindLog.Entry entry = finds.entries().get(selected);
-            AssetRegistry registry = getState(GameSession.class).registry();
+            FindLog.Entry entry = page.find;
             portrait.show(entry.isCleaned() ? registry.model(entry.specimen(), 1) : registry.encrusted(entry.specimen(), 1));
         }
     }
@@ -234,7 +282,6 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         g.setPaint(new GradientPaint(mid, 0, new Color(90, 58, 26, 58), mid + 44, 0, new Color(90, 58, 26, 0)));
         g.fillRect(mid, 14, 44, H - 31);
 
-        List<FindLog.Entry> entries = finds.entries();
         Style.text(g, "Field Journal", LIST_X + 6, 82, Style.font(Font.PLAIN, 46), Style.INK);
         Style.text(g, "River meadow, by the old fortress", LIST_X + 8, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         int kinds = finds.kinds();
@@ -246,18 +293,22 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.right(g, learned, LIST_X + LIST_W, 112, Style.font(Font.ITALIC, 20), Style.FADED);
         Style.rule(g, LIST_X, LIST_X + LIST_W, 134);
 
-        if (entries.isEmpty()) {
+        if (pages.isEmpty()) {
             Style.paragraph(g, "Nothing yet. The meadow is quiet, the light is good, and somewhere under the turf "
                     + "there are things waiting to be noticed.", LIST_X + 8, 200, LIST_W - 30, 32, Style.font(Font.PLAIN, 22), Style.INK);
             Style.paragraph(g, "Try the earthwork at the end of the path first. Soldiers were always dropping things.",
                     RIGHT_X, 200, RIGHT_W - 20, 32, Style.font(Font.ITALIC, 22), Style.FADED);
         } else {
-            paintList(g, entries);
-            FindLog.Entry entry = entries.get(selected);
-            if (entry.isCleaned()) {
-                paintStory(g, entry);
+            paintList(g);
+            Page page = pages.get(selected);
+            if (page.discovery != null) {
+                paintDiscovery(g, page.discovery);
+            } else if (page.pot != null) {
+                paintPot(g, page.pot);
+            } else if (page.find.isCleaned()) {
+                paintStory(g, page.find);
             } else {
-                paintMystery(g, entry);
+                paintMystery(g, page.find);
             }
         }
 
@@ -282,18 +333,30 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.button(g, at.x, at.y, at.width, at.height, text, primary, false);
     }
 
-    private void paintList(Graphics2D g, List<FindLog.Entry> entries) {
+    private void paintList(Graphics2D g) {
         Font name = Style.font(Font.PLAIN, 21);
         Font meta = Style.font(Font.ITALIC, 17);
-        for (int row = 0; row < VISIBLE && scroll + row < entries.size(); row++) {
+        for (int row = 0; row < VISIBLE && scroll + row < pages.size(); row++) {
             int index = scroll + row;
-            FindLog.Entry entry = entries.get(index);
-            ArtefactDefinition d = entry.definition();
+            Page page = pages.get(index);
             float y = LIST_TOP + row * ROW;
             if (index == selected) {
                 g.setColor(new Color(185, 138, 60, 62));
                 g.fill(new RoundRectangle2D.Float(LIST_X, y - 2, LIST_W, ROW - 4, 14, 14));
             }
+            if (page.find == null) {
+                boolean pot = page.pot != null;
+                g.setStroke(new BasicStroke(2.4f));
+                g.setColor(pot ? new Color(MaterialClass.POTTERY.accent) : Style.INK);
+                g.draw(pot ? new Ellipse2D.Float(LIST_X + 15, y + 12, 14, 14) : new Rectangle(LIST_X + 16, Math.round(y) + 13, 12, 12));
+                String title = pot ? page.pot.vessel().name() : page.discovery.feature().label;
+                Style.text(g, Style.fit(g, title, name, 292), LIST_X + 44, y + 27, name, Style.INK);
+                Style.text(g, (pot ? page.pot.vessel().era() : Era.ROMAN).label, LIST_X + 348, y + 26, meta, Style.FADED);
+                Style.right(g, pot ? "mended" : "left in place", LIST_X + LIST_W - 14, y + 26, meta, Style.FADED);
+                continue;
+            }
+            FindLog.Entry entry = page.find;
+            ArtefactDefinition d = entry.definition();
             g.setColor(new Color(d.material().accent));
             g.fill(new Ellipse2D.Float(LIST_X + 14, y + 11, 16, 16));
             g.setStroke(new BasicStroke(1.2f));
@@ -311,10 +374,10 @@ public final class JournalState extends BaseAppState implements ActionListener, 
                 Style.right(g, "needs cleaning", LIST_X + LIST_W - 14, y + 26, meta, Style.RUST);
             }
         }
-        if (entries.size() > VISIBLE) {
+        if (pages.size() > VISIBLE) {
             float track = VISIBLE * ROW - 8;
-            float thumb = track * VISIBLE / entries.size();
-            float at = (track - thumb) * scroll / (entries.size() - VISIBLE);
+            float thumb = track * VISIBLE / pages.size();
+            float at = (track - thumb) * scroll / (pages.size() - VISIBLE);
             g.setColor(new Color(120, 90, 50, 40));
             g.fill(new RoundRectangle2D.Float(LIST_X + LIST_W + 8, LIST_TOP, 6, track, 6, 6));
             g.setColor(new Color(120, 90, 50, 150));
@@ -336,8 +399,80 @@ public final class JournalState extends BaseAppState implements ActionListener, 
         Style.paragraph(g, "Needs cleaning at the bench. Until the soil is off there is no telling its name, its age or what it is worth.",
                 RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
         facts(g, new String[] {"Material", "Reading", "Depth", "Weight"},
-                new String[] {"Maybe " + d.material().guess, "VDI " + d.vdi(), entry.depthCm() + " cm", entry.roughWeight()});
+                new String[] {"Maybe " + d.material().guess, reading(d), entry.depthCm() + " cm", entry.roughWeight()});
         foundLine(g, entry);
+    }
+
+    private static String reading(ArtefactDefinition d) {
+        return d.material().voice == null ? "Silent" : "VDI " + d.vdi();
+    }
+
+    /** A slice through the trench down the margin, with a mark at the depth it lay. */
+    private static void section(Graphics2D g, String layer, int depthCm) {
+        if (layer.isEmpty()) {
+            return;
+        }
+        float x = RIGHT_X + RIGHT_W - 62;
+        float top = 116;
+        float w = 40;
+        float cm = 2.6f;
+        float deep = TrenchWorks.LAYER_DEPTH * 100 * cm;
+        Layer here = Layer.valueOf(layer);
+        for (int i = 0; i <= TrenchWorks.LAYERS; i++) {
+            Tint t = TrenchWorks.soil(i);
+            boolean mine = i == here.ordinal();
+            g.setColor(new Color(t.r(), t.g(), t.b(), mine ? 1 : 0.62f));
+            g.fill(new Rectangle2D.Float(x, top + i * deep, w, i < TrenchWorks.LAYERS ? deep : 24));
+        }
+        g.setStroke(new BasicStroke(1.3f));
+        g.setColor(Style.alpha(Style.INK, 0.7f));
+        g.draw(new Rectangle2D.Float(x, top, w, TrenchWorks.LAYERS * deep + 24));
+        g.draw(new Rectangle2D.Float(x, top + here.ordinal() * deep, w, deep));
+        g.setColor(new Color(0x6F8A3C));
+        for (int i = 0; i < 9; i++) {
+            float bx = x + 2 + i * 4.5f;
+            g.draw(new Line2D.Float(bx, top, bx + (i % 3 - 1) * 2, top - 7 - i % 2 * 3));
+        }
+        float y = top + Math.min(depthCm, 100 * TrenchWorks.LAYERS * TrenchWorks.LAYER_DEPTH) * cm;
+        g.setColor(Style.CREAM);
+        g.fill(new Ellipse2D.Float(x + w / 2 - 7, y - 7, 14, 14));
+        g.setColor(Style.RUST);
+        g.fill(new Ellipse2D.Float(x + w / 2 - 5, y - 5, 10, 10));
+        Style.centred(g, here.label, x + w / 2, top + TrenchWorks.LAYERS * deep + 44, Style.font(Font.ITALIC, 15), Style.FADED);
+    }
+
+    private void paintPot(Graphics2D g, Trenches.Pot pot) {
+        Vessel v = pot.vessel();
+        float cx = RIGHT_X + RIGHT_W / 2f;
+        g.setColor(new Color(110, 78, 40, 30));
+        g.fill(new Ellipse2D.Float(cx - 142, 98, 284, 284));
+        Style.text(g, "The broken edges fit", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
+        heading(g, v.name(), "Mended from " + pot.sherds().size() + " sherds  \u00b7  " + v.era().label + ", " + v.era().span, v.note());
+        int depth = (int) Math.round(pot.sherds().stream().mapToInt(FindLog.Entry::depthCm).average().orElse(0));
+        section(g, pot.layer().name(), depth);
+        facts(g, new String[] {"Material", "Reading", "Depth", "Height"},
+                new String[] {MaterialClass.POTTERY.label, "Silent", depth + " cm", v.height() + " cm"});
+        Style.text(g, "Pale plaster fills the gaps. The sherds came from " + pot.layer().phrase + ".", RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+    }
+
+    private void paintDiscovery(Graphics2D g, FindLog.Discovery d) {
+        Feature f = d.feature();
+        Style.text(g, "Uncovered, and left where it lies", RIGHT_X, 66, Style.font(Font.ITALIC, 20), Style.FADED);
+        FeatureSketch.plan(g, f, RIGHT_X + (RIGHT_W - 84) / 2f, 228, RIGHT_W - 110);
+        heading(g, f.label, Era.ROMAN.label + ", " + Era.ROMAN.span, f.note);
+        section(g, Layer.ROMAN.name(), d.depthCm());
+        facts(g, new String[] {"Drawn", "Layer", "Depth", "Size"}, new String[] {"From above", "Roman", d.depthCm() + " cm",
+                String.format("%.1f \u00d7 %.1f m", 2 * f.halfX, 2 * f.halfZ)});
+        Style.text(g, "At the bottom of a trench " + d.spot().label + ".", RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+    }
+
+    private static void heading(Graphics2D g, String title, String below, String note) {
+        float cx = RIGHT_X + RIGHT_W / 2f;
+        Font bold = Style.font(Font.BOLD, 30);
+        Style.centred(g, Style.fit(g, title, bold, RIGHT_W), cx, 436, bold, Style.INK);
+        Style.centred(g, below, cx, 466, Style.font(Font.ITALIC, 20), Style.FADED);
+        Style.rule(g, RIGHT_X + 90, RIGHT_X + RIGHT_W - 90, 484);
+        Style.paragraph(g, note, RIGHT_X + 4, 518, RIGHT_W - 8, 29, Style.font(Font.PLAIN, 21), Style.INK);
     }
 
     private static void facts(Graphics2D g, String[] labels, String[] values) {
@@ -349,7 +484,11 @@ public final class JournalState extends BaseAppState implements ActionListener, 
     }
 
     private static void foundLine(Graphics2D g, FindLog.Entry entry) {
-        Style.text(g, "Found " + entry.whereabouts() + (entry.tidy() ? ". A neat recovery." : "."), RIGHT_X, 703, Style.font(Font.ITALIC, 17), Style.FADED);
+        String where = entry.layer().isEmpty() ? "Found " + entry.spot().label + (entry.tidy() ? ". A neat recovery." : ".")
+                : "Found in " + Layer.valueOf(entry.layer()).phrase + " of a trench " + entry.spot().label + ".";
+        Font f = Style.snug(g, where, Style.font(Font.ITALIC, 17), RIGHT_W);
+        Style.text(g, where, RIGHT_X, 703, f, Style.FADED);
+        section(g, entry.layer(), entry.depthCm());
     }
 
     private void paintStory(Graphics2D g, FindLog.Entry entry) {
@@ -368,7 +507,7 @@ public final class JournalState extends BaseAppState implements ActionListener, 
 
         String price = Style.pounds(entry.isSold() ? entry.soldFor() : entry.specimen().value());
         facts(g, new String[] {"Material", "Reading", "Depth", entry.isSold() ? "Sold for" : "Value"},
-                new String[] {d.material().label, "VDI " + d.vdi(), entry.depthCm() + " cm", price});
+                new String[] {d.material().label, reading(d), entry.depthCm() + " cm", price});
         if (confirming) {
             Style.text(g, "Part with a treasure for good? You keep its story, not the thing itself.", RIGHT_X, 703,
                     Style.font(Font.ITALIC, 17), Style.RUST);

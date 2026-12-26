@@ -13,6 +13,13 @@ public enum Surface {
     GOLD(      0xFFB743, 1.00f, 0.24f,   0xE6D3A6, 0x8A5A32, 0x6B4426,  0.18f, 70, 30, 0, 0), // gold does not corrode
     ALUMINIUM( 0xC2C6C8, 1.00f, 0.34f,   0xBDBDB8, 0xDEDCD3, 0xA3A39E,  0.45f, 30, 50, 20, 0),
     CERAMIC(   0xA8452B, 0.00f, 0.30f,   0xD6B19E, 0xC58A66, 0xD4C0A2,  0.62f, 16, 48, 26, 10),
+    BLACKWARE( 0x6E6760, 0.00f, 0.50f,   0xCFC6B8, 0x9C9284, 0x7A7268,  0.55f, 16, 48, 26, 10),
+    /** Coloured by the model itself, under a lead glaze. */
+    GLAZE(     0xFFFFFF, 0.00f, 0.26f,   0xDDD2BE, 0xC8B696, 0xA8987C,  0.55f, 16, 48, 26, 10),
+    /** Fills the gaps in a mended pot, and is meant to be seen. */
+    PLASTER(   0xD9CFBC, 0.00f, 0.92f,   0xFFFFFF, 0xFFFFFF, 0xFFFFFF,  0.00f, 1, 0, 0, 0),
+    /** Floors, walls and hearths, coloured by the model itself. */
+    MASONRY(   0xFFFFFF, 0.00f, 0.86f,   0xFFFFFF, 0xFFFFFF, 0xFFFFFF,  0.00f, 1, 0, 0, 0),
     /** Gemstones, and the dark insides of things: nothing grows here. */
     INERT(     0xFFFFFF, 0.00f, 0.50f,   0xFFFFFF, 0xFFFFFF, 0xFFFFFF,  0.00f, 1, 0, 0, 0);
 

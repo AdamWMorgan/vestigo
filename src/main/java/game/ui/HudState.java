@@ -15,6 +15,7 @@ import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.trench.Layer;
 import game.trench.TrenchState;
 import game.world.WorldState;
 
@@ -372,7 +373,8 @@ public final class HudState extends BaseAppState {
             g.fill(new Ellipse2D.Float(x, 114, 13, 13));
             Style.text(g, "Probably " + d.material().guess + ", " + cardEntry.roughWeight(), x + 21, 127, line, Style.INK);
             Style.text(g, "Needs cleaning at the bench", x, 157, Style.font(Font.ITALIC, 18), Style.RUST);
-            Style.text(g, cardEntry.tidy() ? "A neat recovery" : "Found " + cardEntry.spot().label,
+            Style.text(g, !cardEntry.layer().isEmpty() ? "From " + Layer.valueOf(cardEntry.layer()).phrase
+                            : cardEntry.tidy() ? "A neat recovery" : "Found " + cardEntry.spot().label,
                     x, 184, Style.font(Font.ITALIC, 17), Style.FADED);
         });
     }

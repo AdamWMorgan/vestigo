@@ -15,6 +15,7 @@ import game.world.Tint;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Stylised stand-ins for artefacts that have no real model yet. Units are arbitrary because
@@ -181,6 +182,45 @@ final class ProceduralModels {
             attach(node, accent, accentLook).setUserData(ModelFitter.SURFACE, accentSurface.name());
         }
         return node;
+    }
+
+    /** One piece of a pot on its own. */
+    Spatial sherd(Vessel vessel, int piece) {
+        MeshBuilder mb = new MeshBuilder();
+        Pots.piece(mb, vessel.id(), piece);
+        Node node = new Node(vessel.sherdKey(piece));
+        attach(node, mb, painted(vessel.surface()));
+        node.setLocalRotation(new Quaternion().fromAngleAxis(0.10f, Vector3f.UNIT_Y).mult(Pots.presented(vessel.id(), piece)));
+        return node;
+    }
+
+    /** The pot put back together: these pieces where they belong, and plaster for the rest. */
+    Spatial mended(Vessel vessel, Set<Integer> pieces) {
+        MeshBuilder found = new MeshBuilder();
+        MeshBuilder plaster = new MeshBuilder();
+        pieces.forEach(piece -> Pots.piece(found, vessel.id(), piece));
+        Pots.core(plaster, vessel.id(), pieces);
+        Node node = new Node(vessel.id());
+        attach(node, found, painted(vessel.surface()));
+        attach(node, plaster, look(Surface.PLASTER)).setUserData(ModelFitter.SURFACE, Surface.PLASTER.name());
+        // Dishes are looked into, and jugs are looked at.
+        node.setLocalRotation(new Quaternion().fromAngleAxis(vessel.height() < 10 ? 0.95f : vessel.height() < 15 ? 0.16f : 0, Vector3f.UNIT_X));
+        return node;
+    }
+
+    Spatial feature(Feature feature) {
+        MeshBuilder mb = new MeshBuilder();
+        Footings.build(mb, feature);
+        Node node = new Node(feature.meshKey);
+        attach(node, mb, painted(Surface.MASONRY));
+        return node;
+    }
+
+    /** Coloured by its own vertices. */
+    private Material painted(Surface s) {
+        Material m = look(s);
+        m.setBoolean("UseVertexColor", true);
+        return m;
     }
 
     private Material look(Surface s) {
