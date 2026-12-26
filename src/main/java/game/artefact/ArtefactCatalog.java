@@ -103,11 +103,11 @@ public final class ArtefactCatalog {
         add("denarius", "Denarius of Vespasian", "Bright Grey Disc?", "disc", 3, Era.ROMAN, SILVER, 86, RARE, 140,
                 "More than a day's pay, from the years when the Second Augustan Legion was building its fortress at "
                         + "Caerleon. Perhaps somebody dug ditches from dawn to dusk for this, and never got to spend it.",
-                "roman_coin", 0.032f, EARTHWORK, FORD);
+                "vespasian_coin", 0.032f, EARTHWORK, FORD);
         add("aureus", "Gold Aureus of Vespasian", "Something Golden?", "disc", 7, Era.ROMAN, GOLD, 72, TREASURE, 6500,
                 "More than a month's pay in one small coin. Perhaps it slipped from a purse at the crossing. Or perhaps "
                         + "somebody stood here, afraid of the road ahead, and gave the river the best thing they had.",
-                "roman_coin", 0.034f, FORD);
+                "vespasian_coin", 0.034f, FORD);
         add("intaglio_ring", "Gold Ring with Engraved Gem", "Heavy Yellow Ring?", "ring", 12, Era.ROMAN, GOLD, 52, TREASURE, 4800,
                 "Pressed into wax, the gem was a signature. Dozens of loose ones were found in the drain of Caerleon's "
                         + "fortress baths, perhaps because steam softened the glue. This ring kept hold of its gem, and lost its "

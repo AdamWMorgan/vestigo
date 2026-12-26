@@ -6,11 +6,13 @@ Drop a `.glb` in this folder with the right name, start the game, and it replace
 
 | File name | What to model | Which way it should face |
 | --- | --- | --- |
-| `roman_coin.glb` | A Roman coin, such as a denarius or bronze follis | Standing on its edge, portrait to the front |
+| `vespasian_coin.glb` | A coin of Vespasian, for his silver denarius and gold aureus | Standing on its edge, portrait to the front |
 | `bow_brooch.glb` | A Celtic or Roman cloak pin | Upright, head at the top, bow to the front |
 | `bronze_ring.glb` | A plain, weathered finger ring | Upright, bezel at the top, looking through the hole from the front |
 | `iron_nail.glb` | A rusted, square-shanked nail | Upright, head at the top |
 | `samian_sherd.glb` | A decorated shard of red pottery | Upright, decorated side to the front |
+
+These five are already here. To change one, replace the file.
 
 "Front" is the side you see in Tripo's front view: +Z in the file, with +Y up. If one comes out facing the wrong way, turn it in Blender and export it again. A wrong angle does no harm in the game, because the player can turn the find on the bench.
 
@@ -27,7 +29,8 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 
 - **Size and centre:** any scale and any origin will do. Each model is centred and resized to its real-world size.
 - **Condition:** each find is pristine, worn, corroded or heavily encrusted, and its surface shows it. One model gives many different finds.
-- **Metal:** `roman_coin` is used for bronze, silver and gold coins. The game keeps the light and dark of your texture and recolours it for each metal.
+- **Metal:** `vespasian_coin` is used for a silver coin and a gold one. The game keeps the light and dark of your texture and recolours it for each metal.
+- **Rivets:** a part whose name ends in `rivet`, like `samian_sherd_rivet`, ages as lead and not as the rest of the find.
 - **Missing pieces:** models without a material, normals or texture coordinates still work. Lights, cameras and animation are ignored.
 - **Broken files:** the game logs why it skipped the file and uses the stand-in.
 
@@ -36,7 +39,7 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 The game logs one line as it starts:
 
 ```
-Artefact models: 1 loaded from assets/models (roman_coin), 83 procedural
+Artefact models: 5 loaded from assets/models (bow_brooch, bronze_ring, iron_nail, samian_sherd, vespasian_coin), 85 procedural
 ```
 
 A file with a name the game doesn't know is listed in a warning.
@@ -47,6 +50,7 @@ These work the same way.
 
 | Name | Used for |
 | --- | --- |
+| `roman_coin` | The bronze coins of Claudius, Hadrian, Constantine and the Gallic Empire. They share it, so avoid a portrait or a name that only suits one |
 | `coin` | Medieval and Victorian pennies |
 | `hobnail` | Boot hobnail |
 | `strap` | Armour strap fitting |
@@ -141,4 +145,4 @@ Mosaics, floors and roads use the models in the section above.
 
 ## Sharing models
 
-Finds that share a name share a model. To give a find its own, change its mesh key in `ArtefactCatalog`, for example from `roman_coin` to `aureus`. For each name the game tries `.glb`, then `.gltf`, then `.j3o`.
+Finds that share a name share a model. To give a find its own, change its mesh key in `ArtefactCatalog`, for example from `roman_coin` to `sestertius`. For each name the game tries `.glb`, then `.gltf`, then `.j3o`.

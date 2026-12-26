@@ -257,7 +257,7 @@ None of this is saved. The game works it out afresh from your finds and discover
 
 ## Adding real 3D models
 
-Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_coin.glb`. No code changes are needed: size, soil, condition and the cleaning view fit themselves to whatever model is there. See [assets/models/README.md](assets/models/README.md) for the names and export settings.
+Drop a `.glb` into `assets/models/`, named after its mesh key, such as `bow_brooch.glb`. No code changes are needed: size, soil, condition and the cleaning view fit themselves to whatever model is there. See [assets/models/README.md](assets/models/README.md) for the names and export settings.
 
 ## Code map
 

@@ -20,6 +20,7 @@ import com.jme3.util.BufferUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -72,10 +73,11 @@ final class ModelFitter {
             at.setScale(at.getScale().divide(longest));
             Geometry copy = new Geometry(part.getName(), withNormals(part.getMesh()));
             copy.setLocalTransform(at);
-            copy.setMaterial(patina(part, copy.getMesh(), surfaceOf(part, surface), recast));
+            Surface own = surfaceOf(part, surface);
+            copy.setMaterial(patina(part, copy.getMesh(), own, recast));
             copy.getMaterial().setMatrix4("ToUnit", at.toTransformMatrix());
-            if (part.getUserData(SURFACE) != null) {
-                copy.setUserData(SURFACE, part.getUserData(SURFACE));
+            if (own != surface) {
+                copy.setUserData(SURFACE, own.name());
             }
             fitted.attachChild(copy);
         }
@@ -103,7 +105,20 @@ final class ModelFitter {
 
     private static Surface surfaceOf(Geometry g, Surface usual) {
         String own = g.getUserData(SURFACE);
-        return own == null ? usual : Surface.valueOf(own);
+        if (own != null) {
+            return Surface.valueOf(own);
+        }
+        return isRivet(g) ? Surface.LEAD : usual;
+    }
+
+    /** A model file can't carry our user data, so a mend is known by the name of its part. */
+    private static boolean isRivet(Spatial part) {
+        for (Spatial s = part; s != null; s = s.getParent()) {
+            if (s.getName() != null && s.getName().toLowerCase(Locale.ROOT).endsWith("rivet")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --- shape ---------------------------------------------------------------------------
