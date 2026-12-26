@@ -8,6 +8,14 @@ uniform sampler2D m_DigMap;
 uniform vec4 m_DigBounds;
 #endif
 
+#ifdef TERRAIN
+uniform sampler2D m_Trodden; // where people of the past have worn the grass away
+#endif
+
+#ifdef DISSOLVE
+uniform vec2 m_Fade; // how far along, and 1 to go or -1 to come
+#endif
+
 #ifdef COIL_GLOW
 uniform vec4 m_Glow; // x, z, radius, intensity
 uniform vec4 m_GlowTint;
@@ -27,6 +35,12 @@ varying vec3 vNormal;
 varying vec4 vColor;
 
 void main() {
+#ifdef DISSOLVE
+    float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if ((speck - m_Fade.x) * m_Fade.y < 0.0) {
+        discard;
+    }
+#endif
     vec3 n = normalize(vNormal);
     vec3 toEye = normalize(g_CameraPosition - vWorld);
     vec4 tint = clamp(vColor, 0.0, 1.0); // MSAA can extrapolate past 0, and pow() of that is NaN
@@ -42,6 +56,11 @@ void main() {
 
 #ifdef TERRAIN
     vec4 spade = texture2D(m_DigMap, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw);
+    float lived = 0.0;
+    if (m_Past > 0.0) { // the turf closes again over anything dug since
+        spade *= 1.0 - m_Past;
+        lived = m_Past * texture2D(m_Trodden, (vWorld.xz - m_DigBounds.xy) * m_DigBounds.zw).r;
+    }
     float dig = spade.r;
     if (dig > 0.5) {
         discard; // a real hole: the crater mesh shows through
@@ -60,7 +79,8 @@ void main() {
     mud *= 0.80 + 0.40 * grit;
     float pebbles = smoothstep(0.86, 0.93, noise2(p * 13.7)) * (1.0 - smoothstep(0.02, 0.20, max(dig, spade.a)));
     mud = mix(mud, vec3(0.42, 0.37, 0.29), pebbles * 0.55); // trodden paths only, not fresh earth
-    float bare = smoothstep(0.38, 0.62, tint.a + (broad - 0.5) * 0.55 + (fine - 0.5) * 0.30);
+    float bare = smoothstep(0.38, 0.62, tint.a * (1.0 - 0.8 * m_Past) + (broad - 0.5) * 0.55 + (fine - 0.5) * 0.30);
+    bare = max(bare, smoothstep(0.25, 0.75, lived + (fine - 0.5) * 0.4));
     bare = max(bare, smoothstep(0.10, 0.34, dig + (fine - 0.5) * 0.14));
     if (spade.a > 0.004) { // a refilled hole: bruised turf, a dark spade-cut seam, crumbs brushed about
         float q = 2.0 * (1.0 - spade.a); // 0 at the centre, 1 at the old rim

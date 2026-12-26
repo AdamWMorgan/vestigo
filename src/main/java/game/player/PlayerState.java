@@ -17,6 +17,7 @@ import game.ModeState;
 import game.audio.AudioState;
 import game.ui.HudState;
 import game.world.Heightfield;
+import game.world.Surface;
 import game.world.Valley;
 import game.world.WorldState;
 
@@ -149,13 +150,22 @@ public final class PlayerState extends BaseAppState implements ActionListener, A
         float before = stride;
         stride += speed * dt / (0.75f + 0.20f * speed); // longer paces when brisk, so the feet never patter
         if ((int) stride != (int) before && speed > 0.6f) {
-            audio.step(world.valley().surface(feet), Math.min(1, speed / STRIDE));
+            audio.step(underfoot(), Math.min(1, speed / STRIDE));
         }
         bob = FastMath.interpolateLinear(1 - FastMath.exp(-8 * dt), bob, bobbing ? Math.min(1, speed / WALK) : 0);
         dip *= FastMath.exp(-9 * dt);
         crouch = FastMath.interpolateLinear(1 - FastMath.exp(-5 * dt), crouch, rooted ? 0.34f : 0);
         eyeHeight = FastMath.interpolateLinear(1 - FastMath.exp(-13 * dt), eyeHeight, feet.y + EYE);
         applyCamera();
+    }
+
+    /** Long ago, only the floors and roads that have been uncovered ring underfoot: the rest would give itself away. */
+    private Surface underfoot() {
+        Surface now = world.valley().surface(feet);
+        if (now == Surface.WATER || !getState(ModeState.class).isDreaming()) {
+            return now;
+        }
+        return world.trodden().isWorn(feet.x, feet.z) ? Surface.STONE : Surface.TURF;
     }
 
     private void applyCamera() {

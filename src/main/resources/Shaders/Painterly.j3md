@@ -5,6 +5,9 @@ MaterialDef Painterly {
         Color SunColor
         Color SkyAmbient
         Color GroundAmbient
+        Float Past
+        Color PastMist
+        Color PastGlow
 
         Boolean Terrain
         Boolean Hills
@@ -21,6 +24,9 @@ MaterialDef Painterly {
         Vector3 Grain
         Boolean Cloth
         Boolean Soil
+        Texture2D Trodden
+        Texture2D OldTurf
+        Vector2 Fade
     }
 
     Technique {
@@ -47,6 +53,7 @@ MaterialDef Painterly {
             CLOTH : Cloth
             CUT_AWAY : DigMap
             SOIL : Soil
+            DISSOLVE : Fade
         }
     }
 

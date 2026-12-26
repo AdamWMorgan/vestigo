@@ -36,7 +36,7 @@ Model things clean and in good condition. The game adds soil, verdigris, rust an
 The game logs one line as it starts:
 
 ```
-Artefact models: 1 loaded from assets/models (roman_coin), 60 procedural
+Artefact models: 1 loaded from assets/models (roman_coin), 83 procedural
 ```
 
 A file with a name the game doesn't know is listed in a warning.
@@ -91,6 +91,41 @@ Model these lying flat as they would in the ground, with +Y up and the long side
 | `road` | One square of cobbled road, laid side by side | 1 x 1 m |
 
 The last three are repeated to fill walls, floors and roads of any size, stretched a little to fit, so keep their edges plain and straight.
+
+## The valley long ago
+
+These stand in the vision you see while holding `V`. Model them upright, with +Y up, the foot at the bottom and the length along X. The game sets the size and centre, and fades them in and out itself.
+
+Pieces of a building are laid end to end and stretched to fit exactly, so keep their ends plain and straight:
+
+| Name | Used for | Length x height x depth |
+| --- | --- | --- |
+| `roman_wall`, `roman_window`, `roman_doorway` | One bay of a limewashed wall | 1.25 x 2.5 x 0.56 m |
+| `roman_gable` | The triangle at the end of a tiled roof, ridge along X | 0.34 x 2.4 x 9 m |
+| `roman_tile_roof` | One bay of roof, both slopes, ridge along X | 1.25 x 2.5 x 9.4 m |
+| `roman_wattle_wall` | One bay of a timber and daub wall | 1.1 x 1.8 x 0.3 m |
+| `roman_wattle_gable` | The triangle at the end of a thatched roof | 0.2 x 2.2 x 3.6 m |
+| `roman_thatch_roof` | One bay of thatch, both slopes, ridge along X | 1.1 x 2.4 x 4.2 m |
+| `roman_thatch_cone` | The whole roof of a roundhouse | 7.6 x 3.9 x 7.6 m |
+| `roman_tower_wall` | One bay of a gate tower | 1.2 x 4.6 x 0.72 m |
+| `roman_field_wall` | One length of drystone wall | 1.3 x 1.05 x 0.58 m |
+| `roman_hurdle` | One woven hurdle | 1.4 x 1.05 x 0.12 m |
+
+The rest stand alone and keep their proportions:
+
+| Name | Used for | Longest side |
+| --- | --- | --- |
+| `roman_hearth` | Hearth with a pot over it. The game adds the flames | 1.4 m |
+| `roman_kiln` | Kiln, mouth towards +X. The game adds the flames | 2.1 m |
+| `roman_cloak` | Cloak on a peg | 1.75 m |
+| `roman_table` | Table | 1.3 m |
+| `roman_bowl` | Bowl | 0.46 m |
+| `roman_chest` | Chest | 0.85 m |
+| `roman_spears` | Spears and a shield, stacked | 2.1 m |
+| `roman_timber` | Timber being worked | 1.9 m |
+| `roman_figure` | Somebody in a hooded cloak, with no face | 1.7 m |
+
+Mosaics, floors and roads use the models in the section above.
 
 ## Sharing models
 

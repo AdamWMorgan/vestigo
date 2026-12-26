@@ -7,6 +7,7 @@ import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
+import com.jme3.math.Vector4f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
@@ -14,6 +15,9 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.util.BufferUtils;
+import game.past.Form;
+import game.past.Piece;
+import game.past.StandIns;
 import game.world.Daylight;
 import game.world.Materials;
 import game.world.MeshBuilder;
@@ -68,8 +72,12 @@ public final class AssetRegistry {
     private final Map<String, Mesh> coats = new HashMap<>();
     private final Geometry clod;
 
-    /** Loads everything up front, so a broken file shows up in the log at once and not mid-game. */
-    public AssetRegistry(AssetManager assets, ArtefactCatalog catalog) {
+    /**
+     * Loads everything up front, so a broken file shows up in the log at once and not mid-game.
+     *
+     * @param past what buildings and props of other ages are made of
+     */
+    public AssetRegistry(AssetManager assets, ArtefactCatalog catalog, List<Piece> past) {
         this.assets = assets;
         this.root = Path.of(System.getProperty("vestigo.assets", "assets")).toAbsolutePath();
         if (Files.isDirectory(root)) {
@@ -98,6 +106,12 @@ public final class AssetRegistry {
             }
             wanted.put(f.meshKey, EnumSet.of(Surface.MASONRY));
             others.put(f.meshKey, () -> standIns.feature(f));
+        }
+        for (Piece p : past) {
+            if (p.form() != Form.AS_FOUND) {
+                wanted.put(p.meshKey(), EnumSet.of(Surface.MASONRY));
+                others.put(p.meshKey(), () -> StandIns.build(assets, p));
+            }
         }
         Set<String> files = modelFiles();
         List<String> imported = new ArrayList<>();
@@ -160,6 +174,36 @@ public final class AssetRegistry {
         holder.attachChild(prototypes.get(new Look(feature.meshKey, Surface.MASONRY)).clone());
         holder.setLocalScale(2 * feature.halfX);
         holder.setShadowMode(RenderQueue.ShadowMode.Receive); // so low that casting would only speckle it
+        return holder;
+    }
+
+    /**
+     * Something from another age, true to size, standing on its origin. Copies share one material, which is
+     * told through overrides how much of each copy to show: see {@code Patina.frag}.
+     */
+    public Spatial piece(Piece piece) {
+        Node prototype = prototypes.get(new Look(piece.meshKey(), Surface.MASONRY));
+        prototype.updateGeometricState();
+        Vector3f size = ((BoundingBox) prototype.getWorldBound()).getExtent(new Vector3f()).multLocal(2);
+        float longest = Math.max(piece.length(), Math.max(piece.height(), piece.depth()));
+        if (piece.form() == Form.AS_FOUND) {
+            longest = piece.length();
+        }
+        Spatial copy = prototype.clone(false);
+        if (piece.fitted()) {
+            copy.setLocalScale(piece.length() / size.x, piece.height() / size.y, piece.depth() / size.z);
+        } else {
+            copy.setLocalScale(longest);
+        }
+        copy.setLocalTranslation(0, size.y * copy.getLocalScale().y / 2, 0);
+        Vector4f span = new Vector4f(size.x, size.y, size.z, copy.getLocalScale().x);
+        copy.depthFirstTraversal(s -> {
+            if (s instanceof Geometry g) {
+                g.getMaterial().setVector4("Span", span);
+            }
+        });
+        Node holder = new Node(piece.meshKey());
+        holder.attachChild(copy);
         return holder;
     }
 

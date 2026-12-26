@@ -6,6 +6,7 @@ import com.jme3.app.state.BaseAppState;
 import com.jme3.app.state.AppStateManager;
 import game.audio.AudioState;
 import game.bench.BenchState;
+import game.past.VisionState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
@@ -67,6 +68,7 @@ final class LoadingState extends BaseAppState {
             states.attach(new HudState());
             states.attach(new JournalState());
             states.attach(new MapState());
+            states.attach(new VisionState()); // after the detector and the bench, which it puts out of sight
             if (showFinds) {
                 states.attach(new FindArrows());
             }

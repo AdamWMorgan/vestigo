@@ -51,6 +51,7 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | Right mouse or `F` (hold) | Pinpoint: narrow the search and slow down |
 | Left click or `E` | Dig |
 | `R` | Refill the open hole or trench you are looking at |
+| `V` (hold) | Let the present slip away, and see the valley as it was. Let go to come back |
 | `B` | Head-bob on or off |
 | `Tab` or `J` | Field journal, where you also sell your finds |
 | `M` | Estate map (`M` or `Esc` closes it) |
@@ -143,11 +144,32 @@ You get a page to look back on, then the plough, winter and spring go by, and yo
 
 The journal shows the season on every page and keeps the page for each past season in which you found something. That page is written from your finds, so cleaning an old one later can still change it.
 
+## Seeing the past
+
+Hold `V` in the meadow and the present slips away: the fence, the walls, the bench and your trenches fade, the mist comes down, and the valley is as it was in Roman times. Let go to return. You can walk about while you look, but not detect, dig or sit at the bench. The ground is today's ground, and what stands on it now, such as the field wall, still gets in your way.
+
+It is built from what you have uncovered, and from nothing else:
+
+- **Walls, floors, roads, mosaics, hearths and kilns** rise exactly where a trench found them. A little of a wall seen is a pale, broken outline. See more of it, and it stands. A roof needs the walls on both sides of it, and a fire burns once its hearth is well known.
+- **Cleaned Roman finds** leave something near where they lay. A hobnail brings back a strip of worn road, and a coin a table.
+- **Sounds** come from the buildings that earned them: a fire, hammering, a distant horn.
+
+Until then there is only mist, older trees and wind. The vision never shows where something is still hidden, not even as a gap or a mark in the grass.
+
+Now and then somebody may be standing at the edge of sight.
+
+None of this is saved. The game works it out afresh from your finds and discoveries.
+
 ## Tuning
 
 | What | Where |
 | --- | --- |
 | Volumes: master, breeze, stream, birds, footsteps, digging, detector, brush, trowel, chimes, coins | Constants at the top of `game.audio.AudioState` |
+| Volumes long ago: wind, fire, hammering, horn | `OLD_WIND`, `FIRESIDE`, `HAMMERS` and `HORNS` in `game.audio.AudioState` |
+| Light, mist and colour long ago, what rises from what, and what each find brings back | `AGE` in `game.past.RomanAge` |
+| How long the past takes to come and go | `SLIPPING` and `RETURNING` in `game.past.VisionState` |
+| How much must be seen before something stands firm | `solid` in `game.past.Seen`, `FIRM` and `MOSTLY` in `game.past.Vision` |
+| How often somebody is there, how far off, and how faint | Constants at the top of `game.past.Glimpse` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | How long the turning of the year takes, and how near the gate to stand | `PICTURE`, `YEAR` and `REACH` in `game.season.SeasonState` |
@@ -183,13 +205,14 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | Package | What lives there |
 | --- | --- |
 | `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
-| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Clip` (keeps what is laid bare inside its own trench) |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Clip` (keeps what is laid bare inside its own trench), and for the past `Air` (its light and mist), `Trodden` (ground worn bare then) and `OldTurf` (grass that gives nothing away) |
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
 | `game.land` | `LandPlan` (everything buried in this land for good, by seed, with nothing about how it looks), `Planner` (lays it out), `Part` (a wall, floor, road, ditch or hearth) and `Deposit` (a small find or sherd) |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what has come out or been seen, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
+| `game.past` | Seeing the past. `Vision` decides what stands where, from discoveries and cleaned finds alone. `RomanAge` holds everything that is Roman about it, as data: another era is another `Age`. `PastScene` draws it, `StandIns` are its built-in models, `Glimpse` is the figure, and `VisionState` listens for `V` |
 | `game.audio` | Sound synthesis and playback |
 | `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
 | `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it and lets you draw trenches on it, `EstateMap` draws it), `FeatureSketch` (drawings of what stays in the ground), `SeasonPage` (looking back on a season), `SeasonArt` (the three pictures), bench, trench and season panels |

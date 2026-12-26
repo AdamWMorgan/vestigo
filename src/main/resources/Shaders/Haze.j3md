@@ -9,9 +9,13 @@ MaterialDef Haze {
         Color SunColor
         Color SkyAmbient
         Color GroundAmbient
+        Float Past
+        Color PastMist
+        Color PastGlow
         Matrix4 ViewProjectionInverse
         Vector3 Eye
         Float Density
+        Float Lying
     }
     Technique {
         VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Post/Post.vert

@@ -5,6 +5,9 @@ MaterialDef Sky {
         Color SunColor
         Color SkyAmbient
         Color GroundAmbient
+        Float Past
+        Color PastMist
+        Color PastGlow
     }
     Technique {
         VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Sky.vert

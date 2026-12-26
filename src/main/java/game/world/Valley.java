@@ -235,6 +235,11 @@ public final class Valley {
         return roundedBox(p.x + 7, p.y + 3, 9, 4.2f, 0.6f);
     }
 
+    /** Whether it is people of today who keep the grass down here, rather than the stream. */
+    boolean isTrampled(float x, float z) {
+        return streamDistance(x, z) > streamHalfWidth(z) + 1.9f;
+    }
+
     /** 0 = turf, 1 = bare earth. */
     public float bareness(float x, float z) {
         float path = 1 - smooth(0.45f, 1.7f, trackDistance(x, z));
@@ -249,16 +254,33 @@ public final class Valley {
 
     /** Typical blade height in metres; sheep keep the earthwork short, the margins run wild. */
     public float grassHeight(float x, float z) {
+        return (plainHeight(x, z) + 0.26f * (1 - smooth(0.5f, 2.2f, wallDistance(x, z)))) * (1 - 0.38f * zones.trace(x, z));
+    }
+
+    /** Whether the grass here says anything about what stands or lies beneath it. */
+    boolean isTelling(float x, float z) {
+        return zones.trace(x, z) != 0 || wallDistance(x, z) < 2.2f;
+    }
+
+    /** The same, if there were nothing beneath it. */
+    float plainHeight(float x, float z) {
         float h = 0.17f + 0.20f * smooth(0.42f, 0.72f, fbm(x * 0.075f, z * 0.075f, 3, SEED + 41));
         h *= lerp(0.62f, 1, smooth(-3, 7, fortDistance(x, z)));
-        h += 0.26f * (1 - smooth(0.5f, 2.2f, wallDistance(x, z)));
         float bank = streamDistance(x, z) - streamHalfWidth(z);
         h += 0.24f * (1 - smooth(1.5f, 6, bank));
         h += 0.22f * smooth(76, 87, Math.max(Math.abs(x), Math.abs(z)));
-        return h * (1 - 0.38f * zones.trace(x, z));
+        return h;
     }
 
     public Tint grassTint(float x, float z) {
+        Tint t = plainTint(x, z);
+        float trace = zones.trace(x, z);
+        // Greener than whatever grass is around it, or it would vanish wherever the meadow is mossy.
+        Tint green = new Tint(t.r() * 0.56f, t.g() * 0.75f, t.b() * 0.70f);
+        return trace >= 0 ? t.mix(Tint.hex(0xB9AC6C), 0.55f * trace) : t.mix(green, -0.62f * trace);
+    }
+
+    Tint plainTint(float x, float z) {
         Tint meadow = Tint.hex(0x628642);
         Tint moss = Tint.hex(0x48703A);
         Tint straw = Tint.hex(0xA3985A);
@@ -267,10 +289,6 @@ public final class Valley {
         float dry = smooth(0.52f, 0.80f, fbm(x * 0.09f + 40, z * 0.09f, 2, SEED + 61)) * 0.55f;
         dry = Math.max(dry, 0.55f * FastMath.exp(-sq(fortDistance(x, z) / 1.8f)));
         float lush = 1 - smooth(2, 14, streamDistance(x, z));
-        t = t.mix(straw, dry * (1 - lush)).mix(Tint.hex(0x467540), lush * 0.6f);
-        float trace = zones.trace(x, z);
-        // Greener than whatever grass is around it, or it would vanish wherever the meadow is mossy.
-        Tint green = new Tint(t.r() * 0.56f, t.g() * 0.75f, t.b() * 0.70f);
-        return trace >= 0 ? t.mix(Tint.hex(0xB9AC6C), 0.55f * trace) : t.mix(green, -0.62f * trace);
+        return t.mix(straw, dry * (1 - lush)).mix(Tint.hex(0x467540), lush * 0.6f);
     }
 }

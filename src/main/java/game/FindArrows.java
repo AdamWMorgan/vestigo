@@ -123,7 +123,8 @@ public final class FindArrows extends BaseAppState implements ActionListener {
         clock += tpf;
         arrows.entrySet().removeIf(e -> e.getKey().isRecovered() && e.getValue().removeFromParent());
         ModeState.Mode mode = getState(ModeState.class).mode();
-        boolean shown = wanted && mode != ModeState.Mode.BENCH && mode != ModeState.Mode.TRENCH && mode != ModeState.Mode.SEASON;
+        boolean shown = wanted && mode != ModeState.Mode.BENCH && mode != ModeState.Mode.TRENCH && mode != ModeState.Mode.SEASON
+                && !getState(ModeState.class).isDreaming();
         node.setCullHint(shown ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
         Vector3f eye = getApplication().getCamera().getLocation();
         float bob = 0.04f * FastMath.sin(clock * 3);

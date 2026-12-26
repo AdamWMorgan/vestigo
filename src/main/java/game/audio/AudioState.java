@@ -12,12 +12,15 @@ import com.jme3.math.Vector3f;
 import com.jme3.util.BufferUtils;
 import game.artefact.MaterialClass;
 import game.artefact.Rarity;
+import game.past.Vision;
 import game.world.Surface;
 import game.world.Valley;
 import game.world.WorldState;
 
 import java.nio.ByteBuffer;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -44,6 +47,11 @@ public final class AudioState extends BaseAppState {
     private static final float CHIMES = 0.62f;
     private static final float COINS = 0.45f;
     private static final float TROWELLING = 0.45f;
+    /** Long ago: the wind, a fire close by, and what carries from further off. */
+    private static final float OLD_WIND = 0.34f;
+    private static final float FIRESIDE = 0.40f;
+    private static final float HAMMERS = 0.30f;
+    private static final float HORNS = 0.34f;
 
     private final Map<MaterialClass.Voice, AudioNode> voices = new EnumMap<>(MaterialClass.Voice.class);
     private final AudioNode[] crunches = new AudioNode[3];
@@ -66,6 +74,12 @@ public final class AudioState extends BaseAppState {
     private float brushDrift;
     private float nextBird = 4;
     private float weather;
+    private final AudioNode[] hammers = new AudioNode[3];
+    private AudioNode horn;
+    private AudioNode fire;
+    private float past;
+    private float nextHammer;
+    private float nextHorn;
 
     @Override
     protected void initialize(Application app) {
@@ -105,6 +119,11 @@ public final class AudioState extends BaseAppState {
             birds[i].setRefDistance(16);
             birds[i].setMaxDistance(400);
         }
+        for (int i = 0; i < hammers.length; i++) {
+            hammers[i] = from(node("hammer" + i, synth.hammering(i)), 14, 300);
+        }
+        horn = from(node("horn", synth.horn()), 24, 500);
+        fire = from(loop("fire", synth.hearth()), 2.2f, 60);
         app.getListener().setVolume(MASTER);
         breeze.setVolume(BREEZE);
         breeze.play();
@@ -133,6 +152,71 @@ public final class AudioState extends BaseAppState {
         AudioNode n = node(name, samples);
         n.setLooping(true);
         return n;
+    }
+
+    /** Heard from one place, at full strength within {@code near} metres of it. */
+    private static AudioNode from(AudioNode n, float near, float far) {
+        n.setPositional(true);
+        n.setRefDistance(near);
+        n.setMaxDistance(far);
+        return n;
+    }
+
+    /**
+     * Today's birds fall silent, the wind comes up, and whatever has been uncovered can be heard again. Call every
+     * frame while any of the past shows, and once more when none does.
+     *
+     * @param level 0 for today, 1 for long ago
+     */
+    public void past(float level, List<Vision.Sound> sounds, float tpf) {
+        if (level > 0 && past <= 0) { // settle in before anybody lifts a hammer
+            nextHammer = 3 + 3 * FastMath.nextRandomFloat();
+            nextHorn = 7 + 9 * FastMath.nextRandomFloat();
+        }
+        past = level;
+        if (!audible) {
+            return;
+        }
+        Vector3f ear = getApplication().getCamera().getLocation();
+        Vector3f hearth = sounds.stream().filter(s -> s.echo() == Echo.FIRE).map(Vision.Sound::at)
+                .min(Comparator.comparingDouble(ear::distanceSquared)).orElse(null);
+        boolean burning = fire.getStatus() == AudioSource.Status.Playing;
+        if (hearth != null && level > 0.02f) {
+            move(fire, hearth);
+            fire.setVolume(FIRESIDE * level);
+            if (!burning) {
+                fire.play();
+            }
+        } else if (burning) {
+            fire.stop();
+        }
+        if (level < 1) {
+            return;
+        }
+        nextHammer -= tpf;
+        nextHorn -= tpf;
+        if (nextHammer < 0) {
+            nextHammer = 6 + 9 * FastMath.nextRandomFloat();
+            call(sounds, Echo.HAMMER, hammers[FastMath.nextRandomInt(0, hammers.length - 1)], HAMMERS);
+        }
+        if (nextHorn < 0) {
+            nextHorn = 45 + 50 * FastMath.nextRandomFloat();
+            call(sounds, Echo.HORN, horn, HORNS);
+        }
+    }
+
+    /** Sounds from any one of the places that have earned it, or not at all. */
+    private static void call(List<Vision.Sound> sounds, Echo echo, AudioNode n, float volume) {
+        List<Vision.Sound> places = sounds.stream().filter(s -> s.echo() == echo).toList();
+        if (!places.isEmpty()) {
+            move(n, places.get(FastMath.nextRandomInt(0, places.size() - 1)).at());
+            shot(n, volume, 0.95f + 0.08f * FastMath.nextRandomFloat());
+        }
+    }
+
+    private static void move(AudioNode n, Vector3f to) {
+        n.setLocalTranslation(to);
+        n.updateGeometricState();
     }
 
     /** A detector blip in the voice of this metal; stronger signals ring louder and sharper. */
@@ -284,9 +368,10 @@ public final class AudioState extends BaseAppState {
 
         // A slower drift over the loop's own swells, so sixteen seconds never sounds like sixteen seconds.
         weather += tpf;
-        breeze.setVolume(BREEZE * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1)));
+        breeze.setVolume(FastMath.interpolateLinear(past, BREEZE, OLD_WIND) * (0.80f + 0.20f * FastMath.sin(weather * 0.17f) * FastMath.sin(weather * 0.071f + 1)));
+        breeze.setPitch(1 - 0.20f * past);
 
-        nextBird -= tpf;
+        nextBird -= past > 0 ? 0 : tpf;
         if (nextBird < 0) {
             nextBird = 6 + 11 * FastMath.nextRandomFloat();
             AudioNode bird = birds[FastMath.nextRandomInt(0, birds.length - 1)];
@@ -308,6 +393,7 @@ public final class AudioState extends BaseAppState {
             }
             breeze.stop();
             stream.stop();
+            fire.stop();
         }
     }
 

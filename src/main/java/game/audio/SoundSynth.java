@@ -293,6 +293,62 @@ final class SoundSynth {
         return finish(echo(lowPass(out, 3600)), 0.5f); // distance takes the edge off
     }
 
+    // --- long ago ------------------------------------------------------------------------
+
+    /** Six seconds of a small wood fire: a low breath of flame, and sparks letting go. */
+    float[] hearth() {
+        int n = RATE * 6;
+        float[] out = lowPass(noise(n + RATE), 240);
+        float[] hiss = lowPass(noise(n + RATE), 2600);
+        for (int i = 0; i < out.length; i++) {
+            double p = i / (6.0 * RATE);
+            double draw = 0.7 + 0.2 * Math.sin(TAU * 2 * p) + 0.1 * Math.sin(TAU * 5 * p + 2);
+            out[i] = (float) (out[i] * 2.2 * draw + hiss[i] * 0.05 * draw);
+        }
+        for (int g = 0; g < 210; g++) {
+            double loud = Math.pow(rnd.nextDouble(), 4);
+            grain(out, rnd.nextDouble() * 6.8, 900 + 2600 * rnd.nextDouble(), 0.05 + 0.75 * loud);
+        }
+        return finish(crossfadeLoop(lowPass(out, 5200), RATE), 0.5f);
+    }
+
+    /** Somebody at work a field away: a few unhurried blows, the last one lighter. */
+    float[] hammering(int variant) {
+        int blows = 3 + variant;
+        double gap = 0.52 + 0.05 * variant;
+        float[] out = seconds(blows * gap + 1.4);
+        for (int b = 0; b < blows; b++) {
+            double at = b * gap + 0.018 * (rnd.nextDouble() - 0.5);
+            double loud = b == blows - 1 ? 0.55 : 0.85 + 0.15 * rnd.nextDouble();
+            for (int i = (int) (Math.max(0, at) * RATE); i < out.length; i++) {
+                double t = i / (double) RATE - Math.max(0, at);
+                out[i] += (float) (loud * Math.min(1, t / 0.0015) * (Math.sin(TAU * 1180 * t) * Math.exp(-t / 0.10)
+                        + 0.55 * Math.sin(TAU * 1893 * t) * Math.exp(-t / 0.065) + 0.30 * Math.sin(TAU * 3120 * t) * Math.exp(-t / 0.030)
+                        + 0.80 * Math.sin(TAU * 172 * t) * Math.exp(-t / 0.030)));
+            }
+        }
+        return finish(soften(echo(lowPass(out, 2300))), 0.5f);
+    }
+
+    /** A bronze horn from the far side of the valley: it rises to one note, leans on it, and lets it fall. */
+    float[] horn() {
+        float[] out = seconds(5.2);
+        double phase = 0;
+        for (int i = 0; i < 3.4 * RATE; i++) {
+            double t = i / (double) RATE;
+            double hz = t < 1.05 ? 146.8 : 146.8 + (220.0 - 146.8) * Math.min(1, (t - 1.05) / 0.09);
+            hz *= 1 + 0.004 * Math.sin(TAU * 4.6 * t) - 0.03 * Math.max(0, (t - 3.0) / 0.4);
+            phase += TAU * hz / RATE;
+            double swell = Math.min(1, t / 0.18) * Math.min(1, (3.4 - t) / 0.7) * (0.75 + 0.25 * Math.sin(Math.PI * t / 3.4));
+            double brass = 0;
+            for (int h = 1; h <= 6; h++) { // brighter as it is blown harder
+                brass += Math.sin(phase * h) * Math.pow(0.62, h - 1) * Math.pow(swell, 0.6 * h);
+            }
+            out[i] = (float) (brass * swell);
+        }
+        return finish(soften(echo(echo(lowPass(out, 900)))), 0.5f);
+    }
+
     // --- building blocks ---------------------------------------------------------------
 
     private static double envelope(double t, double attack, double length) {

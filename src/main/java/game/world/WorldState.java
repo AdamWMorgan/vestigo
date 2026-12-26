@@ -7,11 +7,17 @@ import com.jme3.asset.AssetManager;
 import com.jme3.environment.EnvironmentProbeControl;
 import com.jme3.light.DirectionalLight;
 import com.jme3.light.LightProbe;
+import com.jme3.material.MatParamOverride;
+import com.jme3.math.ColorRGBA;
+import com.jme3.math.FastMath;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.BloomFilter;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.shader.VarType;
 import com.jme3.shadow.DirectionalLightShadowFilter;
 import com.jme3.shadow.EdgeFilteringMode;
 
@@ -19,10 +25,27 @@ import com.jme3.shadow.EdgeFilteringMode;
 public final class WorldState extends BaseAppState {
     private static final float SHADOW_RANGE = 95;
     private static final int SHADOW_SOFTNESS = 7;
+    private static final float SHADOW = 0.52f;
+    private static final float PAST_SHADOW = 0.34f;
+    /** The present is gone altogether by this point of the blend. */
+    private static final float GONE = 0.85f;
 
     private final Valley valley;
     private final Obstacles obstacles = new Obstacles();
     private final Node world = new Node("World");
+    private final Trodden trodden = new Trodden();
+    private Node recent;
+    private Node past;
+    private DirectionalLight sun;
+    private HazeFilter haze;
+    private GradeFilter grade;
+    /** What the whole world is told while it shows another age. Switched off, they cost nothing. */
+    private final MatParamOverride[] air = {
+        new MatParamOverride(VarType.Float, "Past", 0f), new MatParamOverride(VarType.Vector4, "PastMist", null),
+        new MatParamOverride(VarType.Vector4, "PastGlow", null), new MatParamOverride(VarType.Vector4, "SunColor", null),
+        new MatParamOverride(VarType.Vector4, "SkyAmbient", null), new MatParamOverride(VarType.Vector4, "GroundAmbient", null)};
+    private final MatParamOverride going = new MatParamOverride(VarType.Vector2, "Fade", null);
+    private final MatParamOverride coming = new MatParamOverride(VarType.Vector2, "Fade", null);
     private final Vector3f coil = new Vector3f(0, -100, 0);
 
     private Heightfield ground;
@@ -50,16 +73,29 @@ public final class WorldState extends BaseAppState {
 
         TerrainBuilder terrain = new TerrainBuilder(valley, ground);
         world.attachChild(terrain.build(am, digs));
-        world.attachChild(new PropBuilder(valley, ground, obstacles, am, digs).build(new TreeFactory(am)));
+        PropBuilder props = new PropBuilder(valley, ground, obstacles, am, digs);
+        TreeFactory flora = new TreeFactory(am);
+        world.attachChild(props.build(flora));
+        recent = props.recent();
+        world.attachChild(recent);
+        past = new Node("Past");
+        Node oldWood = props.oldWood(flora);
+        past.attachChild(oldWood);
+        world.attachChild(past);
         world.attachChild(SkyAndWater.stream(am, valley, ground));
         world.attachChild(SkyAndWater.motes(am));
         grass = new GrassBuilder(valley, ground);
         world.attachChild(grass.build(am, digs));
         excavations = new Excavations(am, ground, digs);
-        world.attachChild(excavations.node());
+        recent.attachChild(excavations.node());
+        terrain.turf().setTexture("Trodden", trodden.texture());
+        grass.material().setTexture("Trodden", trodden.texture());
+        var oldTurf = OldTurf.of(valley);
+        terrain.turf().setTexture("OldTurf", oldTurf);
+        grass.material().setTexture("OldTurf", oldTurf);
         coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
         workbench = new Workbench(am, ground, obstacles, terrain.turf(), grass.material());
-        world.attachChild(workbench.node());
+        recent.attachChild(workbench.node());
         trenchSites = new TrenchSites(valley, ground, obstacles);
 
         Geometry sky = SkyAndWater.sky(am);
@@ -67,7 +103,7 @@ public final class WorldState extends BaseAppState {
         root.attachChild(world);
 
         // PBR objects (detector, finds, future .glb models) see the same sun plus a baked sky probe.
-        DirectionalLight sun = new DirectionalLight(Daylight.SUN_DIR.negate(), Daylight.SUN);
+        sun = new DirectionalLight(Daylight.SUN_DIR.negate(), Daylight.SUN.clone());
         root.addLight(sun);
         EnvironmentProbeControl.tagGlobal(sky);
         skyProbe = new EnvironmentProbeControl(am, 128);
@@ -78,14 +114,15 @@ public final class WorldState extends BaseAppState {
         shadows = new DirectionalLightShadowFilter(am, 2048, 3);
         shadows.setLight(sun);
         shadows.setLambda(0.72f);
-        shadows.setShadowIntensity(0.52f);
+        shadows.setShadowIntensity(SHADOW);
         shadows.setShadowZExtend(SHADOW_RANGE);
         shadows.setShadowZFadeLength(25);
         shadows.setEdgeFilteringMode(EdgeFilteringMode.PCF8);
         shadows.setEdgesThickness(SHADOW_SOFTNESS);
         shadows.setRenderBackFacesShadows(false); // surfaces facing away are dark already; testing them only adds speckle
         atmosphere.addFilter(shadows);
-        atmosphere.addFilter(new HazeFilter());
+        haze = new HazeFilter();
+        atmosphere.addFilter(haze);
         BloomFilter bloom = new BloomFilter(BloomFilter.GlowMode.Scene);
         bloom.setDownSamplingFactor(2);
         bloom.setExposurePower(3.2f);
@@ -93,8 +130,66 @@ public final class WorldState extends BaseAppState {
         bloom.setBlurScale(1.8f);
         bloom.setBloomIntensity(0.55f);
         atmosphere.addFilter(bloom);
-        atmosphere.addFilter(new GradeFilter());
+        grade = new GradeFilter();
+        atmosphere.addFilter(grade);
         app.getViewPort().addProcessor(atmosphere);
+
+        for (MatParamOverride o : air) {
+            world.addMatParamOverride(o);
+        }
+        recent.addMatParamOverride(going);
+        oldWood.addMatParamOverride(coming);
+        setPast(0, null);
+    }
+
+    /**
+     * Lets the present slip away. The ground keeps its shape and everything solid stays solid.
+     *
+     * @param blend 0 for today, 1 for the other age
+     */
+    public void setPast(float blend, Air then) {
+        boolean today = blend <= 0;
+        for (MatParamOverride o : air) {
+            o.setEnabled(!today);
+        }
+        going.setEnabled(!today);
+        coming.setEnabled(!today && blend < 1);
+        past.setCullHint(today ? Spatial.CullHint.Always : Spatial.CullHint.Inherit);
+        recent.setCullHint(blend < GONE ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
+        haze.past(blend, then);
+        grade.past(blend, then);
+        // Shadows can't dissolve, so they thin out while everything changes places.
+        float changing = 4 * blend * (1 - blend);
+        shadows.setShadowIntensity(FastMath.interpolateLinear(blend, SHADOW, PAST_SHADOW) * (1 - 0.75f * changing));
+        sun.setColor(today ? Daylight.SUN.clone() : between(Daylight.SUN, then.sun(), blend));
+        workbench.setPresence(1 - blend);
+        if (!today) {
+            Object[] values = {blend, then.mist(), then.glow(), between(Daylight.SUN, then.sun(), blend),
+                between(Daylight.SKY_AMBIENT, then.sky(), blend), between(Daylight.GROUND_AMBIENT, then.ground(), blend)};
+            for (int i = 0; i < air.length; i++) {
+                air[i].setValue(values[i]);
+            }
+            going.setValue(new Vector2f(blend / GONE, 1));
+            coming.setValue(new Vector2f(blend, -1));
+        }
+    }
+
+    private static ColorRGBA between(ColorRGBA a, ColorRGBA b, float blend) {
+        return new ColorRGBA().interpolateLocal(a, b, blend);
+    }
+
+    /** Whatever stood here long ago goes under this node. It is only drawn while the past shows. */
+    public Node past() {
+        return past;
+    }
+
+    /** Everything that goes when the past comes. */
+    public Node today() {
+        return recent;
+    }
+
+    public Trodden trodden() {
+        return trodden;
     }
 
     @Override
@@ -132,7 +227,7 @@ public final class WorldState extends BaseAppState {
     public TrenchWorks peg(TrenchSite site) {
         TrenchWorks works = new TrenchWorks(getApplication().getAssetManager(), ground, digs, excavations, site);
         obstacles.trench(site);
-        world.attachChild(works.node());
+        recent.attachChild(works.node());
         return works;
     }
 

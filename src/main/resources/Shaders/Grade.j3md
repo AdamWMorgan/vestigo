@@ -5,6 +5,8 @@ MaterialDef Grade {
         Int NumSamplesDepth
         Texture2D Texture
         Texture2D DepthTexture
+        Float Colour
+        Float Past
     }
     Technique {
         VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Post/Post.vert

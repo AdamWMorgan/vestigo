@@ -46,6 +46,13 @@ MaterialDef Patina {
         // Wear, cover, dullness, pitting: see ConditionGrade
         Vector4 Condition : 0.0 0.0 0.0 0.0
         Vector3 Grain : 0.0 0.0 0.0
+
+        // Things seen in the past: from where to where along its length it shows, how solid it is, how broken
+        Vector4 Ghost
+        // Size in unit space, and its longest side in metres
+        Vector4 Span : 1.0 1.0 1.0 1.0
+        Float Past
+        Color PastMist
     }
 
     Technique {
@@ -86,6 +93,7 @@ MaterialDef Patina {
             AO_MAP : LightMapAsAOMap
             AO_PACKED_IN_MR_MAP : AoPackedInMRMap
             VERTEX_COLOR : UseVertexColor
+            GHOST : Ghost
         }
     }
 

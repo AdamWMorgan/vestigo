@@ -32,6 +32,8 @@ public final class PropBuilder {
     private final Material mossy;
     private final Random rnd = new Random(1899);
     private final Node node = new Node("Props");
+    /** What was not there yet long ago, or not like this. */
+    private final Node recent = new Node("Of this age");
 
     PropBuilder(Valley valley, Heightfield ground, Obstacles obstacles, AssetManager am, DigMap digs) {
         this.valley = valley;
@@ -55,11 +57,39 @@ public final class PropBuilder {
         return node;
     }
 
+    /**
+     * Everything that goes when the present slips away: walls, fence and hedges, but also the stones that hint at
+     * something older, which would only tell tales. What is left is water, scrub and open ground.
+     */
+    Node recent() {
+        return recent;
+    }
+
     private void add(String name, MeshBuilder mb, Material m) {
         Geometry g = new Geometry(name, mb.build());
         g.setMaterial(m);
         g.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
-        node.attachChild(g);
+        recent.attachChild(g);
+    }
+
+    /** The same trees grown vast, and a deeper wood beyond. They stand only where trees stand now, or out past the hedges. */
+    Node oldWood(TreeFactory flora) {
+        Node wood = new Node("Old wood");
+        Random dice = new Random(43);
+        for (int i = 0; i < TREES.length; i++) {
+            float[] t = TREES[i];
+            wood.attachChild(flora.tree(i + 2, on(t[0], t[1], -0.15f), dice.nextFloat() * 6, t[2] * (1.55f + 0.35f * dice.nextFloat())));
+        }
+        for (int i = 0; i < 90; i++) {
+            float a = FastMath.TWO_PI * (i + dice.nextFloat()) / 90;
+            float r = 94 + 34 * dice.nextFloat();
+            float x = FastMath.cos(a) * r * 1.12f;
+            float z = FastMath.sin(a) * r * 1.08f;
+            if (Math.max(Math.abs(x), Math.abs(z)) > 91 && valley.streamDistance(x, z) > 7) {
+                wood.attachChild(flora.tree(dice.nextInt(6), on(x, z, -0.2f), dice.nextFloat() * 6, 1.5f + 0.9f * dice.nextFloat()));
+            }
+        }
+        return wood;
     }
 
     private Vector3f on(float x, float z, float lift) {
@@ -180,7 +210,7 @@ public final class PropBuilder {
             }
         }
         add("Cobbles", mb, mossy);
-        node.getChild("Cobbles").setShadowMode(RenderQueue.ShadowMode.Receive); // or lifted ones would still cast theirs
+        recent.getChild("Cobbles").setShadowMode(RenderQueue.ShadowMode.Receive); // or lifted ones would still cast theirs
     }
 
     private float sag() {
@@ -227,6 +257,8 @@ public final class PropBuilder {
             Shapes.rock(mb, new Vector3f(x, 0.0f, zz), new Vector3f(0.36f, 0.17f, 0.30f + 0.08f * rnd.nextFloat()),
                     Shapes.yaw(rnd.nextFloat() * 3), 0.5f, 0.03f, 3, rnd.nextInt(400), Tint.hex(0x8B8778));
         }
+        add("Stepping stones", mb, plain);
+        mb = new MeshBuilder();
         for (int k = 0; k < 150; k++) { // river-worn cobbles along both margins
             float cz = -95 + 190 * rnd.nextFloat();
             float side = rnd.nextBoolean() ? 1 : -1;
@@ -237,12 +269,13 @@ public final class PropBuilder {
                     0.8f, 0.03f, 2, rnd.nextInt(400), stone().mix(Tint.hex(0x9A7F63), rnd.nextFloat() * 0.5f));
         }
         add("River stones", mb, plain);
+        node.attachChild(recent.getChild("River stones")); // the river has always had those
     }
 
     private void planting(TreeFactory flora) {
         for (int i = 0; i < TREES.length; i++) {
             float[] t = TREES[i];
-            node.attachChild(flora.tree(i, on(t[0], t[1], 0), rnd.nextFloat() * 6, t[2] * 1.12f));
+            recent.attachChild(flora.tree(i, on(t[0], t[1], 0), rnd.nextFloat() * 6, t[2] * 1.12f));
             obstacles.post(t[0], t[1], 0.42f * t[2]);
         }
         for (int i = 0; i < 70; i++) { // woodland edge beyond the field
@@ -251,7 +284,7 @@ public final class PropBuilder {
             float x = FastMath.cos(a) * r * 1.1f;
             float z = FastMath.sin(a) * r * 1.05f;
             if (Math.max(Math.abs(x), Math.abs(z)) > 93) {
-                node.attachChild(flora.tree(rnd.nextInt(6), on(x, z, -0.1f), rnd.nextFloat() * 6, 1.1f + 0.7f * rnd.nextFloat()));
+                recent.attachChild(flora.tree(rnd.nextInt(6), on(x, z, -0.1f), rnd.nextFloat() * 6, 1.1f + 0.7f * rnd.nextFloat()));
             }
         }
         hedgeLine(flora, new Vector2f(-88, 62), new Vector2f(-89, -86));
@@ -294,7 +327,7 @@ public final class PropBuilder {
             float x = a.x + (b.x - a.x) * t + (rnd.nextFloat() - 0.5f) * 0.7f;
             float z = a.y + (b.y - a.y) * t + (rnd.nextFloat() - 0.5f) * 0.7f;
             Quaternion rot = Shapes.yaw(yaw + (rnd.nextBoolean() ? 0 : FastMath.PI) + (rnd.nextFloat() - 0.5f) * 0.15f);
-            node.attachChild(flora.hedge(rnd.nextInt(3), on(x, z, -0.15f), rot, 1.05f + 0.35f * rnd.nextFloat()));
+            recent.attachChild(flora.hedge(rnd.nextInt(3), on(x, z, -0.15f), rot, 1.05f + 0.35f * rnd.nextFloat()));
         }
     }
 

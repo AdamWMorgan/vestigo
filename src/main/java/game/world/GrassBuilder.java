@@ -19,6 +19,8 @@ import java.util.stream.IntStream;
 final class GrassBuilder {
     private static final int CHUNKS = 12;
     private static final float CHUNK = 2 * Valley.INNER / CHUNKS;
+    /** Added to the phase of a blade that only shows in the past. The shader looks for it. */
+    private static final float OLD = 2;
     private static final float SPACING = 0.29f;
     private static final float VISIBLE = 74;
     private static final int[] PETALS = {0xF4EBD0, 0xF4EBD0, 0xF2C230, 0xF2C230, 0xD9482B, 0x7C86D6, 0xC98BC0};
@@ -71,6 +73,7 @@ final class GrassBuilder {
     private Mesh chunk(int cx, int cz) {
         MeshBuilder mb = new MeshBuilder(false);
         Random rnd = new Random(cx * 7919L + cz * 104729L);
+        Random old = new Random(cx * 7919L + cz * 104729L + 1); // its own, so that today's grass stays as it was
         float x0 = cx * CHUNK - Valley.INNER;
         float z0 = cz * CHUNK - Valley.INNER;
         int steps = (int) (CHUNK / SPACING);
@@ -81,6 +84,10 @@ final class GrassBuilder {
                 float roll = rnd.nextFloat();
                 float y = ground.height(x, z);
                 if (y < 0.05f || roll < valley.bareness(x, z) * 1.6f) {
+                    if (y >= 0.05f && valley.isTrampled(x, z)) { // nobody had walked here yet
+                        float h = valley.plainHeight(x, z) * (0.75f + 0.5f * old.nextFloat());
+                        oldTuft(mb, old, x, y, z, h, valley.grassTint(x, z));
+                    }
                     continue;
                 }
                 float h = valley.grassHeight(x, z) * (0.75f + 0.5f * rnd.nextFloat());
@@ -103,8 +110,18 @@ final class GrassBuilder {
         return mb.build();
     }
 
+    /** Grass on what are now paths. It keeps under the ground until the past comes. */
+    private void oldTuft(MeshBuilder mb, Random rnd, float x, float y, float z, float h, Tint tint) {
+        tuft(mb, rnd, x, y, z, h, 5, 0.011f + 0.013f * h, 0.15f, tint, OLD);
+    }
+
     private void tuft(MeshBuilder mb, Random rnd, float x, float y, float z, float height, int blades,
                       float width, float spread, Tint tint) {
+        tuft(mb, rnd, x, y, z, height, blades, width, spread, tint, 0);
+    }
+
+    private void tuft(MeshBuilder mb, Random rnd, float x, float y, float z, float height, int blades,
+                      float width, float spread, Tint tint, float when) {
         for (int b = 0; b < blades; b++) {
             float a = rnd.nextFloat() * FastMath.TWO_PI;
             float r = spread * FastMath.sqrt(rnd.nextFloat());
@@ -117,7 +134,7 @@ final class GrassBuilder {
             float face = rnd.nextFloat() * FastMath.TWO_PI;
             float wx = FastMath.cos(face) * width;
             float wz = FastMath.sin(face) * width;
-            float phase = rnd.nextFloat();
+            float phase = rnd.nextFloat() + when;
             Tint root = tint.scale(0.66f);
             Tint mid = tint.scale(0.94f + 0.16f * rnd.nextFloat());
             Tint tip = mid.mix(Tint.hex(0xD8CF74), 0.22f + 0.25f * rnd.nextFloat());

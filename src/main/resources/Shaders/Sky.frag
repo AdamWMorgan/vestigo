@@ -19,13 +19,14 @@ void main() {
         float edge = clamp((body - lit) * 3.2 + 0.55, 0.0, 1.0);
         vec3 shade = mix(vec3(0.56, 0.58, 0.68), hazeTint(dir), 0.35);
         vec3 bright = mix(vec3(1.10, 1.02, 0.90), gold * 1.25, pow(toSun, 3.0));
-        col = mix(col, mix(shade, bright, edge), cover * 0.86);
+        col = mix(col, mix(shade, bright, edge), cover * 0.86 * (1.0 - 0.85 * m_Past));
     } else {
         // Below the horizon only the reflection probe ever looks: warm grass bounce.
         col = mix(hazeTint(dir), vec3(0.16, 0.19, 0.08), smoothstep(0.0, 0.18, -dir.y));
     }
 
-    col += gold * (pow(toSun, 9.0) * 0.22 + pow(toSun, 90.0) * 0.55);
-    col += vec3(6.0, 4.6, 2.8) * smoothstep(0.99925, 0.99965, toSun);
+    float veil = 1.0 - 0.75 * m_Past;
+    col += gold * (pow(toSun, 9.0) * 0.22 + pow(toSun, 90.0) * 0.55) * veil;
+    col += vec3(6.0, 4.6, 2.8) * smoothstep(0.99925, 0.99965, toSun) * veil * veil;
     gl_FragColor = vec4(col, 1.0);
 }

@@ -5,6 +5,9 @@ uniform vec3 m_SunDir;       // unit vector pointing towards the sun
 uniform vec4 m_SunColor;
 uniform vec4 m_SkyAmbient;
 uniform vec4 m_GroundAmbient;
+uniform float m_Past;        // 0 today, 1 long ago; the air then has colours of its own
+uniform vec4 m_PastMist;
+uniform vec4 m_PastGlow;
 
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -36,7 +39,8 @@ vec3 hazeTint(vec3 dir) {
     vec2 a = normalize(dir.xz + vec2(1e-4));
     vec2 b = normalize(m_SunDir.xz + vec2(1e-4));
     float s = max(dot(a, b) * 0.5 + 0.5, 0.0);
-    return mix(vec3(0.60, 0.72, 0.78), vec3(1.16, 0.88, 0.54), pow(s, 2.6));
+    float sunward = pow(s, 2.6);
+    return mix(mix(vec3(0.60, 0.72, 0.78), vec3(1.16, 0.88, 0.54), sunward), mix(m_PastMist.rgb, m_PastGlow.rgb, sunward), m_Past);
 }
 
 vec3 skyGradient(vec3 dir) {
@@ -44,7 +48,8 @@ vec3 skyGradient(vec3 dir) {
     vec3 zenith = vec3(0.16, 0.33, 0.60);
     vec3 middle = vec3(0.40, 0.60, 0.74);
     vec3 col = mix(hazeTint(dir), middle, smoothstep(0.0, 0.30, up));
-    return mix(col, zenith, smoothstep(0.22, 0.95, up));
+    col = mix(col, zenith, smoothstep(0.22, 0.95, up));
+    return mix(col, hazeTint(dir), m_Past * (0.96 - 0.40 * up));
 }
 
 // Wrapped sun + hemisphere fill. translucency lets leaves and grass glow when backlit.

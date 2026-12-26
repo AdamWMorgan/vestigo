@@ -7,6 +7,7 @@ import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
 import game.artefact.FindLog;
 import game.land.LandPlan;
+import game.past.Age;
 import game.player.Kit;
 import game.trench.Trenches;
 import game.world.WorldState;
@@ -41,7 +42,7 @@ public final class GameSession extends BaseAppState {
         catalog = new ArtefactCatalog();
         finds = new FindLog();
         kit = new Kit(finds);
-        registry = new AssetRegistry(app.getAssetManager(), catalog);
+        registry = new AssetRegistry(app.getAssetManager(), catalog, Age.pieces());
         plan = new LandPlan(world.valley(), catalog, seed);
         trenches = new Trenches(plan, world.valley().zones(), world.trenchSites(), catalog, finds);
         bury();

@@ -147,14 +147,15 @@ public final class HudState extends BaseAppState {
             g.draw(new Ellipse2D.Float(6, 6, 208, 208));
         });
         promptPainted = "";
-        pause.paint(520, 280, scale, g -> {
-            Style.card(g, 520, 280, 0.96f);
+        pause.paint(520, 310, scale, g -> {
+            Style.card(g, 520, 310, 0.96f);
             Style.centred(g, "Resting on the wall", 260, 78, Style.font(Font.PLAIN, 38), Style.INK);
             Style.rule(g, 130, 390, 98);
             Style.centred(g, "Click or press Esc to carry on", 260, 140, Style.font(Font.PLAIN, 23), Style.INK);
             Style.centred(g, "Tab opens your journal", 260, 172, Style.font(Font.PLAIN, 21), Style.FADED);
             Style.centred(g, "M unrolls the estate map", 260, 202, Style.font(Font.PLAIN, 21), Style.FADED);
-            Style.centred(g, "Q packs up and goes home", 260, 232, Style.font(Font.PLAIN, 21), Style.FADED);
+            Style.centred(g, "Hold V in the meadow to see it long ago", 260, 232, Style.font(Font.PLAIN, 21), Style.FADED);
+            Style.centred(g, "Q packs up and goes home", 260, 262, Style.font(Font.PLAIN, 21), Style.FADED);
         });
         pause.at((width - pause.pixelWidth()) / 2f, (height - pause.pixelHeight()) / 2f, 20);
         if (cardEntry != null) {
@@ -172,16 +173,17 @@ public final class HudState extends BaseAppState {
         boolean journal = !mode.isPlaying() && !paused; // reading or at the bench, not out in the field
         boolean busy = getState(ExcavationState.class).isBusy();
         pause.setOpacity(paused ? 1 : 0);
-        dot.setOpacity(mode.isPlaying() && !busy ? 0.85f : 0);
-        plate.setOpacity(journal ? 0 : 1);
+        boolean dreaming = mode.isDreaming();
+        dot.setOpacity(mode.isPlaying() && !busy && !dreaming ? 0.85f : 0);
+        plate.setOpacity(journal || dreaming ? 0 : 1);
         updateTally();
-        tally.setOpacity(journal || tallyPainted.isEmpty() ? 0 : 1);
+        tally.setOpacity(journal || dreaming || tallyPainted.isEmpty() ? 0 : 1);
 
         updateRing(tpf, busy);
         updatePlate();
         updatePrompt(tpf);
-        updateHint(tpf, journal, busy);
-        updateCard(tpf, journal && mode.mode() != ModeState.Mode.TRENCH);
+        updateHint(tpf, journal || dreaming, busy);
+        updateCard(tpf, dreaming || journal && mode.mode() != ModeState.Mode.TRENCH);
         portrait.update(tpf);
     }
 
@@ -197,7 +199,9 @@ public final class HudState extends BaseAppState {
     private void updatePrompt(float tpf) {
         String text = "";
         int waiting = 0;
-        if (getState(BenchState.class).isWithinReach()) {
+        if (mode.isDreaming()) {
+            text = ""; // none of it is there to be used
+        } else if (getState(BenchState.class).isWithinReach()) {
             text = "[E] Use Restoration Bench";
             waiting = session.finds().uncleaned().size();
         } else if (mode.isPlaying() && getState(ExcavationState.class).refillable() != null) {

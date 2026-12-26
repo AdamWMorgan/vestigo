@@ -1,0 +1,25 @@
+// A small fire of long ago: leaves of flame that always turn to face you.
+MaterialDef Flame {
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Float Past
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Shaders/Flame.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Shaders/Flame.frag
+        WorldParameters {
+            WorldMatrix
+            ViewMatrix
+            ViewProjectionMatrix
+            Time
+        }
+        Defines {
+            BOUND_DRAW_BUFFER : BoundDrawBuffer
+        }
+        RenderState {
+            Blend AlphaAdditive
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

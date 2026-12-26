@@ -97,8 +97,42 @@ void weather(inout PBRSurface s) {
     s.albedo *= 1.0 - 0.40 * pits * m_Condition.w;
 }
 
+#ifdef GHOST
+uniform vec4 m_Ghost;
+uniform vec4 m_Span;
+uniform float m_Past;
+uniform vec4 m_PastMist;
+
+/** How firmly it stands here, or less than 0 where there is nothing. */
+float standing(vec3 at) {
+    vec3 u = (m_ToUnit * vec4(lPosition, 1.0)).xyz / m_Span.xyz + 0.5;
+    float up = clamp(u.y, 0.0, 1.0);
+    float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float chunk = 0.62 * noise3(at * vec3(2.3, 3.6, 2.3)) + 0.26 * noise3(at * 8.0) + 0.12 * speck;
+
+    // Never past the last spot anyone has seen, and crumbling towards it.
+    float metres = m_Span.x * m_Span.w;
+    float edge = min(u.x - m_Ghost.x, m_Ghost.y - u.x) * metres;
+    float held = smoothstep(0.0, 0.55, edge);
+
+    // Little seen: a line along the foot, a hint of the top, scraps between. Well seen: all of it.
+    float outline = max(1.0 - up * 3.0, smoothstep(0.90, 0.97, up) * 0.75);
+    float there = mix(1.0, m_Ghost.z * 1.45 + 0.42 * outline, m_Ghost.w) * held;
+    // It rises from the ground as the present goes.
+    float risen = smoothstep(0.0, 1.0, m_Past * 1.9 - 0.75 * up - 0.15);
+    float nearby = smoothstep(0.35, 1.25, distance(at, g_CameraPosition));
+    if (edge < 0.0 || chunk > there * 1.05 || speck >= risen * nearby) {
+        return -1.0;
+    }
+    return smoothstep(0.12, 0.85, m_Ghost.z) * (0.55 + 0.45 * held) * risen;
+}
+#endif
+
 void main() {
     vec3 at = PBRLightingUtils_getWorldPosition();
+#ifdef GHOST
+    float firm = standing(at);
+#endif
     PBRSurface surface = PBRLightingUtils_createPBRSurface(normalize(g_CameraPosition - at));
     PBRLightingUtils_readPBRSurface(surface);
     weather(surface);
@@ -107,6 +141,14 @@ void main() {
         PBRLightingUtils_computeDirectLightContribution(g_LightData[i], g_LightData[i + 1], g_LightData[i + 2], surface);
     }
     PBRLightingUtils_computeProbesContribution(surface);
-    gl_FragColor = vec4(surface.bakedLightContribution + surface.directLightContribution
-            + surface.envLightContribution + surface.emission, 1.0);
+    vec3 lit = surface.bakedLightContribution + surface.directLightContribution
+            + surface.envLightContribution + surface.emission;
+#ifdef GHOST
+    if (firm < 0.0) {
+        discard; // only now: pixels beside this one have been measuring slopes against it
+    }
+    float shape = 0.78 + 0.32 * surface.normal.y + 0.22 * dot(surface.normal, surface.viewDir);
+    lit = mix(m_PastMist.rgb * shape * 1.12, lit, firm);
+#endif
+    gl_FragColor = vec4(lit, 1.0);
 }

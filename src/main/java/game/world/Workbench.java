@@ -45,6 +45,10 @@ public final class Workbench {
     private final Material glass;
     private float clock;
     private float glow = 1;
+    private float presence = 1;
+    /** A hearth of long ago that has the ground's lamplight while the bench is not there yet. */
+    private Vector3f hearth;
+    private ColorRGBA hearthGlow = ColorRGBA.Black;
 
     Workbench(AssetManager assets, Heightfield ground, Obstacles obstacles, Material... groundCover) {
         this.assets = assets;
@@ -346,12 +350,27 @@ public final class Workbench {
         glow = level;
     }
 
+    /** Fades the lantern as the bench slips out of its own time. 1 = all here. */
+    void setPresence(float presence) {
+        this.presence = presence;
+    }
+
+    /** Lends the lamplight on the ground to a fire of the past. It shows once the bench has mostly gone. @param at null if none burns */
+    public void lendLight(Vector3f at, ColorRGBA colour) {
+        hearth = at;
+        hearthGlow = colour;
+    }
+
     private void shine() {
         float flicker = 0.94f + 0.04f * FastMath.sin(clock * 7.3f) * FastMath.sin(clock * 3.1f + 1) + 0.02f * FastMath.sin(clock * 17);
-        float level = 1.25f * glow * flicker;
+        float level = 1.25f * glow * flicker * Math.max(0, 2 * presence - 1);
         ColorRGBA colour = AMBER.mult(level);
         lantern.setColor(colour);
         Vector3f p = lantern.getPosition();
+        if (presence < 0.5f && hearth != null) {
+            p = hearth;
+            colour = hearthGlow.mult(1 - 2 * presence);
+        }
         for (Material m : lampLit) {
             m.setVector4("Lamp", new Vector4f(p.x, p.y, p.z, LAMP_REACH));
             m.setColor("LampColor", colour);

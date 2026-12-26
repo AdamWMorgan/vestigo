@@ -23,6 +23,7 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     private Mode mode = Mode.PLAYING;
     private float sinceChange;
+    private boolean dreaming;
 
     @Override
     protected void initialize(Application app) {
@@ -122,7 +123,17 @@ public final class ModeState extends BaseAppState implements ActionListener {
 
     /** True once play has settled, so the click that resumes the game does not also dig. */
     public boolean acceptsActions() {
-        return isPlaying() && sinceChange > 0.12f;
+        return isPlaying() && !dreaming && sinceChange > 0.12f;
+    }
+
+    /** While the past shows, the player can walk and look, and nothing else. */
+    public void setDreaming(boolean dreaming) {
+        this.dreaming = dreaming;
+        sinceChange = 0;
+    }
+
+    public boolean isDreaming() {
+        return dreaming;
     }
 
     @Override
