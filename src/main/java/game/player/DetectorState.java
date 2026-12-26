@@ -35,7 +35,6 @@ public final class DetectorState extends BaseAppState implements ActionListener 
     private static final ColorRGBA RUST_RING = Tint.linear(0xB26B4C);
     private static final ColorRGBA BRASS_RING = Tint.linear(0xE8A53C);
     private static final ColorRGBA GOLD_RING = Tint.linear(0xFAEDB8);
-    private static final float SWEEP_REACH = 1.45f;
     private static final float PINPOINT_REACH = 0.85f;
     private static final float DIG_REACH = 0.95f;
     private static final ColorRGBA QUIET_RING = Tint.linear(0xD8C7A0);
@@ -67,6 +66,9 @@ public final class DetectorState extends BaseAppState implements ActionListener 
     private MaterialClass heard;
     private BuriedArtefact target;
     private float targetAge = 99;
+    /** What a spade could reach: judged by the detector as it came, whatever has been fitted since. */
+    private BuriedArtefact inReach;
+    private float inReachAge = 99;
 
     @Override
     protected void initialize(Application app) {
@@ -99,6 +101,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
     public void update(float tpf) {
         float dt = Math.min(tpf, 0.05f);
         boolean pinpoint = isPinpointing();
+        rig.fit(session.kit());
         player.setSpeedFactor(pinpoint ? 0.38f : 1);
         pinpointBlend = approach(pinpointBlend, pinpoint ? 1 : 0, 9, dt);
         stowBlend = approach(stowBlend, stowed ? 1 : 0, 7, dt);
@@ -142,7 +145,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
 
     /** Lays the coil along the ground it covers, just high enough that no part of its rim digs in. */
     private void settle(Vector3f at, float hover, float dt) {
-        float r = DetectorRig.COIL_RADIUS * 1.2f;
+        float r = rig.coilRadius() * 1.2f;
         Vector3f lie = new Vector3f(surface(at.x - r, at.z) - surface(at.x + r, at.z), 2 * r,
                 surface(at.x, at.z - r) - surface(at.x, at.z + r)).normalizeLocal();
         slope.interpolateLocal(lie, 1 - FastMath.exp(-16 * dt)).normalizeLocal(); // a wrist, not a servo
@@ -173,7 +176,8 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         }
         ringTint.interpolateLocal(wanted, 1 - FastMath.exp(-7 * dt));
         float intensity = (RING_FAINT + (RING_BRIGHT - RING_FAINT) * shownStrength) * (1 - stowBlend);
-        world.coilGlow().set(shown.x, shown.z, 0.30f - 0.05f * pinpointBlend, intensity, ringTint);
+        float ring = rig.coilRadius() * 1.76f - (0.05f + 0.03f * session.kit().fitted(Kit.Part.POINTER)) * pinpointBlend;
+        world.coilGlow().set(shown.x, shown.z, ring, intensity, ringTint);
     }
 
     /** Where the coil wants to be. Looking down draws it in, so it sits under the crosshair. */
@@ -193,7 +197,11 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         if (stowed || !mode.isPlaying()) {
             return;
         }
-        float reach = pinpoint ? PINPOINT_REACH : SWEEP_REACH;
+        Kit kit = session.kit();
+        float reach = pinpoint ? PINPOINT_REACH : kit.sweepReach();
+        float plainReach = pinpoint ? PINPOINT_REACH : Kit.plainSweepReach();
+        float plainStrength = 0;
+        BuriedArtefact plainLoudest = null;
         BuriedArtefact loudest = null;
         for (BuriedArtefact b : session.burials().all()) {
             if (b.isRecovered()) {
@@ -203,14 +211,23 @@ public final class DetectorState extends BaseAppState implements ActionListener 
             if (d > reach || session.trenches().claims(b.x, b.z)) { // a trowel's business now
                 continue;
             }
-            float near = 1 - d / reach;
-            float s = near * near * (3 - 2 * near) * (1 - 0.95f * b.depth);
-            if (pinpoint) {
-                s = (float) Math.pow(s, 1.25);
+            float plain = signal(b, d, plainReach, pinpoint, Kit.plainFocus());
+            if (plain > plainStrength) {
+                plainStrength = plain;
+                plainLoudest = b;
             }
+            float s = signal(b, d, reach, pinpoint, kit.focus());
             if (s > strength) {
                 strength = s;
                 loudest = b;
+            }
+        }
+        if (plainLoudest != null) { // what can be dug is what gets heard
+            loudest = plainLoudest;
+            strength = signal(loudest, distance(loudest), reach, pinpoint, kit.focus());
+            if (plainStrength > 0.12f) {
+                inReach = plainLoudest;
+                inReachAge = 0;
             }
         }
         if (loudest != null && strength > 0.12f) {
@@ -218,6 +235,14 @@ public final class DetectorState extends BaseAppState implements ActionListener 
             heard = loudest.definition.material();
             targetAge = 0;
         }
+    }
+
+    /** 0..1 by distance and depth. A sharper focus falls away faster around the centre, but is no quieter there. */
+    private static float signal(BuriedArtefact b, float d, float reach, boolean pinpoint, float focus) {
+        float near = Math.max(0, 1 - d / reach);
+        float shape = near * near * (3 - 2 * near);
+        float soil = 1 - 0.95f * b.depth;
+        return pinpoint ? (float) (Math.pow(shape, focus) * Math.pow(soil, Kit.plainFocus())) : shape * soil;
     }
 
     private float distance(BuriedArtefact b) {
@@ -237,6 +262,7 @@ public final class DetectorState extends BaseAppState implements ActionListener 
 
     private void readout(boolean pinpoint, float dt) {
         targetAge += dt;
+        inReachAge += dt;
         // Quick to rise, slow to fall, so a passing sweep leaves a readable trace.
         shownStrength = strength > shownStrength
                 ? approach(shownStrength, strength, 26, dt) : approach(shownStrength, strength, 2.6f, dt);
@@ -282,21 +308,22 @@ public final class DetectorState extends BaseAppState implements ActionListener 
         return shownStrength;
     }
 
-    /** Estimated depth in cm: rough while sweeping, honest when pinpointing. */
+    /** Estimated depth in cm: rough while sweeping, less so with a finer pinpointer, and honest when pinpointing. */
     public int depthCm() {
         if (target == null) {
             return 0;
         }
         float cm = target.depth * 100;
-        return isPinpointing() ? Math.round(cm) : Math.max(5, Math.round(cm / 5) * 5);
+        int step = isPinpointing() ? 1 : session.kit().depthStep();
+        return Math.max(step, Math.round(cm / step) * step);
     }
 
     /** The find a spade would hit right now, or null. Forgives the coil having just swung past. */
     public BuriedArtefact diggable() {
-        if (target == null || target.isRecovered() || stowed || targetAge > 0.8f || session.trenches().claims(target.x, target.z)) {
+        if (inReach == null || inReach.isRecovered() || stowed || inReachAge > 0.8f || session.trenches().claims(inReach.x, inReach.z)) {
             return null;
         }
-        return distance(target) < DIG_REACH + 0.35f ? target : null;
+        return distance(inReach) < DIG_REACH + 0.35f ? inReach : null;
     }
 
     /** True when the coil is held dead centre in pinpoint mode: earns a small, neat hole. */
@@ -307,6 +334,8 @@ public final class DetectorState extends BaseAppState implements ActionListener 
     /** New ground: nothing it heard before is there any more. */
     private void forget() {
         target = null;
+        inReach = null;
+        inReachAge = 99;
         heard = null;
         targetAge = 99;
         readingHold = 0;

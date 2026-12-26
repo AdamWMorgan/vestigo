@@ -90,7 +90,8 @@ public final class ExcavationState extends BaseAppState implements ActionListene
         BuriedArtefact found = detector.diggable();
         if (found == null) {
             audio.knock();
-            getState(HudState.class).hint("Nothing under the coil. Sweep until the detector sings.");
+            getState(HudState.class).hint(detector.hasReading() ? "Not quite under the coil yet. Follow the signal in."
+                    : "Nothing under the coil. Sweep until the detector sings.");
             return;
         }
         begin(found);

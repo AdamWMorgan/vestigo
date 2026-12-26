@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import game.player.Kit;
 import game.trench.Layer;
 import game.world.TrenchWorks;
 
@@ -99,6 +100,7 @@ public final class SaveSlot {
         json.addProperty("version", version);
         whole(json, SaveGame.class, "the save");
         whole(json.get("player"), SaveGame.Player.class, "the player");
+        whole(json.get("detector"), SaveGame.Detector.class, "the detector");
         json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
         json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
         json.getAsJsonArray("trenches").forEach(t -> whole(t, SaveGame.Trench.class, "a trench"));
@@ -108,6 +110,8 @@ public final class SaveSlot {
         if (game.purse < 0) {
             throw new JsonParseException("the purse holds less than nothing: " + game.purse);
         }
+        fits(Kit.Part.COIL, game.detector.coil);
+        fits(Kit.Part.POINTER, game.detector.pointer);
         sound(game.player.x, game.player.z, game.player.yaw, game.player.pitch);
         game.finds.forEach(f -> sound(f.x, f.z));
         for (SaveGame.Hole h : game.holes) {
@@ -156,6 +160,12 @@ public final class SaveSlot {
                 }
                 json.getAsJsonArray("trenches").forEach(t -> t.getAsJsonObject().addProperty("backfilled", false));
             }
+            case 5 -> { // from before the bench sold anything
+                JsonObject detector = new JsonObject();
+                detector.addProperty("coil", 0);
+                detector.addProperty("pointer", 0);
+                json.add("detector", detector);
+            }
             default -> throw new JsonParseException("there is no way up from version " + from);
         }
     }
@@ -168,6 +178,12 @@ public final class SaveSlot {
                     || json.getAsJsonObject().get(field.getName()).isJsonNull())) {
                 throw new JsonParseException(what + " has no " + field.getName());
             }
+        }
+    }
+
+    private static void fits(Kit.Part part, int steps) {
+        if (steps < 0 || steps > part.steps()) {
+            throw new JsonParseException("the detector has an impossible " + part.name().toLowerCase() + ": " + steps);
         }
     }
 

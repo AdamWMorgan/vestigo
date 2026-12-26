@@ -6,6 +6,7 @@ import game.artefact.ArtefactCatalog;
 import game.artefact.AssetRegistry;
 import game.artefact.BurialField;
 import game.artefact.FindLog;
+import game.player.Kit;
 import game.trench.Trenches;
 import game.world.WorldState;
 
@@ -13,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
 
-/** What this particular afternoon holds: the buried finds, the journal, the models. */
+/** What this particular afternoon holds: the buried finds, the journal, the models, the detector's fittings. */
 public final class GameSession extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(GameSession.class.getName());
 
@@ -25,6 +26,7 @@ public final class GameSession extends BaseAppState {
     private FindLog finds;
     private AssetRegistry registry;
     private Trenches trenches;
+    private Kit kit;
 
     GameSession(long seed, long season) {
         this.seed = seed;
@@ -36,6 +38,7 @@ public final class GameSession extends BaseAppState {
         WorldState world = getState(WorldState.class);
         catalog = new ArtefactCatalog();
         finds = new FindLog();
+        kit = new Kit(finds);
         registry = new AssetRegistry(app.getAssetManager(), catalog);
         trenches = new Trenches(seed, world.valley().zones(), world.trenchSites(), catalog, finds);
         bury();
@@ -84,6 +87,10 @@ public final class GameSession extends BaseAppState {
 
     public Trenches trenches() {
         return trenches;
+    }
+
+    public Kit kit() {
+        return kit;
     }
 
     public AssetRegistry registry() {

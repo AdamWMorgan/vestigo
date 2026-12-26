@@ -7,21 +7,24 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import game.artefact.ArtefactDefinition;
 import game.artefact.FindLog;
+import game.player.Kit;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.List;
 import java.util.function.ToIntFunction;
 
-/** Paper and ink around the bench: the satchel strip, the progress bar, the reveal card and two buttons. */
+/** Paper and ink around the bench: the satchel strip, the progress bar, the reveal card, the detector card and three buttons. */
 public final class BenchPanels {
     /** What a click on the panels asks for. */
     public enum Action {
-        NONE, PICK, NEXT, LEAVE
+        NONE, PICK, NEXT, LEAVE, SHOP, BUY
     }
 
     private static final int STRIP_W = 320;
@@ -37,6 +40,10 @@ public final class BenchPanels {
     private static final int HINT_W = 980;
     private static final int HINT_H = 62;
     private static final int MARGIN = 20;
+    /** Where each part starts on the detector card, and its two buttons below that: a double click on one never lands on the other. */
+    private static final int[] PART_Y = {84, 262};
+    private static final Rectangle ASK_BUTTON = new Rectangle(236, 112, 200, 42);
+    private static final Rectangle PAY_BUTTON = new Rectangle(34, 112, 190, 42);
 
     private final Application app;
     private final Node node = new Node("Bench panels");
@@ -46,6 +53,8 @@ public final class BenchPanels {
     private final PaintedPanel next;
     private final PaintedPanel leave;
     private final PaintedPanel hint;
+    private final PaintedPanel shop;
+    private final PaintedPanel shopButton;
 
     private List<FindLog.Entry> waiting = List.of();
     private FindLog.Entry picked;
@@ -61,6 +70,13 @@ public final class BenchPanels {
     private String leavePainted = "";
     private String hintPainted = "";
     private FindLog.Entry cardPainted;
+    private String shopPainted = "";
+    private String shopButtonPainted = "";
+    private Kit kit;
+    private int purse;
+    private boolean shopping;
+    private Kit.Part asking; // waiting to hear whether to pay for this
+    private Kit.Part chosen;
 
     public BenchPanels(Application app) {
         this.app = app;
@@ -70,6 +86,8 @@ public final class BenchPanels {
         next = add("Next button");
         leave = add("Leave button");
         hint = add("Bench hint");
+        shop = add("Detector card");
+        shopButton = add("Detector button");
         ((SimpleApplication) app).getGuiNode().attachChild(node);
     }
 
@@ -86,10 +104,14 @@ public final class BenchPanels {
      * @param cleaned  0..1
      * @param progress percentage cleaned of any waiting find
      */
-    public void update(float tpf, float shown, Vector2f cursor, FindLog finds, FindLog.Entry current, float cleaned,
+    public void update(float tpf, float shown, Vector2f cursor, FindLog finds, Kit kit, FindLog.Entry current, float cleaned,
                        ToIntFunction<FindLog.Entry> progress, String advice) {
         this.shown = shown;
+        this.kit = kit;
+        purse = finds.purse();
         if (shown <= 0) {
+            shopping = false;
+            asking = null;
             hideAll();
             return;
         }
@@ -98,7 +120,7 @@ public final class BenchPanels {
             width = cam.getWidth();
             height = cam.getHeight();
             scale = Style.scale(cam);
-            stripPainted = barPainted = nextPainted = leavePainted = hintPainted = "";
+            stripPainted = barPainted = nextPainted = leavePainted = hintPainted = shopPainted = shopButtonPainted = "";
             cardPainted = null;
         }
         waiting = finds.uncleaned();
@@ -106,12 +128,13 @@ public final class BenchPanels {
         updateStrip(cursor, current, progress);
         updateBar(tpf, current, cleaned);
         updateCard(tpf, current, finds);
+        updateShop(tpf, cursor);
         updateButtons(tpf, cursor);
         updateHint(tpf, advice);
     }
 
     private void hideAll() {
-        for (PaintedPanel p : new PaintedPanel[] {strip, bar, card, next, leave, hint}) {
+        for (PaintedPanel p : new PaintedPanel[] {strip, bar, card, next, leave, hint, shop, shopButton}) {
             if (p.getOpacity() > 0) {
                 p.setOpacity(0);
             }
@@ -127,7 +150,8 @@ public final class BenchPanels {
 
     /** True when the cursor is over paper rather than over the bench. */
     public boolean covers(Vector2f cursor) {
-        return over(strip, cursor) || over(card, cursor) || over(next, cursor) || over(leave, cursor);
+        return over(strip, cursor) || over(card, cursor) || over(next, cursor) || over(leave, cursor)
+                || over(shop, cursor) || over(shopButton, cursor);
     }
 
     public Action click(Vector2f cursor) {
@@ -137,12 +161,50 @@ public final class BenchPanels {
         if (over(next, cursor)) {
             return Action.NEXT;
         }
+        if (over(shopButton, cursor)) {
+            shopping = !shopping;
+            asking = null;
+            return Action.SHOP;
+        }
+        if (shopping && over(shop, cursor)) {
+            return clickShop(cursor);
+        }
         int row = rowAt(cursor);
         if (row >= 0) {
             picked = waiting.get(row);
             return Action.PICK;
         }
         return Action.NONE;
+    }
+
+    private Action clickShop(Vector2f cursor) {
+        for (Kit.Part part : Kit.Part.values()) {
+            if (asking == part && onButton(PAY_BUTTON, part, cursor)) {
+                chosen = part;
+                asking = null;
+                return Action.BUY;
+            }
+            if (onButton(ASK_BUTTON, part, cursor)) {
+                asking = asking == part || !affordable(part) ? null : part;
+                return Action.NONE;
+            }
+        }
+        return Action.NONE;
+    }
+
+    private boolean affordable(Kit.Part part) {
+        return kit.next(part) != null && purse >= kit.next(part).price();
+    }
+
+    private boolean onButton(Rectangle button, Kit.Part part, Vector2f cursor) {
+        float x = (cursor.x - shop.getLocalTranslation().x) / scale;
+        float y = (shop.pixelHeight() - (cursor.y - shop.getLocalTranslation().y)) / scale - PART_Y[part.ordinal()];
+        return over(shop, cursor) && button.contains(x, y);
+    }
+
+    /** The part agreed to, after {@link Action#BUY}. */
+    public Kit.Part chosen() {
+        return chosen;
     }
 
     public FindLog.Entry picked() {
@@ -260,9 +322,11 @@ public final class BenchPanels {
     private void updateCard(float tpf, FindLog.Entry current, FindLog finds) {
         if (revealed && cardPainted != current) {
             cardPainted = current;
+            shopping = false; // what the soil was hiding comes first
+            asking = null;
             card.paint(CARD_W, CARD_H, scale, g -> paintCard(g, current, finds.progress()));
         }
-        fade(card, revealed, tpf);
+        fade(card, revealed && !shopping, tpf);
         float slide = (1 - (shown > 0 ? card.getOpacity() / shown : 0)) * 46 * scale;
         card.at(width - (CARD_W + MARGIN) * scale + slide, (2 * BUTTON_H + 34 + MARGIN) * scale, 5);
     }
@@ -289,6 +353,118 @@ public final class BenchPanels {
             Style.text(g, values[i], 34 + i * 145, 390, value, Style.INK);
         }
         Style.centred(g, "Written up in your journal   \u00b7   " + progress + " so far", mid, 421, label, Style.FADED);
+    }
+
+    // --- the detector ------------------------------------------------------------------
+
+    private void updateShop(float tpf, Vector2f cursor) {
+        boolean overButton = over(shopButton, cursor);
+        String buttonState = shopping + "/" + overButton;
+        if (!buttonState.equals(shopButtonPainted)) {
+            shopButtonPainted = buttonState;
+            shopButton.paint(BUTTON_W, BUTTON_H, scale, g -> paintButton(g, shopping ? "Put It Away" : "Your Detector", false, overButton));
+        }
+        shopButton.at(MARGIN * scale, MARGIN * scale, 5);
+        fade(shopButton, true, tpf);
+
+        if (shopping) {
+            StringBuilder state = new StringBuilder().append(purse).append('/').append(asking);
+            for (Kit.Part part : Kit.Part.values()) {
+                state.append('/').append(kit.fitted(part)).append(onButton(ASK_BUTTON, part, cursor)).append(onButton(PAY_BUTTON, part, cursor));
+            }
+            if (!state.toString().equals(shopPainted)) {
+                shopPainted = state.toString();
+                shop.paint(CARD_W, CARD_H, scale, g -> paintShop(g, cursor));
+            }
+        }
+        fade(shop, shopping, tpf);
+        float slide = (1 - (shown > 0 ? shop.getOpacity() / shown : 0)) * 46 * scale;
+        shop.at(width - (CARD_W + MARGIN) * scale + slide, (2 * BUTTON_H + 34 + MARGIN) * scale, 6);
+    }
+
+    private void paintShop(Graphics2D g, Vector2f cursor) {
+        Style.card(g, CARD_W, CARD_H, 0.96f);
+        Style.text(g, "Your detector", 34, 52, Style.font(Font.PLAIN, 27), Style.INK);
+        Style.right(g, "Purse  " + Style.pounds(purse), CARD_W - 34, 51, Style.font(Font.ITALIC, 18), Style.FADED);
+        Style.rule(g, 28, CARD_W - 28, 66);
+        Style.rule(g, 80, CARD_W - 80, PART_Y[1] - 10);
+        for (Kit.Part part : Kit.Part.values()) {
+            Graphics2D area = (Graphics2D) g.create();
+            area.translate(0, PART_Y[part.ordinal()]);
+            paintPart(area, part, cursor);
+            area.dispose();
+        }
+    }
+
+    private void paintPart(Graphics2D g, Kit.Part part, Vector2f cursor) {
+        Kit.Step next = kit.next(part);
+        Kit.Step step = next == null ? kit.current(part) : next;
+        sketch(g, part, next == null ? kit.fitted(part) : kit.fitted(part) + 1, 68, 44);
+        Font words = Style.font(Font.PLAIN, 17);
+        Style.text(g, step.name(), 118, 26, Style.font(Font.BOLD, 21), Style.INK);
+        if (next == null) {
+            Style.right(g, "Fitted", CARD_W - 34, 26, Style.font(Font.ITALIC, 18), Style.BRASS);
+            Style.paragraph(g, step.note(), 118, 50, CARD_W - 152, 21, words, Style.INK);
+            Style.centred(g, "There is nothing finer to be had.", CARD_W / 2f, 138, Style.font(Font.ITALIC, 18), Style.FADED);
+            return;
+        }
+        Style.right(g, Style.pounds(next.price()), CARD_W - 34, 26, Style.font(Font.BOLD, 21), Style.INK);
+        if (asking == part) {
+            Style.paragraph(g, "Pay " + Style.pounds(next.price()) + " and fit it now? That leaves " + Style.pounds(purse - next.price())
+                    + " in your purse.", 118, 50, CARD_W - 152, 21, words, Style.INK);
+            button(g, PAY_BUTTON, "Yes, fit it", false, onButton(PAY_BUTTON, part, cursor));
+            button(g, ASK_BUTTON, "Not now", true, onButton(ASK_BUTTON, part, cursor));
+            return;
+        }
+        Style.paragraph(g, step.note(), 118, 50, CARD_W - 152, 21, words, Style.INK);
+        if (affordable(part)) {
+            button(g, ASK_BUTTON, "Fit this", true, onButton(ASK_BUTTON, part, cursor));
+        } else {
+            Style.centred(g, "Another " + Style.pounds(next.price() - purse) + " would do it. There\u2019s no hurry.",
+                    CARD_W / 2f, 138, Style.font(Font.ITALIC, 17), Style.FADED);
+        }
+    }
+
+    private static void button(Graphics2D g, Rectangle r, String label, boolean primary, boolean hot) {
+        Style.button(g, r.x, r.y, r.width, r.height, label, primary, hot);
+    }
+
+    /** The coil from above, or the face of the gauge: broader, or more finely marked, with each step. */
+    private static void sketch(Graphics2D g, Kit.Part part, int step, float x, float y) {
+        g.setColor(Style.INK);
+        if (part == Kit.Part.COIL) {
+            float r = 22 + 5 * step;
+            g.setStroke(new BasicStroke(4.5f));
+            g.draw(circle(x, y, r));
+            g.setStroke(new BasicStroke(1.6f));
+            g.draw(circle(x, y, 10));
+            g.draw(new Line2D.Float(x - r, y, x - 10, y));
+            g.draw(new Line2D.Float(x + 10, y, x + r, y));
+            g.setColor(Style.BRASS);
+            g.draw(circle(x, y, r));
+            if (step > 1) {
+                g.setStroke(new BasicStroke(3));
+                g.draw(circle(x, y, r * 0.74f));
+            }
+            return;
+        }
+        g.setStroke(new BasicStroke(1.6f));
+        g.draw(circle(x, y, 28));
+        int marks = step > 1 ? 20 : 10;
+        for (int i = 0; i <= marks; i++) {
+            double a = Math.PI * (0.85 + 1.30 * i / marks);
+            float in = i % (marks / 5) == 0 ? 19 : 23;
+            g.draw(new Line2D.Double(x + Math.cos(a) * in, y + Math.sin(a) * in, x + Math.cos(a) * 27, y + Math.sin(a) * 27));
+        }
+        g.setColor(Style.RUST);
+        g.setStroke(new BasicStroke(2.4f));
+        g.draw(new Line2D.Float(x, y, x + 10, y - 15));
+        g.setColor(Style.BRASS);
+        g.draw(circle(x, y, 31));
+    }
+
+    private static Ellipse2D circle(float x, float y, float r) {
+        return new Ellipse2D.Float(x - r, y - r, 2 * r, 2 * r);
     }
 
     private void updateButtons(float tpf, Vector2f cursor) {

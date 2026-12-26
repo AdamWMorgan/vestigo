@@ -6,18 +6,26 @@ import java.util.List;
 /** What the save file holds, field for field. Every field must be present for a file to count as whole. */
 public final class SaveGame {
     /** 2 added the purse and what was sold; 3 added trenches; 4 added what stays in them and the
-     *  layer each find lay in; 5 added seasons. Each step up is in {@link SaveSlot}. */
-    static final int VERSION = 5;
+     *  layer each find lay in; 5 added seasons; 6 added what the detector is fitted with.
+     *  Each step up is in {@link SaveSlot}. */
+    static final int VERSION = 6;
 
     int version = VERSION;
     long seed;
     long season;
     int purse;
+    Detector detector = new Detector();
     Player player = new Player();
     List<Find> finds = new ArrayList<>();
     List<Hole> holes = new ArrayList<>();
     List<Trench> trenches = new ArrayList<>();
     List<Discovery> discoveries = new ArrayList<>();
+
+    /** Steps bought of each part, 0 being how it came. */
+    static final class Detector {
+        int coil;
+        int pointer;
+    }
 
     static final class Player {
         float x;

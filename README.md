@@ -1,6 +1,6 @@
 # Vestigo
 
-A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, and pay to open a trench where something lies under the turf. When you are ready, shut the farm gate and let the year turn: the land stays yours, and the ground has something new to say.
+A cosy first-person metal-detecting game set in a Welsh river meadow, below an earthwork inspired by Roman Caerleon. Sweep, listen and dig, then clean what you find at the restoration bench to fill your field journal. Sell what you can part with, then spend it on a finer detector or on opening a trench where something lies under the turf. When you are ready, shut the farm gate and let the year turn: the land stays yours, and the ground has something new to say.
 
 Built with Java 21, [jMonkeyEngine](https://jmonkeyengine.org) 3.9 and Gradle. Every model, sound and texture is generated in code at start-up.
 
@@ -31,14 +31,14 @@ Test runs never load your save and never write to it.
 
 ## Saving
 
-The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each trench you pay for, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+The game picks up where you left off. It saves after each find, each finished cleaning, each refill, each sale, each upgrade, each trench you pay for, each layer you finish, each thing you uncover in one and each new season, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
 
 - `--new` renames it to `save-backup-` and the time.
 - If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
 
 To go back to an older save, close the game and rename that file to `save.json`.
 
-Saves from earlier versions of the game load as they are, with their finds and purse. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
+Saves from earlier versions of the game load as they are, with their finds and purse, and the detector as it came. An upgrade and its price are saved together, so you are never charged without getting it. A new season is written all at once, so quitting while the year turns leaves you in the old season or the new one, never between them.
 
 Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug layer of a trench, though anything you took out of it is.
 
@@ -57,7 +57,7 @@ Soil brushed off a find that isn't finished yet is not saved. Nor is a half-dug 
 | `L` on the map | Switch between ink and aerial survey |
 | Click a smudge on the aerial survey | Ask about opening a trench there |
 | `E` at a pegged trench | Start or carry on digging it |
-| `E` at the bench | Sit down to clean your finds |
+| `E` at the bench | Sit down to clean your finds or improve your detector |
 | `E` at the farm gate | End the season, if you say so when asked |
 | `Esc` | Pause and free the mouse (`Q` then quits) |
 
@@ -69,6 +69,7 @@ At the restoration bench:
 | Right mouse (drag), or hold `Q` or `E` | Turn the find over |
 | Mouse wheel | Look closer or further away |
 | Click a row in the satchel | Put that find on the mat |
+| Click **Your Detector** | See what can be fitted, and what it costs |
 | `Space` or `Enter` | Next find, once this one is clean |
 | `Esc` or `Tab` | Back to the field |
 
@@ -86,6 +87,19 @@ Once a find is clean you can sell it from its page in the journal. Treasures ask
 A low buzz is iron, a warm chime is bronze or lead, and a bright ping is silver or gold. Centre the coil in pinpoint mode before you dig for a small, neat hole.
 
 The ring on the ground under the coil brightens with the signal and takes the metal's colour: rust for iron, brass for bronze and lead, pale gold for silver and gold.
+
+## Your detector
+
+At the bench, **Your Detector** shows two parts you can improve. Each has two steps, fitted in order and bought once. The game asks before it takes your money, and what you fit stays with you from season to season.
+
+| Part | First step | Second step | What it does |
+| --- | --- | --- | --- |
+| Coil | £140 | £240 | Hears finds from further off as you sweep: about 1.2 m from the coil, then 1.4 m, instead of 1.1 m |
+| Pinpointer | £110 | £190 | Pinpointing tightens closer in. While you sweep, depth reads to 2 cm, then 1 cm, instead of 5 cm |
+
+You can see each step on the detector: a broader coil, then a second brass ring; a depth gauge on the shaft, then a larger one with sights on the coil.
+
+Upgrades only change what you hear and read. You dig from the same distance as before, and nothing in the ground needs one.
 
 ## Where to look
 
@@ -131,6 +145,7 @@ The journal shows the season on every page and keeps the page for each past seas
 | How long the turning of the year takes, and how near the gate to stand | `PICTURE`, `YEAR` and `REACH` in `game.season.SeasonState` |
 | Cleaning pace | `BRUSH_RADIUS`, `BRUSH_STRENGTH` and `CLEAN_ENOUGH` in `game.bench.BenchState` |
 | What each find is worth, and what counts as scrap | The entries and `SCRAP` in `game.artefact.ArtefactCatalog` |
+| What each detector upgrade costs and does | `Part`, `SWEEP_REACH`, `COIL_RADIUS`, `FOCUS` and `DEPTH_STEP` in `game.player.Kit` |
 | What a trench costs, and how many finds lie in each layer | `PRICE`, `FEWEST` and `MOST` in `game.trench.Trenches` |
 | How often layers hold a broken pot, and how many sherds | `POTTERY_CHANCE`, `FEWEST_SHERDS` and `MOST_SHERDS` in `game.trench.Trenches` |
 | What may lie at the bottom of each kind of place | `LIKELY` in `game.trench.Trenches` |
@@ -157,9 +172,9 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | --- | --- |
 | `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
 | `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSites` (where each trench goes), `TrenchWorks` (its pegs, walls and soil) |
-| `game.player` | Walking, the detector rig and its signal model, digging |
+| `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
-| `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
+| `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |
 | `game.trench` | `Trenches` (the price, who owns what lies in one, what comes out, what stays, which pots are whole), `Layer`, and `TrenchState` (the digging view) |
 | `game.season` | `SeasonState`: the farm gate, and the steps from one season to the next |
 | `game.audio` | Sound synthesis and playback |

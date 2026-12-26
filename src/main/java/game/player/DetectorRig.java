@@ -19,40 +19,28 @@ import java.util.List;
 
 /** The machine itself: cream coil, brass trim, telescopic shaft and a little glowing dial. */
 final class DetectorRig {
-    static final float COIL_RADIUS = 0.17f;
     private static final Tint NONE = Tint.hex(0xFFFFFF);
 
     final Node node = new Node("Detector");
     private final Node coil = new Node("Coil");
     private final Node upper = new Node("Upper shaft");
     private final Geometry lower;
+    private final Node gauge = new Node("Depth gauge");
     private final Material dial;
+    private final Material cream;
+    private final Material green;
+    private final Material brass;
+    private final Material dark;
+    private float coilRadius;
+    private int coilStep = -1;
+    private int pointerStep = -1;
 
     DetectorRig(AssetManager am) {
-        Material cream = Materials.pbr(am, Tint.linear(0xD3C4A0), 0, 0.50f);
-        Material green = Materials.pbr(am, Tint.linear(0x34503F), 0, 0.38f);
-        Material brass = Materials.pbr(am, Tint.linear(0xD1A24C), 1, 0.27f);
-        Material dark = Materials.pbr(am, Tint.linear(0x35291F), 0, 0.62f);
+        cream = Materials.pbr(am, Tint.linear(0xD3C4A0), 0, 0.50f);
+        green = Materials.pbr(am, Tint.linear(0x34503F), 0, 0.38f);
+        brass = Materials.pbr(am, Tint.linear(0xD1A24C), 1, 0.27f);
+        dark = Materials.pbr(am, Tint.linear(0x35291F), 0, 0.62f);
         dial = Materials.pbr(am, Tint.linear(0x20180C), 0, 0.30f);
-
-        // Coil: open double-D hoop, seen mostly from above.
-        MeshBuilder hoop = new MeshBuilder();
-        ring(hoop, COIL_RADIUS, COIL_RADIUS * 1.18f, 0.021f, 0);
-        ring(hoop, 0.058f, 0.200f * 0.62f, 0.013f, 0);
-        for (int side = -1; side <= 1; side += 2) {
-            Shapes.rod(hoop, new Vector3f(side * 0.05f, 0, 0.03f), new Vector3f(side * 0.16f, 0, 0.05f), 0.012f, 0.012f, 8, NONE);
-            Shapes.rod(hoop, new Vector3f(side * 0.05f, 0, -0.03f), new Vector3f(side * 0.16f, 0, -0.05f), 0.012f, 0.012f, 8, NONE);
-        }
-        part(coil, hoop, cream);
-        MeshBuilder trim = new MeshBuilder();
-        ring(trim, COIL_RADIUS, COIL_RADIUS * 1.18f, 0.0075f, 0.0185f);
-        Shapes.rod(trim, new Vector3f(-0.04f, 0.045f, 0), new Vector3f(0.04f, 0.045f, 0), 0.013f, 0.013f, 10, NONE);
-        part(coil, trim, brass);
-        MeshBuilder ears = new MeshBuilder();
-        Shapes.box(ears, new Vector3f(-0.028f, 0.028f, 0), new Vector3f(0.006f, 0.028f, 0.020f), Quaternion.IDENTITY, NONE);
-        Shapes.box(ears, new Vector3f(0.028f, 0.028f, 0), new Vector3f(0.006f, 0.028f, 0.020f), Quaternion.IDENTITY, NONE);
-        Shapes.box(ears, new Vector3f(0, 0.004f, 0), new Vector3f(0.040f, 0.006f, 0.085f), Quaternion.IDENTITY, NONE);
-        part(coil, ears, green);
 
         // Upper assembly lies along +z from the hand towards the coil.
         MeshBuilder tube = new MeshBuilder();
@@ -90,7 +78,82 @@ final class DetectorRig {
         lower = part(node, rod, dark);
         node.attachChild(coil);
         node.attachChild(upper);
+        upper.attachChild(gauge);
         node.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
+    }
+
+    float coilRadius() {
+        return coilRadius;
+    }
+
+    /** Rebuilds the coil and gauge to match what has been bought; does nothing while that stays the same. */
+    void fit(Kit kit) {
+        int wantedCoil = kit.fitted(Kit.Part.COIL);
+        int wantedPointer = kit.fitted(Kit.Part.POINTER);
+        if (wantedCoil == coilStep && wantedPointer == pointerStep) {
+            return;
+        }
+        coilStep = wantedCoil;
+        pointerStep = wantedPointer;
+        coilRadius = kit.coilRadius();
+        coil.detachAllChildren();
+        gauge.detachAllChildren();
+        buildCoil();
+        if (pointerStep > 0) {
+            buildGauge();
+        }
+    }
+
+    /** An open double-D hoop, seen mostly from above. Each step is broader; the second adds an inner brass ring. */
+    private void buildCoil() {
+        float r = coilRadius;
+        MeshBuilder hoop = new MeshBuilder();
+        ring(hoop, r, r * 1.18f, 0.021f, 0);
+        ring(hoop, 0.058f, 0.200f * 0.62f, 0.013f, 0);
+        for (int side = -1; side <= 1; side += 2) {
+            Shapes.rod(hoop, new Vector3f(side * 0.05f, 0, 0.03f), new Vector3f(side * (r - 0.01f), 0, 0.05f), 0.012f, 0.012f, 8, NONE);
+            Shapes.rod(hoop, new Vector3f(side * 0.05f, 0, -0.03f), new Vector3f(side * (r - 0.01f), 0, -0.05f), 0.012f, 0.012f, 8, NONE);
+        }
+        part(coil, hoop, cream);
+        MeshBuilder trim = new MeshBuilder();
+        ring(trim, r, r * 1.18f, 0.0075f, 0.0185f);
+        Shapes.rod(trim, new Vector3f(-0.04f, 0.045f, 0), new Vector3f(0.04f, 0.045f, 0), 0.013f, 0.013f, 10, NONE);
+        if (coilStep > 1) {
+            ring(trim, r * 0.74f, r * 0.74f * 1.18f, 0.0095f, 0.008f);
+        }
+        if (pointerStep > 1) { // sights: four brass points towards the middle
+            for (int side = -1; side <= 1; side += 2) {
+                Shapes.rod(trim, new Vector3f(side * r, 0.022f, 0), new Vector3f(side * 0.066f, 0.022f, 0), 0.009f, 0.004f, 8, NONE);
+                Shapes.rod(trim, new Vector3f(0, 0.022f, side * r * 1.18f), new Vector3f(0, 0.022f, side * 0.10f), 0.009f, 0.004f, 8, NONE);
+            }
+        }
+        part(coil, trim, brass);
+        MeshBuilder ears = new MeshBuilder();
+        Shapes.box(ears, new Vector3f(-0.028f, 0.028f, 0), new Vector3f(0.006f, 0.028f, 0.020f), Quaternion.IDENTITY, NONE);
+        Shapes.box(ears, new Vector3f(0.028f, 0.028f, 0), new Vector3f(0.006f, 0.028f, 0.020f), Quaternion.IDENTITY, NONE);
+        Shapes.box(ears, new Vector3f(0, 0.004f, 0), new Vector3f(0.040f, 0.006f, 0.085f), Quaternion.IDENTITY, NONE);
+        part(coil, ears, green);
+        coil.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
+    }
+
+    /** A little brass depth gauge on the shaft, tipped back towards the eye. The second step is larger. */
+    private void buildGauge() {
+        float r = pointerStep > 1 ? 0.034f : 0.026f;
+        Vector3f at = new Vector3f(0, 0.046f, 0.38f);
+        Vector3f facing = new Vector3f(0, 0.80f, -0.60f);
+        MeshBuilder bezel = new MeshBuilder();
+        Shapes.rod(bezel, new Vector3f(0, 0.010f, 0.38f), at, 0.008f, 0.008f, 8, NONE);
+        Shapes.rod(bezel, at.subtract(facing.mult(0.007f)), at.add(facing.mult(0.007f)), r, r, 20, NONE);
+        part(gauge, bezel, brass);
+        MeshBuilder face = new MeshBuilder();
+        Shapes.rod(face, at, at.add(facing.mult(0.0085f)), r * 0.80f, r * 0.80f, 20, NONE);
+        part(gauge, face, cream);
+        MeshBuilder needle = new MeshBuilder();
+        Vector3f lifted = at.add(facing.mult(0.0095f));
+        Vector3f up = new Vector3f(0.45f, 0.54f, 0.72f).normalizeLocal();
+        Shapes.rod(needle, lifted, lifted.add(up.mult(r * 0.66f)), 0.0026f, 0.0012f, 6, NONE);
+        part(gauge, needle, dark);
+        gauge.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
     }
 
     private static void ring(MeshBuilder mb, float rx, float rz, float r, float y) {

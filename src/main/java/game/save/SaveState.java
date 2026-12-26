@@ -10,6 +10,7 @@ import game.artefact.Feature;
 import game.artefact.FindLog;
 import game.artefact.FindSpot;
 import game.artefact.Specimen;
+import game.player.Kit;
 import game.player.PlayerState;
 import game.trench.Layer;
 import game.trench.Trench;
@@ -24,8 +25,8 @@ import java.util.logging.Logger;
 
 /**
  * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
- * after each find, each cleaning, each refill, each sale, each step of a trench, each new season, and when
- * the game closes.
+ * after each find, each cleaning, each refill, each sale, each upgrade, each step of a trench, each new
+ * season, and when the game closes.
  * Attached last, once everything it restores is there.
  */
 public final class SaveState extends BaseAppState {
@@ -62,6 +63,7 @@ public final class SaveState extends BaseAppState {
         session.finds().onSale(this::save);
         session.finds().onDiscovery(this::save);
         session.trenches().onChange(this::save);
+        session.kit().onChange(this::save);
         excavations.onRefill(this::save);
         session.onSeason(this::save);
     }
@@ -101,6 +103,8 @@ public final class SaveState extends BaseAppState {
             }
         }
         session.finds().restorePurse(saved.purse);
+        session.kit().restore(Kit.Part.COIL, saved.detector.coil);
+        session.kit().restore(Kit.Part.POINTER, saved.detector.pointer);
         for (SaveGame.Hole h : saved.holes) {
             excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
         }
@@ -139,6 +143,8 @@ public final class SaveState extends BaseAppState {
         game.seed = session.seed();
         game.season = session.season();
         game.purse = session.finds().purse();
+        game.detector.coil = session.kit().fitted(Kit.Part.COIL);
+        game.detector.pointer = session.kit().fitted(Kit.Part.POINTER);
         game.player.x = player.feet().x;
         game.player.z = player.feet().z;
         game.player.yaw = player.yaw();

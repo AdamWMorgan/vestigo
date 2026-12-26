@@ -170,6 +170,12 @@ public final class BenchState extends BaseAppState implements ActionListener, An
                 }
             }
             case LEAVE -> mode.leaveBench();
+            case SHOP -> audio.page();
+            case BUY -> {
+                if (session.kit().buy(panels.chosen())) {
+                    audio.coins();
+                }
+            }
             default -> {
             }
         }
@@ -209,7 +215,7 @@ public final class BenchState extends BaseAppState implements ActionListener, An
         float swell = job != null && job.isFinished() ? 0.75f * FastMath.exp(-sinceFinish * 0.9f) : 0;
         glow = FastMath.interpolateLinear(1 - FastMath.exp(-5 * dt), glow, 1 + 0.35f * eased + swell);
         bench.setGlow(glow);
-        panels.update(tpf, eased, getApplication().getInputManager().getCursorPosition(), session.finds(),
+        panels.update(tpf, eased, getApplication().getInputManager().getCursorPosition(), session.finds(), session.kit(),
                 job == null ? null : job.entry, job == null ? 0 : job.cleaned(), this::percent, advice());
     }
 
