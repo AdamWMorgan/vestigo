@@ -31,6 +31,8 @@ public final class WorldState extends BaseAppState {
     private static final float GONE = 0.85f;
 
     private final Valley valley;
+    private final long seed;
+    private final long season;
     private final Obstacles obstacles = new Obstacles();
     private final Node world = new Node("World");
     private final Trodden trodden = new Trodden();
@@ -59,13 +61,30 @@ public final class WorldState extends BaseAppState {
     private Excavations excavations;
     private CoilGlow coilGlow;
     private Workbench workbench;
+    private PropBuilder props;
+    private Years years;
     private EnvironmentProbeControl skyProbe;
     private DirectionalLightShadowFilter shadows;
     private boolean closeUp;
     private FilterPostProcessor atmosphere;
 
-    public WorldState(long seed) {
+    /** @param season how old the valley looks to begin with */
+    public WorldState(long seed, long season) {
+        this.seed = seed;
+        this.season = season;
         valley = new Valley(seed);
+    }
+
+    /** Lets the valley grow as old as it is in this season: trees, wall, gate, hedge and bench. Nothing buried minds. */
+    public void age(long season) {
+        years = new Years(valley, props.bushes(), seed, season);
+        props.age(years);
+        workbench.age(years.bench());
+    }
+
+    /** What has changed in the valley by now. */
+    public Years years() {
+        return years;
     }
 
     @Override
@@ -77,7 +96,7 @@ public final class WorldState extends BaseAppState {
 
         TerrainBuilder terrain = new TerrainBuilder(valley, ground);
         world.attachChild(terrain.build(am, digs));
-        PropBuilder props = new PropBuilder(valley, ground, obstacles, am, digs);
+        props = new PropBuilder(valley, ground, obstacles, am, digs);
         TreeFactory flora = new TreeFactory(am);
         world.attachChild(props.build(flora));
         recent = props.recent();
@@ -100,7 +119,9 @@ public final class WorldState extends BaseAppState {
         coilGlow = new CoilGlow(terrain.turf(), grass.material(), excavations.earth());
         workbench = new Workbench(am, ground, obstacles, terrain.turf(), grass.material());
         recent.attachChild(workbench.node());
-        trenchSites = new TrenchSites(valley, ground, obstacles);
+        obstacles.settle();
+        age(season);
+        trenchSites = new TrenchSites(valley, ground, obstacles, this::years);
 
         Geometry sky = SkyAndWater.sky(am);
         world.attachChild(sky);

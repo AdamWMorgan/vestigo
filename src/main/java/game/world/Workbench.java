@@ -43,6 +43,12 @@ public final class Workbench {
     private final Heightfield ground;
     private final Random rnd = new Random(1926);
     private final Material glass;
+    private final Material timber;
+    private final Material upright;
+    private final Material cloth;
+    private final Material iron;
+    /** Whatever wears out and gets mended, made afresh each season. */
+    private final Node worn = new Node("Worn");
     private float clock;
     private float glow = 1;
     private float presence = 1;
@@ -59,18 +65,19 @@ public final class Workbench {
         node.setLocalRotation(Shapes.yaw(Valley.BENCH_YAW));
 
         Vector3f grain = node.getLocalRotation().mult(Vector3f.UNIT_X);
-        Material timber = lit(Materials.painterly(assets));
+        timber = lit(Materials.painterly(assets));
         timber.setVector3("Grain", grain);
-        Material upright = lit(Materials.painterly(assets));
+        upright = lit(Materials.painterly(assets));
         upright.setVector3("Grain", Vector3f.UNIT_Y);
-        Material cloth = lit(Materials.painterly(assets, "Cloth"));
+        cloth = lit(Materials.painterly(assets, "Cloth"));
         cloth.setVector3("Grain", grain);
         Material tin = Materials.pbr(assets, Tint.linear(0xC9C6BB), 0.35f, 0.40f);
-        Material iron = Materials.pbr(assets, Tint.linear(0x3A3631), 0.7f, 0.55f);
+        iron = Materials.pbr(assets, Tint.linear(0x3A3631), 0.7f, 0.55f);
         Material dark = Materials.pbr(assets, Tint.linear(0x2A1A0E), 0, 0.6f);
         glass = Materials.pbr(assets, Tint.linear(0x7A4E1C), 0, 0.25f);
 
-        table(timber, upright);
+        node.attachChild(worn);
+        table(rnd, new Years.Bench(0, new int[5], new int[4], List.of()));
         mat(cloth);
         tarpaulin(cloth);
         crate(timber);
@@ -115,30 +122,82 @@ public final class Workbench {
     }
 
     private float jitter(float amount) {
+        return jitter(rnd, amount);
+    }
+
+    private static float jitter(Random rnd, float amount) {
         return (rnd.nextFloat() - 0.5f) * 2 * amount;
     }
 
-    private void table(Material timber, Material upright) {
+    /** Weathers the bench, and puts in whatever has been mended by now. It stays as level as it was. */
+    void age(Years.Bench bench) {
+        worn.detachAllChildren();
+        table(new Random(1926), bench); // the same dice as at first, so every old board stays the board it was
+        patches(bench);
+    }
+
+    /** New wood is pale, then honey-coloured like the rest was once, and silver in the end. */
+    private static Tint wood(Tint seasoned, int age, Years.Bench bench) {
+        Tint now = age < bench.age() ? Tint.hex(0xD9B27C).mix(seasoned, Math.min(1, age / 6f)) : seasoned;
+        return now.mix(Tint.hex(0x8F8D84), 0.62f * (1 - FastMath.pow(2, -age / 8f)));
+    }
+
+    /** Squares of newer canvas, stitched on near the edges, clear of whatever is being cleaned. */
+    private void patches(Years.Bench bench) {
+        float[][] places = {{-0.345f, -0.205f, 0.055f, 0.045f, 0.12f}, {0.350f, 0.245f, 0.046f, 0.058f, -0.2f}, {0.330f, -0.215f, 0.060f, 0.040f, 0.06f}};
+        MeshBuilder mb = new MeshBuilder();
+        Tint thread = Tint.hex(0x4E4637);
+        for (int i = 0; i < bench.patches().size(); i++) {
+            float[] p = places[i];
+            Quaternion turn = Shapes.yaw(p[4]);
+            Vector3f mid = new Vector3f(p[0], MAT_Y + 0.0055f, p[1]);
+            Tint fabric = Tint.hex(i == 1 ? 0x6F7F86 : 0xA79C7C).mix(CANVAS, 0.7f * (1 - FastMath.pow(2, -bench.patches().get(i) / 8f)));
+            Shapes.rock(mb, mid, new Vector3f(p[2], 0.0030f, p[3]), turn, 0.10f, 0.012f, 4, 70 + i, fabric);
+            for (int side = 0; side < 4; side++) {
+                boolean along = side < 2;
+                int count = 7;
+                for (int k = 0; k < count; k++) {
+                    float t = (k + 0.5f) / count * 2 - 1;
+                    float edge = side % 2 == 0 ? 1 : -1;
+                    Vector3f a = along ? new Vector3f(t * p[2], 0.0036f, edge * (p[3] - 0.006f)) : new Vector3f(edge * (p[2] - 0.006f), 0.0036f, t * p[3]);
+                    Vector3f b = a.add(along ? new Vector3f(0.002f, -0.0015f, edge * 0.010f) : new Vector3f(edge * 0.010f, -0.0015f, 0.002f));
+                    Shapes.rod(mb, turn.mult(a).addLocal(mid), turn.mult(b).addLocal(mid), 0.0011f, 0.0011f, 4, thread);
+                }
+            }
+        }
+        if (!mb.isEmpty()) {
+            add(worn, "Patches", mb, cloth);
+        }
+    }
+
+    private void table(Random rnd, Years.Bench bench) {
         MeshBuilder planks = new MeshBuilder();
+        MeshBuilder fittings = new MeshBuilder();
         int boards = 5;
         float width = 2 * HALF_Z / boards;
         for (int i = 0; i < boards; i++) {
             float z = -HALF_Z + width * (i + 0.5f);
-            Shapes.rock(planks, new Vector3f(jitter(0.015f), TOP - 0.022f + jitter(0.0012f), z),
-                    new Vector3f(HALF_X + jitter(0.02f), 0.022f, width / 2 - 0.0025f),
-                    new Quaternion().fromAngles(jitter(0.002f), jitter(0.002f), 0), 0.05f, 0.004f, 4, i * 13,
-                    OAK.scale(0.92f + 0.16f * rnd.nextFloat()));
+            Shapes.rock(planks, new Vector3f(jitter(rnd, 0.015f), TOP - 0.022f + jitter(rnd, 0.0012f), z),
+                    new Vector3f(HALF_X + jitter(rnd, 0.02f), 0.022f, width / 2 - 0.0025f),
+                    new Quaternion().fromAngles(jitter(rnd, 0.002f), jitter(rnd, 0.002f), 0), 0.05f, 0.004f, 4, i * 13,
+                    wood(OAK, bench.planks()[i], bench).scale(0.92f + 0.16f * rnd.nextFloat()));
+            for (int k = 0; k < 4 && bench.planks()[i] < bench.age(); k++) { // a pair of new nails at either end
+                Vector3f nail = new Vector3f((k < 2 ? -1 : 1) * (HALF_X - 0.07f), TOP - 0.0015f, z + (k % 2 == 0 ? 0.035f : -0.035f));
+                Shapes.rod(fittings, nail, nail.add(0, 0.003f, 0), 0.006f, 0.005f, 8, NONE);
+            }
         }
+        Tint frame = wood(OLD_OAK, bench.age(), bench);
         // Aprons and a slatted shelf between the legs
         for (int side = -1; side <= 1; side += 2) {
             Shapes.box(planks, new Vector3f(0, TOP - 0.095f, side * (HALF_Z - 0.07f)), new Vector3f(HALF_X - 0.10f, 0.048f, 0.014f),
-                    Quaternion.IDENTITY, OLD_OAK);
+                    Quaternion.IDENTITY, frame);
             Shapes.rock(planks, new Vector3f(0, 0.24f, side * 0.13f), new Vector3f(HALF_X - 0.09f, 0.014f, 0.10f),
-                    Quaternion.IDENTITY, 0.05f, 0.006f, 3, 60 + side, OLD_OAK.scale(0.95f));
+                    Quaternion.IDENTITY, 0.05f, 0.006f, 3, 60 + side, frame.scale(0.95f));
         }
-        add(node, "Planks", planks, timber);
+        add(worn, "Planks", planks, timber);
 
         MeshBuilder legs = new MeshBuilder();
+        int n = 0;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sz = -1; sz <= 1; sz += 2) {
                 float x = sx * (HALF_X - 0.12f);
@@ -146,12 +205,19 @@ public final class Workbench {
                 float splay = 0.03f;
                 float foot = turfAt(x, z) - 0.08f;
                 Shapes.tube(legs, List.of(new Vector3f(x, TOP - 0.045f, z), new Vector3f(x + sx * splay, foot, z + sz * splay)),
-                        new float[] {0.040f, 0.036f}, 6, 1, OLD_OAK, OLD_OAK.scale(0.7f));
+                        new float[] {0.040f, 0.036f}, 6, 1, wood(OLD_OAK, bench.legs()[n], bench), wood(OLD_OAK, bench.legs()[n], bench).scale(0.7f));
+                if (bench.legs()[n] < bench.age()) { // strapped to the apron, to be on the safe side
+                    Shapes.box(fittings, new Vector3f(x, TOP - 0.115f, z + sz * 0.036f), new Vector3f(0.036f, 0.010f, 0.005f), Quaternion.IDENTITY, NONE);
+                }
+                n++;
             }
             float x = sx * (HALF_X - 0.11f);
-            Shapes.box(legs, new Vector3f(x, 0.215f, 0), new Vector3f(0.018f, 0.030f, HALF_Z - 0.06f), Quaternion.IDENTITY, OLD_OAK.scale(0.85f));
+            Shapes.box(legs, new Vector3f(x, 0.215f, 0), new Vector3f(0.018f, 0.030f, HALF_Z - 0.06f), Quaternion.IDENTITY, frame.scale(0.85f));
         }
-        add(node, "Legs", legs, upright);
+        add(worn, "Legs", legs, upright);
+        if (!fittings.isEmpty()) {
+            add(worn, "Nails and straps", fittings, iron);
+        }
     }
 
     /** Canvas laid over the planks, rumpled at the edges and hanging a hand's breadth over the front. */

@@ -10,13 +10,14 @@ import game.artefact.MaterialClass;
 import game.land.Deposit;
 import game.land.LandPlan;
 import game.land.Part;
-import game.world.Anomaly;
+import game.people.People;
 import game.trench.Trench;
 import game.trench.Trenches;
-import game.world.PropBuilder;
+import game.world.Anomaly;
 import game.world.TrenchSite;
 import game.world.TrenchSites;
 import game.world.Valley;
+import game.world.Years;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -107,7 +108,8 @@ final class EstateMap {
     private static final Color[] DOTS = {new Color(0x2E8B3A), new Color(0x17AFAF), new Color(0x101010)};
 
     private final Valley valley;
-    private final BufferedImage parchment = parchment();
+    private Years years;
+    private CompletableFuture<BufferedImage> parchment;
     private final LandPlan plan;
     /** How much larger than the whole sheet things are drawn, and which corner of the land that shows. */
     private float zoom = 1;
@@ -117,11 +119,20 @@ final class EstateMap {
     private final CompletableFuture<BufferedImage> survey;
 
     /** Make one only when any save has been restored, so that the survey sees what was found before. */
-    EstateMap(Valley valley, LandPlan plan) {
+    EstateMap(Valley valley, LandPlan plan, Years years) {
         this.valley = valley;
+        age(years);
         this.plan = plan;
         List<Part> parts = List.copyOf(plan.parts());
         this.survey = CompletableFuture.supplyAsync(() -> fly(parts));
+    }
+
+    /** The sheet as it is by this season, and the trees and wall as they stand now. */
+    void age(Years years) {
+        if (years != this.years) {
+            this.years = years;
+            parchment = CompletableFuture.supplyAsync(() -> parchment(years));
+        }
     }
 
     /** Where things lie on the whole sheet, before anyone looks closer. */
@@ -241,11 +252,12 @@ final class EstateMap {
     }
 
     /**
+     * @param people  everyone who has had the detector: each marks the map with their own pen
      * @param enquiry what is picked out on the survey, or null
      * @param buried   what to give away while testing; empty in a real game
      * @param planned  whether to give away the whole plan of the land as well
      */
-    void paint(Graphics2D g, boolean surveyed, Enquiry enquiry, List<Trench> trenches, List<FindLog.Discovery> discoveries, List<FindLog.Entry> entries,
+    void paint(Graphics2D g, boolean surveyed, People people, Enquiry enquiry, List<Trench> trenches, List<FindLog.Discovery> discoveries, List<FindLog.Entry> entries,
                List<BuriedArtefact> buried, boolean planned, boolean testing, Vector3f feet, float yaw) {
         Style.card(g, W, H, 1);
         Shape clip = g.getClip();
@@ -255,7 +267,7 @@ final class EstateMap {
         g.scale(zoom, zoom);
         g.translate(-LEFT - (west - WEST) * U, -TOP - (north - NORTH) * U);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(parchment, (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
+        g.drawImage(parchment.join(), (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
         if (surveyed) {
             g.drawImage(survey.join(), (int) LEFT, (int) TOP, (int) (ACROSS * U) + 1, (int) (DOWN * U) + 1, null);
         }
@@ -276,7 +288,11 @@ final class EstateMap {
             giveAway(g);
         }
         for (Trench t : trenches) {
-            trench(g, t);
+            if (surveyed && t.isBackfilled()) {
+                scar(g, t);
+            } else {
+                trench(g, t);
+            }
         }
         uncovered(g, trenches, discoveries);
         bench(g);
@@ -294,7 +310,8 @@ final class EstateMap {
         }
         for (FindLog.Entry e : entries) {
             if (e.isCleaned()) {
-                pin(g, sheetX(e.x()), sheetY(e.z()), e.isReturned() || e.isLeft() ? TURF : new Color(e.definition().material().accent), e.isSold());
+                pin(g, sheetX(e.x()), sheetY(e.z()), e.isReturned() || e.isLeft() ? TURF : new Color(e.definition().material().accent), e.isSold(),
+                        Hand.of(people.all(), people.during(e.season())).mark());
             }
         }
         for (Anomaly place : valley.zones().all()) {
@@ -309,26 +326,46 @@ final class EstateMap {
         g.draw(SHEET);
         g.setStroke(new BasicStroke(0.8f));
         g.draw(new Rectangle2D.Float(LEFT + 5, TOP + 5, ACROSS * U - 10, DOWN * U - 10));
-        margin(g, surveyed, enquiry, entries, testing);
+        margin(g, surveyed, enquiry, entries, testing, Hand.of(people.all(), people.all().size() - 1).mark());
     }
 
     // --- paper and survey ----------------------------------------------------------------
 
-    /** Blotched, folded twice each way, and browned towards the edges by other people's thumbs. */
-    private static BufferedImage parchment() {
+    /**
+     * Blotched, folded twice each way, and browned towards the edges by other people's thumbs. The years turn it
+     * yellower, spot it, and add folds wherever somebody was in a hurry, but it always stays pale enough to read.
+     */
+    private static BufferedImage parchment(Years years) {
         int w = (int) (ACROSS * 3);
         int h = (int) (DOWN * 3);
         BufferedImage paper = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        float old = years.yellowed();
+        int salt = (int) (years.seed() ^ years.seed() >>> 32) & 0xFFFF;
+        int folds = years.creases();
+        float[][] lines = new float[folds][]; // a point on each new fold, and the way across it
+        for (int k = 0; k < folds; k++) {
+            float slant = k % 3 == 2 ? 0.55f + 0.5f * hash(k, 1, salt) : 0.16f * (hash(k, 1, salt) - 0.5f); // every third across a corner
+            float turn = slant + (k % 2 == 0 ? 0 : FastMath.HALF_PI);
+            lines[k] = new float[] {w * (0.12f + 0.76f * hash(k, 2, salt)), h * (0.12f + 0.76f * hash(k, 3, salt)), FastMath.cos(turn), FastMath.sin(turn)};
+        }
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 float age = 0.75f * fbm(x * 0.011f, y * 0.011f, 4, 611) + 0.10f * hash(x, y, 613);
                 float edge = Math.min(Math.min(x, w - x), Math.min(y, h - y)) / 60f + (fbm(x * 0.03f, y * 0.03f, 3, 617) - 0.5f);
-                float worn = 0.34f * (1 - smooth(0, 1.1f, edge));
+                float worn = (0.34f + 0.20f * old) * (1 - smooth(0, 1.1f + 0.7f * old, edge));
                 float fold = Math.max(crease(x, w / 3f, y), Math.max(crease(x, w * 2 / 3f, y), crease(y, h / 2f, x)));
-                float dark = Math.max(0, age - 0.22f) * 0.42f + worn + fold;
-                int r = Math.round(lerp(0xF3, 0x8A, dark));
-                int g = Math.round(lerp(0xE4, 0x62, dark));
-                int b = Math.round(lerp(0xC2, 0x36, dark));
+                for (float[] l : lines) {
+                    float across = (x - l[0]) * l[2] + (y - l[1]) * l[3];
+                    if (Math.abs(across) < 14) {
+                        float along = (y - l[1]) * l[2] - (x - l[0]) * l[3];
+                        fold = Math.max(fold, crease(across, 0, along + l[0]) * smooth(0.18f, 0.42f, fbm(along * 0.012f, l[1], 2, 621)));
+                    }
+                }
+                float spots = old <= 0 ? 0 : 0.20f * old * smooth(0.80f, 0.92f, fbm(x * 0.17f, y * 0.17f, 2, salt + 623));
+                float dark = Math.min(1, Math.max(0, age - 0.22f) * 0.42f + worn + fold + spots);
+                int r = Math.round(lerp(0xF3 - 6 * old, 0x8A, dark));
+                int g = Math.round(lerp(0xE4 - 18 * old, 0x62, dark));
+                int b = Math.round(lerp(0xC2 - 46 * old, 0x36, dark));
                 paper.setRGB(x, y, r << 16 | g << 8 | b);
             }
         }
@@ -522,11 +559,15 @@ final class EstateMap {
     }
 
     private void trees(Graphics2D g) {
-        for (int i = 0; i < PropBuilder.TREES.length; i++) {
-            float[] t = PropBuilder.TREES[i];
-            float cx = mapX(t[0]);
-            float cy = mapY(t[1]);
-            float r = 11 * t[2];
+        for (Years.Tree t : years.trees()) {
+            int i = t.kind();
+            float cx = mapX(t.x());
+            float cy = mapY(t.z());
+            float r = 11 * t.scale() * (t.stage() == Years.Stage.ALIVE ? Math.max(0.35f, t.size()) : 1);
+            if (t.stage() != Years.Stage.ALIVE) {
+                felled(g, t, cx, cy, r);
+                continue;
+            }
             Path2D crown = new Path2D.Float();
             for (int k = 0; k <= 48; k++) {
                 float a = k * FastMath.TWO_PI / 48;
@@ -542,6 +583,28 @@ final class EstateMap {
         }
     }
 
+    /** A bare one, a trunk lying where it fell, or a stump. */
+    private void felled(Graphics2D g, Years.Tree t, float cx, float cy, float r) {
+        g.setStroke(pen(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(Style.alpha(Style.INK, 0.65f));
+        if (t.stage() == Years.Stage.STUMP || t.stage() == Years.Stage.SAWN) {
+            g.draw(new Ellipse2D.Float(cx - 3.5f, cy - 3, 7, 6));
+            g.draw(new Ellipse2D.Float(cx - 1.4f, cy - 1.2f, 2.8f, 2.4f));
+            return;
+        }
+        boolean down = t.stage() == Years.Stage.LYING;
+        float dx = down ? FastMath.cos(t.yaw()) : 0;
+        float dy = down ? -FastMath.sin(t.yaw()) : -1;
+        float from = down ? 0 : -0.8f;
+        g.draw(new Line2D.Float(cx + dx * from * r, cy + dy * from * r, cx + dx * 1.7f * r, cy + dy * 1.7f * r));
+        for (int k = 0; k < 4; k++) { // bare branches, two on each side
+            float at = 0.7f + 0.35f * (k / 2);
+            float side = k % 2 == 0 ? 0.55f : -0.55f;
+            g.draw(new Line2D.Float(cx + dx * at * r, cy + dy * at * r,
+                    cx + (dx * (at + 0.45f) - dy * side) * r, cy + (dy * (at + 0.45f) + dx * side) * r));
+        }
+    }
+
     private void wall(Graphics2D g) {
         g.setStroke(pen(1));
         int n = 0;
@@ -551,11 +614,12 @@ final class EstateMap {
                 float turn = FastMath.atan2(run[i + 1].y - run[i].y, run[i + 1].x - run[i].x);
                 for (float s = 0.6f; s < length; s += 1.35f) {
                     Vector2f p = new Vector2f().interpolateLocal(run[i], run[i + 1], s / length);
-                    float size = 6 + 2.4f * hash(n, 3, 647);
+                    float size = 6 + 2.4f * hash(n, 3, 647) - 1.9f * years.sunk(p.x, p.y); // smaller marks where it has slumped
                     AffineTransform before = g.getTransform();
                     g.translate(mapX(p.x), mapY(p.y) + (hash(n++, 5, 647) - 0.5f) * 2);
                     g.rotate(turn);
-                    RoundRectangle2D stone = new RoundRectangle2D.Float(-size / 2, -2.8f, size, 5.6f, 4, 4);
+                    float thick = Math.min(5.6f, size);
+                    RoundRectangle2D stone = new RoundRectangle2D.Float(-size / 2, -thick / 2, size, thick, 4, 4);
                     g.setColor(new Color(0xB7AC95));
                     g.fill(stone);
                     g.setColor(Style.alpha(Style.INK, 0.75f));
@@ -653,6 +717,18 @@ final class EstateMap {
             float r = d.group().isEmpty() ? 1.6f : 1.1f;
             g.setColor(DOTS[d.layer().ordinal()]);
             g.fill(new Ellipse2D.Float(mapX(d.x()) - r, mapY(d.z()) - r, 2 * r, 2 * r));
+        }
+    }
+
+    /** Where one was dug and filled in, seen from the air: ground a shade softer than the rest, and no edge to speak of. */
+    private void scar(Graphics2D g, Trench t) {
+        float faint = lerp(0.085f, 0.045f, smooth(0, 10, years.season() - t.filled()));
+        TrenchSite s = t.site();
+        for (int k = 0; k < 5; k++) { // several sizes laid over each other, or its corners would be too crisp to be true
+            float grow = 0.45f - 0.2f * k;
+            Path2D cut = outline(new TrenchSite("", s.x(), s.z(), s.yaw(), Math.max(0.1f, s.halfX() + grow), Math.max(0.1f, s.halfZ() + grow)));
+            g.setColor(Style.alpha(k % 2 == 0 ? new Color(0x3E3428) : new Color(0x5A4630), faint));
+            g.fill(cut);
         }
     }
 
@@ -821,17 +897,18 @@ final class EstateMap {
     /**
      * @param head   the colour of the metal, or of turf for a find laid back
      * @param hollow a find that has been sold: only its place is left
+     * @param ink    of whoever found it
      */
-    private static void pin(Graphics2D g, float x, float y, Color head, boolean hollow) {
+    private static void pin(Graphics2D g, float x, float y, Color head, boolean hollow, Color ink) {
         g.setColor(new Color(50, 30, 12, 70));
         g.fill(new Ellipse2D.Float(x - 2, y - 2, 9, 4));
-        g.setStroke(new BasicStroke(1.7f));
-        g.setColor(Style.INK);
+        g.setStroke(new BasicStroke(2.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(ink);
         g.draw(new Line2D.Float(x, y, x, y - 11));
         g.setColor(head);
         g.fill(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
-        g.setStroke(new BasicStroke(1.2f));
-        g.setColor(Style.INK);
+        g.setStroke(new BasicStroke(1.8f));
+        g.setColor(ink);
         g.draw(new Ellipse2D.Float(x - 5.5f, y - 20, 11, 11));
         if (hollow) {
             g.setColor(Style.CREAM);
@@ -879,7 +956,7 @@ final class EstateMap {
 
     // --- margin ----------------------------------------------------------------
 
-    private static void margin(Graphics2D g, boolean surveyed, Enquiry enquiry, List<FindLog.Entry> entries, boolean testing) {
+    private static void margin(Graphics2D g, boolean surveyed, Enquiry enquiry, List<FindLog.Entry> entries, boolean testing, Color ink) {
         float mid = SIDE_X + SIDE_W / 2f;
         Style.centred(g, "Estate Map", mid, 84, Style.font(Font.PLAIN, 40), Style.INK);
         Style.centred(g, "River meadow", mid, 112, Style.font(Font.ITALIC, 20), Style.FADED);
@@ -891,16 +968,16 @@ final class EstateMap {
         you(g, SIDE_X + 16, y - 5, 0);
         Style.text(g, "You", SIDE_X + 42, y, f, Style.INK);
         y += 36;
-        pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), false);
+        pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), false, ink);
         Style.text(g, "A find you cleaned", SIDE_X + 42, y, f, Style.INK);
         if (entries.stream().anyMatch(FindLog.Entry::isSold)) {
             y += 36;
-            pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), true);
+            pin(g, SIDE_X + 16, y + 4, new Color(MaterialClass.BRONZE.accent), true, ink);
             Style.text(g, "One you have sold", SIDE_X + 42, y, f, Style.INK);
         }
         if (entries.stream().anyMatch(FindLog.Entry::isReturned)) {
             y += 36;
-            pin(g, SIDE_X + 16, y + 4, TURF, false);
+            pin(g, SIDE_X + 16, y + 4, TURF, false, ink);
             Style.text(g, "Returned", SIDE_X + 42, y, f, Style.INK);
         }
         if (testing) {

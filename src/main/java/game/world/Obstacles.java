@@ -21,6 +21,21 @@ public final class Obstacles {
     private final List<TrenchSite> trenches = new ArrayList<>();
     private final List<Post> posts = new ArrayList<>();
     private final List<Bar> bars = new ArrayList<>();
+    /** How many of the posts and bars have always been there. Whatever comes after them is of this season. */
+    private int firstPosts;
+    private int firstBars;
+
+    /** Everything so far stands for good. */
+    void settle() {
+        firstPosts = posts.size();
+        firstBars = bars.size();
+    }
+
+    /** Takes away whatever has come since then, for the next season to put up its own. */
+    void clearNew() {
+        posts.subList(firstPosts, posts.size()).clear();
+        bars.subList(firstBars, bars.size()).clear();
+    }
 
     void post(float x, float z, float r) {
         posts.add(new Post(x, z, r));
@@ -75,6 +90,18 @@ public final class Obstacles {
 
     /** True when something solid lies within margin of this spot. Trenches come and go, so they don't count. */
     public boolean blocks(float x, float z, float margin) {
+        return blocks(posts, bars, x, z, margin);
+    }
+
+    /**
+     * The same, but only for what has always stood there. Whatever is buried goes by this: if it minded a new
+     * tree, everything else in the ground would move over as well.
+     */
+    public boolean blockedFromTheStart(float x, float z, float margin) {
+        return blocks(posts.subList(0, firstPosts), bars.subList(0, firstBars), x, z, margin);
+    }
+
+    private static boolean blocks(List<Post> posts, List<Bar> bars, float x, float z, float margin) {
         for (Post p : posts) {
             if (FastMath.sqr(p.x - x) + FastMath.sqr(p.z - z) < FastMath.sqr(p.r + margin)) {
                 return true;

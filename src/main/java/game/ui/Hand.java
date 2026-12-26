@@ -44,6 +44,12 @@ record Hand(String family, Color ink) {
         return Arrays.stream(families).filter(INSTALLED::contains).findFirst().orElse(null);
     }
 
+    /** The same ink for marks as small as a pin: a dark brown has to be browner, or it would pass for black. */
+    Color mark() {
+        float[] c = Color.RGBtoHSB(ink.getRed(), ink.getGreen(), ink.getBlue(), null);
+        return c[1] < 0.25f ? ink : Color.getHSBColor(c[0], Math.max(c[1], 0.65f), Math.max(c[2], 0.52f));
+    }
+
     Font font(float size) {
         return family == null ? Style.font(Font.ITALIC, size) : new Font(family, Font.PLAIN, 1).deriveFont(size);
     }

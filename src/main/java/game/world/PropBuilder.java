@@ -10,6 +10,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -34,6 +35,22 @@ public final class PropBuilder {
     private final Node node = new Node("Props");
     /** What was not there yet long ago, or not like this. */
     private final Node recent = new Node("Of this age");
+    /** The part of that which changes with the years, made afresh each season. */
+    private final Node changing = new Node("Changing");
+
+    private record Stone(Vector3f at, Vector3f half, Quaternion turn, float roundness, float rough, int seed, Tint tint,
+                         int course, float standing, float yaw) {
+    }
+
+    private record Hedge(Geometry plant, float scale, float tall) {
+    }
+
+    /** Every stone of the field wall as it was at first, one list for each stretch, with the tumble at its foot. */
+    private final List<List<Stone>> stones = new ArrayList<>();
+    private final List<Hedge> hedges = new ArrayList<>();
+    private final List<float[]> bushes = new ArrayList<>();
+    private final float[] turned = new float[TREES.length];
+    private TreeFactory flora;
 
     PropBuilder(Valley valley, Heightfield ground, Obstacles obstacles, AssetManager am, DigMap digs) {
         this.valley = valley;
@@ -46,6 +63,8 @@ public final class PropBuilder {
     }
 
     Node build(TreeFactory flora) {
+        this.flora = flora;
+        recent.attachChild(changing);
         fieldWall();
         fence();
         romanStones();
@@ -57,6 +76,122 @@ public final class PropBuilder {
         return node;
     }
 
+    /** x, z and size of every bush in the meadow. They grow where they always did. */
+    List<float[]> bushes() {
+        return bushes;
+    }
+
+    /** Puts up everything the years have changed, as it is this season. */
+    void age(Years years) {
+        changing.detachAllChildren();
+        obstacles.clearNew();
+        fieldWall(years);
+        gate(years.gate());
+        years.trees().forEach(this::tree);
+        float wild = years.overgrown();
+        for (Hedge h : hedges) { // taller, and broad enough to close every gap
+            h.plant.setLocalScale(h.scale * (1 + 0.10f * wild), h.scale * (1 + (0.12f + 0.30f * h.tall) * wild), h.scale * (1 + 0.55f * wild));
+        }
+    }
+
+    private void change(String name, MeshBuilder mb, Material m) {
+        changing.attachChild(geometry(name, mb, m));
+    }
+
+    private void tree(Years.Tree t) {
+        Vector3f foot = on(t.x(), t.z(), 0);
+        int i = t.kind();
+        float full = t.scale() * 1.12f;
+        float yaw = t.first() ? turned[i] : t.yaw();
+        switch (t.stage()) {
+            case ALIVE -> {
+                if (t.size() < 0.42f) {
+                    if (t.first()) {
+                        stump(t, foot);
+                    }
+                    changing.attachChild(flora.young(t.first(), foot, yaw, 0.55f + 2.0f * t.size()));
+                } else {
+                    changing.attachChild(flora.tree(i, foot, yaw, full * t.size()));
+                }
+                if (!t.first()) { // the others stand in a post that was always there, and so do those in the bushes
+                    float trunk = 0.08f + 0.34f * t.scale() * t.size();
+                    if (!obstacles.blockedFromTheStart(t.x(), t.z(), 0)) {
+                        obstacles.post(t.x(), t.z(), trunk);
+                    }
+                }
+            }
+            case DEAD -> changing.attachChild(flora.bare(i, foot, yaw, full));
+            case LYING -> lying(t, foot, full);
+            case SAWN -> {
+                stump(t, foot);
+                sawn(t, foot);
+            }
+            case STUMP -> stump(t, foot);
+        }
+    }
+
+    /** Roots in the air, and the whole length of it in the grass. The leaves last until the first winter. */
+    private void lying(Years.Tree t, Vector3f foot, float full) {
+        Vector3f way = Shapes.yaw(t.yaw()).mult(Vector3f.UNIT_X);
+        Vector3f far = on(foot.x + way.x * 3.2f * full, foot.z + way.z * 3.2f * full, 0);
+        float rise = FastMath.atan2(far.y - foot.y, 3.2f * full);
+        Vector3f at = foot.add(way.mult(0.35f)).addLocal(0, 0.30f * full, 0);
+        Node tree = t.since() == 0 ? flora.tree(t.kind(), at, 0, full) : flora.bare(t.kind(), at, 0, full);
+        tree.setName("Fallen tree");
+        // Up becomes along: first over onto its side, then round to the way it fell.
+        tree.setLocalRotation(Shapes.yaw(t.yaw()).mult(new Quaternion().fromAngleAxis(rise - FastMath.HALF_PI + 0.05f, Vector3f.UNIT_Z)));
+        changing.attachChild(tree);
+        // From two steps beyond the roots: nearer than that somebody may still want to dig.
+        obstacles.bar(new Vector2f(foot.x + way.x * 1.7f, foot.z + way.z * 1.7f), new Vector2f(far.x, far.z), 0.40f * full);
+        Vector3f crown = foot.add(way.mult(4.0f * full));
+        obstacles.post(crown.x, crown.z, 1.1f * full);
+    }
+
+    private void stump(Years.Tree t, Vector3f foot) {
+        MeshBuilder mb = new MeshBuilder();
+        int age = t.stage() == Years.Stage.ALIVE ? 9 : t.since();
+        Tint bark = Tint.hex(0x4A3928);
+        Tint cut = Tint.hex(0xD8B27A).mix(Tint.hex(0x7C7464), Math.min(1, age / 3f));
+        float r = 0.36f * t.scale();
+        float high = 0.34f;
+        Shapes.tube(mb, List.of(foot.add(0, -0.25f, 0), foot.add(0, 0.05f, 0), foot.add(0.01f, high, 0)),
+                new float[] {r * 1.5f, r * 1.22f, r}, 11, 1, bark, Tint.hex(0x6A563E));
+        Shapes.tube(mb, List.of(foot.add(0.01f, high - 0.02f, 0), foot.add(0.01f, high + 0.012f, 0)), new float[] {r * 0.93f, r * 0.90f}, 11, 1, cut, cut);
+        Shapes.tube(mb, List.of(foot.add(0.03f, high, 0.02f), foot.add(0.03f, high + 0.016f, 0.02f)), new float[] {r * 0.45f, r * 0.42f}, 9, 1,
+                cut.scale(0.84f), cut.scale(0.84f));
+        for (int k = 0; k < 5; k++) {
+            float a = t.yaw() + FastMath.TWO_PI * k / 5;
+            Vector3f out = new Vector3f(FastMath.cos(a), 0, FastMath.sin(a));
+            Shapes.tube(mb, List.of(foot.add(out.mult(r * 0.7f)).addLocal(0, 0.14f, 0), foot.add(out.mult(r * 1.7f)).addLocal(0, 0.02f, 0),
+                    foot.add(out.mult(r * 2.3f)).addLocal(0, -0.12f, 0)), new float[] {r * 0.42f, r * 0.30f, 0.04f}, 6, 1, bark, bark);
+        }
+        change("Stump", mb, mossy);
+    }
+
+    /** Rounds of the trunk, stacked against the stump and never further out than its roots were. */
+    private void sawn(Years.Tree t, Vector3f foot) {
+        MeshBuilder mb = new MeshBuilder();
+        Quaternion q = Shapes.yaw(t.yaw());
+        Tint bark = Tint.hex(0x5A4631);
+        Tint fresh = Tint.hex(0xDDBB84).mix(Tint.hex(0x9A8B70), t.since() * 0.6f);
+        float r = 0.115f * t.scale();
+        float[][] rounds = {{-1, 0}, {0, 0}, {1, 0}, {-0.5f, 1}, {0.5f, 1}}; // a small pile, two on three
+        for (int side = -1; side <= 1; side += 2) {
+            for (int k = 0; k < rounds.length; k++) {
+                Vector3f mid = q.mult(new Vector3f(rounds[k][0] * r * 2.02f, 0, side * 0.66f)).addLocal(foot);
+                mid.y = on(mid.x, mid.z, 0).y + r * (0.85f + 1.75f * rounds[k][1]);
+                Vector3f half = q.mult(new Vector3f(0, 0, 0.15f + 0.012f * (k % 3)));
+                Shapes.tube(mb, List.of(mid.subtract(half), mid.add(half)), new float[] {r, r * 0.97f}, 9, 1, bark, bark.scale(1.1f));
+                for (int end = -1; end <= 1; end += 2) {
+                    Vector3f face = mid.add(half.mult(end * 1.004f));
+                    Shapes.tube(mb, List.of(face.subtract(half.mult(end * 0.05f)), face.add(half.mult(end * 0.03f))),
+                            new float[] {r * 0.88f, r * 0.86f}, 9, 1, fresh, fresh);
+                }
+            }
+        }
+        change("Logs", mb, plain);
+    }
+
     /**
      * Everything that goes when the present slips away: walls, fence and hedges, but also the stones that hint at
      * something older, which would only tell tales. What is left is water, scrub and open ground.
@@ -66,10 +201,14 @@ public final class PropBuilder {
     }
 
     private void add(String name, MeshBuilder mb, Material m) {
+        recent.attachChild(geometry(name, mb, m));
+    }
+
+    private static Geometry geometry(String name, MeshBuilder mb, Material m) {
         Geometry g = new Geometry(name, mb.build());
         g.setMaterial(m);
         g.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
-        recent.attachChild(g);
+        return g;
     }
 
     /** The same trees grown vast, and a deeper wood beyond. They stand only where trees stand now, or out past the hedges. */
@@ -97,10 +236,35 @@ public final class PropBuilder {
         return new Vector3f(x, (inner ? ground.height(x, z) : valley.height(x, z)) + lift, z);
     }
 
+    /** The top courses go first, and some of what falls is still lying at the foot. */
+    private void fieldWall(Years years) {
+        for (List<Stone> stretch : stones) {
+            MeshBuilder mb = new MeshBuilder();
+            int n = 0;
+            for (Stone s : stretch) {
+                n++;
+                Vector3f at = s.at;
+                Quaternion turn = s.turn;
+                if (s.course > 1 && s.course > Math.max(1.3f, s.standing - years.sunk(at.x, at.z))) {
+                    float luck = Noise.hash(n, Math.round(at.x * 10), 971);
+                    if (luck > 0.45f) {
+                        continue; // carried off, for a gatepost or a garden
+                    }
+                    float side = (luck > 0.22f ? 1 : -1) * (0.52f + 0.9f * (luck > 0.22f ? luck - 0.22f : luck));
+                    at = on(at.x + FastMath.sin(s.yaw) * side, at.z + FastMath.cos(s.yaw) * side, s.half.y * 0.35f);
+                    turn = Shapes.yaw(luck * 40).mult(new Quaternion().fromAngles(luck * 0.9f, 0, 0.35f - luck));
+                }
+                Shapes.rock(mb, at, s.half, turn, s.roundness, s.rough, 2, s.seed, s.tint);
+            }
+            change("Field wall", mb, mossy);
+        }
+    }
+
     private void fieldWall() {
         for (Vector2f[] run : Valley.WALL) {
             for (int s = 0; s + 1 < run.length; s++) {
-                MeshBuilder mb = new MeshBuilder();
+                List<Stone> stretch = new ArrayList<>();
+                stones.add(stretch);
                 Vector2f a = run[s];
                 Vector2f b = run[s + 1];
                 obstacles.bar(a, b, 0.42f);
@@ -125,8 +289,8 @@ public final class PropBuilder {
                         Quaternion rot = Shapes.yaw(yaw + (rnd.nextFloat() - 0.5f) * 0.16f)
                                 .mult(new Quaternion().fromAngles((rnd.nextFloat() - 0.5f) * 0.1f, 0,
                                         (rnd.nextFloat() - 0.5f) * 0.12f));
-                        Shapes.rock(mb, c, new Vector3f(w * 0.53f, h, 0.29f - course * 0.022f), rot,
-                                0.42f, 0.035f, 2, rnd.nextInt(500), stone());
+                        stretch.add(new Stone(c, new Vector3f(w * 0.53f, h, 0.29f - course * 0.022f), rot,
+                                0.42f, 0.035f, rnd.nextInt(500), stone(), course, standing, yaw));
                     }
                 }
                 for (int k = 0; k < length / 2.6f; k++) { // tumble at the foot
@@ -135,10 +299,9 @@ public final class PropBuilder {
                     float x = a.x + (b.x - a.x) * t + FastMath.sin(yaw) * side;
                     float z = a.y + (b.y - a.y) * t + FastMath.cos(yaw) * side;
                     float s0 = 0.10f + 0.12f * rnd.nextFloat();
-                    Shapes.rock(mb, on(x, z, s0 * 0.3f), new Vector3f(s0 * 1.4f, s0 * 0.8f, s0),
-                            Shapes.yaw(rnd.nextFloat() * 6), 0.55f, 0.05f, 2, rnd.nextInt(500), stone());
+                    stretch.add(new Stone(on(x, z, s0 * 0.3f), new Vector3f(s0 * 1.4f, s0 * 0.8f, s0),
+                            Shapes.yaw(rnd.nextFloat() * 6), 0.55f, 0.05f, rnd.nextInt(500), stone(), 0, 9, yaw));
                 }
-                add("Field wall", mb, mossy);
             }
         }
     }
@@ -172,22 +335,52 @@ public final class PropBuilder {
                 }
             }
         }
-        // Five-bar farm gate.
+        add("Fence", mb, plain);
+    }
+
+    /** The farm gate: five bars of old oak at first, then whatever the farmer hangs there next. */
+    private void gate(Years.Gate gate) {
+        MeshBuilder mb = new MeshBuilder();
         Vector3f hinge = on(-9.1f, 61, 0);
         Vector3f latch = on(-4.9f, 61, 0);
-        Tint oak = Tint.hex(0x9B8A6C);
-        Shapes.rod(mb, hinge.add(0, -0.2f, 0), hinge.add(0, 1.5f, 0), 0.11f, 0.10f, 8, WOOD.scale(0.7f));
-        Shapes.rod(mb, latch.add(0, -0.2f, 0), latch.add(0, 1.5f, 0), 0.11f, 0.10f, 8, WOOD.scale(0.7f));
+        float worn = Math.min(1, gate.age() / 9f);
+        boolean steel = gate.make() == 2;
+        Tint old = Tint.hex(0x9B8A6C);
+        Tint bars = gate.make() == 0 ? old : steel ? Tint.hex(0xC3C8C8).mix(Tint.hex(0x959488), worn) : Tint.hex(0xD9AE72).mix(old, worn);
+        Tint posts = gate.make() == 0 ? WOOD.scale(0.7f) : Tint.hex(0xB98F5C).mix(WOOD.scale(0.7f), worn);
+        Shapes.rod(mb, hinge.add(0, -0.2f, 0), hinge.add(0, 1.5f, 0), 0.11f, 0.10f, 8, posts);
+        Shapes.rod(mb, latch.add(0, -0.2f, 0), latch.add(0, 1.5f, 0), 0.11f, 0.10f, 8, posts);
+        float drop = gate.tired() ? 0.11f : 0; // hanging off its top hinge by the end
         Vector3f h0 = hinge.add(0.2f, 0.2f, 0);
-        Vector3f l0 = latch.add(-0.2f, 0.2f, 0);
+        Vector3f l0 = latch.add(-0.2f, 0.2f - drop, 0);
+        float thick = steel ? 0.024f : 0.032f;
+        int sides = steel ? 9 : 5;
         for (int bar = 0; bar < 5; bar++) {
             float y = bar * 0.235f;
-            Shapes.rod(mb, h0.add(0, y, 0), l0.add(0, y, 0), 0.032f, 0.032f, 5, oak);
+            Vector3f end = l0.add(0, y, 0);
+            if (gate.tired() && bar == 1) { // one has come away and rests in the grass
+                end = new Vector3f().interpolateLocal(h0, l0, 0.72f).addLocal(0, -0.16f, 0.05f);
+            }
+            Shapes.rod(mb, h0.add(0, y, 0), end, thick, thick, sides, bars);
         }
-        Shapes.rod(mb, h0, h0.add(0, 1.02f, 0), 0.042f, 0.042f, 5, oak);
-        Shapes.rod(mb, l0, l0.add(0, 1.0f, 0), 0.042f, 0.042f, 5, oak);
-        Shapes.rod(mb, h0.add(0, 0, 0.04f), l0.add(0, 0.95f, 0.04f), 0.03f, 0.03f, 5, oak);
-        add("Fence", mb, plain);
+        Shapes.rod(mb, h0, h0.add(0, 1.02f, 0), 0.042f, 0.042f, sides, bars);
+        Shapes.rod(mb, l0, l0.add(0, 1.0f, 0), 0.042f, 0.042f, sides, bars);
+        Vector3f mid = new Vector3f().interpolateLocal(h0, l0, 0.5f);
+        switch (gate.make()) {
+            case 0, 3 -> Shapes.rod(mb, h0.add(0, 0, 0.04f), l0.add(0, 0.95f, 0.04f), 0.03f, 0.03f, 5, bars);
+            case 1 -> { // two braces meeting at the top, and a post between them
+                Shapes.rod(mb, h0.add(0, 0, 0.04f), mid.add(0, 0.94f, 0.04f), 0.03f, 0.03f, 5, bars);
+                Shapes.rod(mb, l0.add(0, 0, 0.04f), mid.add(0, 0.94f, 0.04f), 0.03f, 0.03f, 5, bars);
+                Shapes.rod(mb, mid, mid.add(0, 0.94f, 0), 0.032f, 0.032f, 5, bars);
+            }
+            default -> {
+                for (float t : new float[] {0.33f, 0.67f}) {
+                    Vector3f up = new Vector3f().interpolateLocal(h0, l0, t);
+                    Shapes.rod(mb, up, up.add(0, 0.94f, 0), 0.022f, 0.022f, sides, bars);
+                }
+            }
+        }
+        change("Gate", mb, plain);
     }
 
     /** Worn cobbles wherever the ground sounds of stone. Uses its own dice so nothing else moves. */
@@ -275,7 +468,7 @@ public final class PropBuilder {
     private void planting(TreeFactory flora) {
         for (int i = 0; i < TREES.length; i++) {
             float[] t = TREES[i];
-            recent.attachChild(flora.tree(i, on(t[0], t[1], 0), rnd.nextFloat() * 6, t[2] * 1.12f));
+            turned[i] = rnd.nextFloat() * 6;
             obstacles.post(t[0], t[1], 0.42f * t[2]);
         }
         for (int i = 0; i < 70; i++) { // woodland edge beyond the field
@@ -314,6 +507,7 @@ public final class PropBuilder {
                 float s = 0.8f + 0.7f * rnd.nextFloat();
                 node.attachChild(flora.bush(i, on(x, z, -0.1f), rnd.nextFloat() * 6, s));
                 obstacles.post(x, z, 0.65f * s);
+                bushes.add(new float[] {x, z, s});
             }
         }
     }
@@ -327,7 +521,9 @@ public final class PropBuilder {
             float x = a.x + (b.x - a.x) * t + (rnd.nextFloat() - 0.5f) * 0.7f;
             float z = a.y + (b.y - a.y) * t + (rnd.nextFloat() - 0.5f) * 0.7f;
             Quaternion rot = Shapes.yaw(yaw + (rnd.nextBoolean() ? 0 : FastMath.PI) + (rnd.nextFloat() - 0.5f) * 0.15f);
-            recent.attachChild(flora.hedge(rnd.nextInt(3), on(x, z, -0.15f), rot, 1.05f + 0.35f * rnd.nextFloat()));
+            Geometry plant = flora.hedge(rnd.nextInt(3), on(x, z, -0.15f), rot, 1.05f + 0.35f * rnd.nextFloat());
+            recent.attachChild(plant);
+            hedges.add(new Hedge(plant, plant.getLocalScale().x, Noise.hash(Math.round(x * 7), Math.round(z * 7), 977)));
         }
     }
 

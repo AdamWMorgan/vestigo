@@ -114,13 +114,15 @@ public final class GameSession extends BaseAppState {
     }
 
     /**
-     * The same land a year on: holes grown over, finished trenches filled in, and new things turned up.
+     * The same land a year on: holes grown over, finished trenches filled in, everything that stands there a
+     * little older, and new things turned up.
      * All of it happens between two frames, and only then is anyone told, so nobody ever sees or saves half of it.
      */
     public void nextSeason() {
         trenches.backfill();
         getState(WorldState.class).heal(); // after that, so the turf has the winter to knit
         season++;
+        getState(WorldState.class).age(season);
         bury();
         seasonListeners.forEach(Runnable::run);
     }

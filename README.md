@@ -24,7 +24,7 @@ Options go through `--args`:
 | `--no-headbob` | Starts with a steady view |
 | `--fullscreen` | Fills the screen |
 | `--seed=1234` | Test run. The same land every time: hidden sites, clusters and what people there tended to lose. The log prints the seed of every run |
-| `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
+| `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds, and everything standing there is that much older. Season 1 if left out |
 | `--last-season` | Test run. This is the detectorist's last season, so the farm gate offers the handover straight away. Works with `--season` and `--seed` |
 | `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. The map also shows the whole plan of the buried land: walls red, floors yellow, roads grey, ditches blue, mosaics pink, hearths orange, kilns purple, and dots for small things in the topsoil (green), medieval (teal) and Roman (black) layers. `F3` hides and shows it all |
 
@@ -177,6 +177,19 @@ What was left stays in the ground, whatever the seasons do. The detector stays q
 
 The first writer left something too.
 
+## The valley grows old
+
+The land changes as well, too slowly to notice from one week to the next.
+
+- **Trees.** Every few seasons an old one stands bare for a year, and then it is down. One lies where it fell at the edge of the farm; the others are sawn up beside their stumps. New shoots grow from the stump and become a tree again. Saplings come up along the hedges and through the bushes.
+- **The field wall** sinks where it was weakest, and some of its stones stay in the grass. The hedge grows taller and thicker.
+- **What people mend.** The farmer hangs a new gate now and then. The bench turns silver, and gains new planks, new legs and a patch or two.
+- **The estate map** yellows and picks up creases. Each detectorist marks their finds in their own ink. On the aerial survey, a trench that has been filled in is only a faint mark.
+
+None of it moves anything in the ground, and nothing new grows where you could have dug, over a hidden site, or across the paths. When a tree has gone, you can dig closer to where it stood. The past you see with `V` never ages.
+
+Nothing here is saved. The game works it out from the seed and the season, so it is the same each time you come back.
+
 ## Seeing the past
 
 Hold `V` in the meadow and the present slips away: the fence, the walls, the bench and your trenches fade, the mist comes down, and the valley is as it was in Roman times. Let go to return. You can walk about while you look, but not detect, dig or sit at the bench. The ground is today's ground, and what stands on it now, such as the field wall, still gets in your way.
@@ -213,6 +226,9 @@ None of this is saved. The game works it out afresh from your finds and discover
 | How long a keepsake stays silent, and when it comes up more worn | `SILENT` and `LONG_AGO` in `game.people.Keepsakes` |
 | What each detectorist may write about their time | `game.people.Voice` |
 | Handwriting and ink | `game.ui.Hand` |
+| How often a tree comes down, how long it lies, how fast new ones grow, and how many | `FIRST_FALL`, `BETWEEN_FALLS`, `LEFT_LYING`, `GROWING`, `BETWEEN_SAPLINGS`, `MOST_AT_EDGES` and `MOST_IN_BUSHES` in `game.world.Years` |
+| How often the gate and the bench are mended, and how far the wall sinks | `FIRST_GATE`, `GATE_LASTS`, `FIRST_MEND`, `BETWEEN_MENDS`, `WALL_SINKS` and `WALL_HALF_LIFE` in `game.world.Years` |
+| How quickly the hedge grows and the map yellows and creases | `overgrown`, `yellowed` and `creases` in `game.world.Years` |
 | Head-bob strength | `HEAD_BOB` in `game.player.PlayerState` |
 | Ground ring brightness | `RING_FAINT` and `RING_BRIGHT` in `game.player.DetectorState` |
 | How long the turning of the year takes, and how near the gate to stand | `PICTURE`, `YEAR` and `REACH` in `game.season.SeasonState` |
@@ -248,7 +264,7 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | Package | What lives there |
 | --- | --- |
 | `game` | Entry point, start-up order, pause, journal, map, trench and season modes, the current session (`GameSession.nextSeason` turns the year), testing arrows |
-| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Clip` (keeps what is laid bare inside its own trench), and for the past `Air` (its light and mist), `Trodden` (ground worn bare then) and `OldTurf` (grass that gives nothing away) |
+| `game.world` | `Valley` (the shape of the land), `SurveyZones` (open field or anomaly, by position), terrain, grass, trees, props, the workbench, water, sky, light, craters, `TrenchSite` (where a trench lies and how large it is), `TrenchSites` (where the ground allows one, and why not), `TrenchWorks` (its pegs, walls and soil), `Years` (what the seed and season have done to trees, wall, hedge, gate and bench; `PropBuilder` and `Workbench` build it), `Clip` (keeps what is laid bare inside its own trench), and for the past `Air` (its light and mist), `Trodden` (ground worn bare then) and `OldTurf` (grass that gives nothing away) |
 | `game.player` | Walking, the detector rig and its signal model, `Kit` (upgrades: prices, effects, what is fitted), digging |
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log and purse, `AssetRegistry`, condition and patina, `Vessel` (pots that come in pieces), `Feature` (what stays in the ground), `Pots` and `Footings` (their stand-in models) |
 | `game.bench` | The restoration bench: its camera, brushing, how much soil is left, and buying upgrades |

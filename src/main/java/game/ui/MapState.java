@@ -393,8 +393,9 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
     @Override
     public void update(float tpf) {
         if (map == null) { // by now any save has been restored
-            map = new EstateMap(valley, session.plan());
+            map = new EstateMap(valley, session.plan(), getState(WorldState.class).years());
         }
+        map.age(getState(WorldState.class).years());
         boolean wanted = mode.mode() == ModeState.Mode.MAP;
         if (wanted != open) {
             open = wanted;
@@ -436,7 +437,7 @@ public final class MapState extends BaseAppState implements ActionListener, Anal
         arrowsShown = showsBuried();
         PlayerState player = getState(PlayerState.class);
         EstateMap.Enquiry enquiry = enquiry();
-        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, enquiry, session.trenches().all(), session.finds().discoveries(),
+        sheet.paint(EstateMap.W, EstateMap.H, scale, g -> map.paint(g, surveyed, session.people(), enquiry, session.trenches().all(), session.finds().discoveries(),
                 session.finds().entries(), buried(), arrowsShown,
                 getState(FindArrows.class) != null, player.feet(), player.yaw()));
         sheet.at((width - sheet.pixelWidth()) / 2f, (height - sheet.pixelHeight()) / 2f, 10);

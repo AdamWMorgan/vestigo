@@ -28,6 +28,8 @@ final class TreeFactory {
     private final List<Kind> trees;
     private final List<Kind> bushes;
     private final List<Mesh> hedges;
+    private final Kind sapling;
+    private final Kind shoots;
 
     TreeFactory(AssetManager am) {
         bark = Materials.painterly(am, "Moss");
@@ -35,6 +37,21 @@ final class TreeFactory {
         trees = IntStream.range(0, 6).parallel().mapToObj(TreeFactory::growTree).toList();
         bushes = IntStream.range(0, 3).parallel().mapToObj(TreeFactory::growBush).toList();
         hedges = IntStream.range(0, 3).parallel().mapToObj(TreeFactory::growHedge).toList();
+        sapling = growSapling(1);
+        shoots = growSapling(4);
+    }
+
+    /** A young tree, about two metres tall. @param fromStump several stems from one root, rather than one from a seed */
+    Node young(boolean fromStump, Vector3f at, float yaw, float scale) {
+        return plant("Sapling", fromStump ? shoots : sapling, at, yaw, scale);
+    }
+
+    /** A tree without a leaf on it. */
+    Node bare(int kind, Vector3f at, float yaw, float scale) {
+        Node tree = tree(kind, at, yaw, scale);
+        tree.getChild("Leaves").removeFromParent();
+        tree.setName("Dead tree");
+        return tree;
     }
 
     Node tree(int kind, Vector3f at, float yaw, float scale) {
@@ -150,6 +167,34 @@ final class TreeFactory {
             Vector3f nd = d.add(Shapes.randomUnit(rnd).multLocal(0.9f)).addLocal(0, 0.15f, 0).normalizeLocal();
             limb(wood, rnd, end, nd, length * 0.55f, radius * 0.42f, forks - 1, tips, a, b);
         }
+    }
+
+    private static Kind growSapling(int stems) {
+        Random rnd = new Random(71L + stems);
+        MeshBuilder wood = new MeshBuilder();
+        MeshBuilder leaves = new MeshBuilder();
+        Tint bark = Tint.hex(0x6B5A3E);
+        Tint shade = Tint.hex(0x3F6327);
+        Tint light = Tint.hex(0xA9C04E);
+        for (int s = 0; s < stems; s++) {
+            float a = FastMath.TWO_PI * (s + 0.4f * rnd.nextFloat()) / stems;
+            float lean = stems == 1 ? 0.10f : 0.34f + 0.12f * rnd.nextFloat();
+            float tall = stems == 1 ? 1.9f : 1.35f + 0.5f * rnd.nextFloat();
+            float root = stems == 1 ? 0 : 0.20f;
+            List<Vector3f> stem = new ArrayList<>();
+            for (int k = 0; k <= 4; k++) {
+                float t = k / 4f;
+                float out = root + lean * tall * t * t;
+                stem.add(new Vector3f(FastMath.cos(a) * out + 0.03f * FastMath.sin(k * 2.3f + s), tall * t - 0.15f, FastMath.sin(a) * out));
+            }
+            Shapes.tube(wood, stem, new float[] {0.045f, 0.036f, 0.028f, 0.019f, 0.010f}, 6, 1, bark, bark.scale(1.15f));
+            for (int k = 2; k <= 4; k++) { // open and airy: the sky shows through a tree this young
+                float r = 0.40f - 0.06f * k + 0.08f * rnd.nextFloat();
+                Vector3f c = stem.get(k).add((rnd.nextFloat() - 0.5f) * 0.22f, 0.06f, (rnd.nextFloat() - 0.5f) * 0.22f);
+                Shapes.leaves(leaves, c, new Vector3f(r, r * 0.95f, r), new Vector3f(0, 0.9f, 0), 1.8f, 42, 0.085f, shade, light, 0.40f, rnd);
+            }
+        }
+        return new Kind(wood.build(), leaves.build());
     }
 
     private static Kind growBush(int seed) {

@@ -38,7 +38,7 @@ public final class Keepsakes {
             Vector2f[] run = Valley.WALL[rnd.nextInt(2)];
             int s = rnd.nextInt(run.length - 1);
             Vector2f p = new Vector2f().interpolateLocal(run[s], run[s + 1], (float) rnd.nextDouble()).addLocal(0, 1.5f);
-            if (p.distance(Valley.BENCH) > 4 && !obstacles.blocks(p.x, p.y, 0.5f) && valley.trackDistance(p.x, p.y) > 1.5f
+            if (p.distance(Valley.BENCH) > 4 && !obstacles.blockedFromTheStart(p.x, p.y, 0.5f) && valley.trackDistance(p.x, p.y) > 1.5f
                     && valley.streamDistance(p.x, p.y) > valley.streamHalfWidth(p.y) + 2) {
                 return p;
             }

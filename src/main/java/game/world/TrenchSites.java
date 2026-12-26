@@ -5,6 +5,7 @@ import com.jme3.math.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Knows where the ground allows a trench, and says why when it does not. Never whether one is worth digging. */
 public final class TrenchSites {
@@ -33,7 +34,7 @@ public final class TrenchSites {
         TREE("Too close to a tree", "There is a tree here, and its roots were here first."),
         WALL("Too close to the wall", "The old wall has stood this long. Best not to dig under its feet."),
         GAP("Blocks the way through", "That is the only way through the old wall. Leave room to walk."),
-        CLUTTER("Something is in the way", "There is a bush or an old stone standing here. A step to one side would do."),
+        CLUTTER("Something is in the way", "There is a bush, a stump or an old stone here. A step to one side would do."),
         STEEP("Too steep", "The ground is too steep here, and the sides would slip. Try it smaller, or turn it along the slope.");
 
         /** A few words, for beside the cursor. */
@@ -49,12 +50,14 @@ public final class TrenchSites {
     private final Valley valley;
     private final Heightfield ground;
     private final Obstacles obstacles;
+    private final Supplier<Years> years;
 
-    /** Call once everything solid stands in the valley. */
-    public TrenchSites(Valley valley, Heightfield ground, Obstacles obstacles) {
+    /** @param years asked each time, since trees come and go */
+    TrenchSites(Valley valley, Heightfield ground, Obstacles obstacles, Supplier<Years> years) {
         this.valley = valley;
         this.ground = ground;
         this.obstacles = obstacles;
+        this.years = years;
     }
 
     /** What an anomaly is called behind the scenes. Names alone will not do: a valley can have two lost farmsteads. */
@@ -96,8 +99,8 @@ public final class TrenchSites {
         if (site.distance(WALL_GAP.x, WALL_GAP.y) < 2.5f) {
             return Trouble.GAP;
         }
-        for (float[] tree : PropBuilder.TREES) {
-            if (site.distance(tree[0], tree[1]) < 1.8f) {
+        for (Years.Tree tree : years.get().trees()) {
+            if (site.distance(tree.x(), tree.z()) < tree.roots()) {
                 return Trouble.TREE;
             }
         }

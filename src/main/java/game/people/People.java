@@ -51,12 +51,7 @@ public final class People {
 
     /** How plainly age shows in this way, 0 to 1. Works for seasons long gone too. */
     public float showing(Sign sign, long season) {
-        Person who = all.get(0);
-        for (Person p : all) {
-            if (p.came() <= season) {
-                who = p;
-            }
-        }
+        Person who = all.get(during(season));
         SplittableRandom rnd = draw(who.came(), 71);
         int first = rnd.nextInt(Sign.values().length); // something always shows in good time
         int before = 0;
@@ -68,6 +63,17 @@ public final class People {
         }
         long since = season - (who.lastSeason() - before);
         return since < 0 ? 0 : Math.min(1, 0.4f + 0.3f * since);
+    }
+
+    /** Who had the detector in this season, as a place in {@link #all}. */
+    public int during(long season) {
+        int who = 0;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).came() <= season) {
+                who = i;
+            }
+        }
+        return who;
     }
 
     /** The player puts the notebook down, and somebody else picks it up. */

@@ -60,7 +60,7 @@ final class LoadingState extends BaseAppState {
             AppStateManager states = getStateManager();
             // Order matters: each state may use the ones before it while initialising.
             states.attach(new ModeState());
-            states.attach(new WorldState(seed));
+            states.attach(new WorldState(seed, season));
             states.attach(new AudioState());
             states.attach(new GameSession(seed, season, lastSeason));
             states.attach(new PlayerState(headBob));
