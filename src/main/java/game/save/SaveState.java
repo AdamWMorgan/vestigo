@@ -1,0 +1,160 @@
+package game.save;
+
+import com.jme3.app.Application;
+import com.jme3.app.state.BaseAppState;
+import game.GameSession;
+import game.artefact.ArtefactCatalog;
+import game.artefact.BuriedArtefact;
+import game.artefact.ConditionGrade;
+import game.artefact.FindLog;
+import game.artefact.FindSpot;
+import game.artefact.Specimen;
+import game.player.PlayerState;
+import game.ui.HudState;
+import game.world.Excavations;
+import game.world.WorldState;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Logger;
+
+/**
+ * Puts a saved season back as it was, without any fuss, and keeps the save up to date from then on:
+ * after each find, each cleaning, each refill, and when the game closes. Attached last, once
+ * everything it restores is there.
+ */
+public final class SaveState extends BaseAppState {
+    private static final Logger LOG = Logger.getLogger(SaveState.class.getName());
+    /** Metres within which a buried thing counts as the one in the save. */
+    private static final float SAME_PLACE = 0.05f;
+
+    private final SaveSlot slot;
+    /** Entries this version cannot name, carried along untouched so that a later one still can. */
+    private final List<SaveGame.Find> strangers = new ArrayList<>();
+    private GameSession session;
+    private PlayerState player;
+    private Excavations excavations;
+    private boolean warned;
+
+    public SaveState(SaveSlot slot) {
+        this.slot = slot;
+    }
+
+    @Override
+    protected void initialize(Application app) {
+        session = getState(GameSession.class);
+        player = getState(PlayerState.class);
+        excavations = getState(WorldState.class).excavations();
+        if (slot.saved() != null) {
+            restore(slot.saved());
+        }
+        if (slot.notice() != null) {
+            getState(HudState.class).hint(slot.notice(), 12);
+        }
+        session.finds().onFind(e -> save());
+        session.finds().onClean(e -> save());
+        excavations.onRefill(this::save);
+    }
+
+    private void restore(SaveGame saved) {
+        ArtefactCatalog catalog = new ArtefactCatalog();
+        int moved = 0;
+        for (SaveGame.Find f : saved.finds) {
+            FindLog.Entry entry;
+            try {
+                Specimen specimen = new Specimen(catalog.byId(f.id), ConditionGrade.valueOf(f.condition), f.grain);
+                entry = new FindLog.Entry(specimen, FindSpot.valueOf(f.spot), f.x, f.z, f.depthCm, f.tidy);
+            } catch (IllegalArgumentException e) {
+                LOG.warning(() -> "Leaving a find out of the journal, but keeping it in the save: " + e.getMessage());
+                strangers.add(f);
+                continue;
+            }
+            session.finds().restore(entry, f.cleaned);
+            BuriedArtefact buried = stillBuried(f.id, f.x, f.z);
+            if (buried != null) {
+                buried.markRecovered();
+            } else {
+                moved++;
+            }
+        }
+        for (SaveGame.Hole h : saved.holes) {
+            excavations.restore(h.x, h.z, h.radius, h.spoilAngle, h.shape, h.refilled);
+        }
+        if (!saved.finds.isEmpty()) {
+            getState(HudState.class).hint("", 0); // no need to explain walking again
+        }
+        player.place(saved.player.x, saved.player.z, saved.player.yaw, saved.player.pitch);
+        int finds = session.finds().entries().size();
+        int elsewhere = moved;
+        LOG.info(() -> "Restored " + finds + " finds and " + saved.holes.size() + " holes"
+                + (elsewhere == 0 ? "" : "; " + elsewhere + " finds no longer match anything in the ground, and stay in the journal"));
+    }
+
+    /** By kind and place, because the burial order changes whenever burials are tuned. */
+    private BuriedArtefact stillBuried(String id, float x, float z) {
+        for (BuriedArtefact b : session.burials().all()) {
+            if (!b.isRecovered() && b.definition.id().equals(id) && Math.hypot(b.x - x, b.z - z) <= SAME_PLACE) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    private void save() {
+        if (!slot.write(capture()) && !warned) {
+            warned = true;
+            getState(HudState.class).hint("Couldn't save just now. The log says why", 8);
+        }
+    }
+
+    private SaveGame capture() {
+        SaveGame game = new SaveGame();
+        game.seed = session.seed();
+        game.season = session.season();
+        game.player.x = player.feet().x;
+        game.player.z = player.feet().z;
+        game.player.yaw = player.yaw();
+        game.player.pitch = player.pitch();
+        for (FindLog.Entry e : session.finds().entries()) {
+            SaveGame.Find f = new SaveGame.Find();
+            f.id = e.definition().id();
+            f.condition = e.specimen().condition().name();
+            f.grain = e.specimen().grain();
+            f.spot = e.spot().name();
+            f.x = e.x();
+            f.z = e.z();
+            f.depthCm = e.depthCm();
+            f.tidy = e.tidy();
+            f.cleaned = e.isCleaned();
+            game.finds.add(f);
+        }
+        game.finds.addAll(strangers);
+        for (Excavations.Pit pit : excavations.dug()) {
+            if (game.finds.stream().noneMatch(f -> Math.hypot(f.x - pit.x(), f.z - pit.z()) <= SAME_PLACE)) {
+                continue; // closing the game mid-dig: the find stays put, so the turf does too
+            }
+            SaveGame.Hole h = new SaveGame.Hole();
+            h.x = pit.x();
+            h.z = pit.z();
+            h.radius = pit.radius();
+            h.spoilAngle = pit.spoilAngle();
+            h.shape = pit.shape();
+            h.refilled = pit.isRefilled();
+            game.holes.add(h);
+        }
+        return game;
+    }
+
+    @Override
+    protected void cleanup(Application app) {
+        slot.write(capture());
+    }
+
+    @Override
+    protected void onEnable() {
+    }
+
+    @Override
+    protected void onDisable() {
+    }
+}

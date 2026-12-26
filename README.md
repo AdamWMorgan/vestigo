@@ -15,16 +15,30 @@ You need a JDK 21. Then:
 Options go through `--args`:
 
 ```
-.\gradlew.bat run --args="--fullscreen --seed=1234"
+.\gradlew.bat run --args="--fullscreen --no-headbob"
 ```
 
 | Option | What it does |
 | --- | --- |
-| `--seed=1234` | The same land every time: hidden sites, clusters and what people there tended to lose. Without it, each run picks new land, and the log prints the seed so you can go back |
-| `--season=2` | Another year on that land. The hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
-| `--show-finds` | For testing: an arrow over everything still buried, in the meadow and on the map, coloured by metal. `F3` hides and shows them |
+| `--new` | Leaves your saved land behind and starts again somewhere new. The old save is kept as a backup |
 | `--no-headbob` | Starts with a steady view |
 | `--fullscreen` | Fills the screen |
+| `--seed=1234` | Test run. The same land every time: hidden sites, clusters and what people there tended to lose. The log prints the seed of every run |
+| `--season=2` | Test run. Another year on that land: the hidden sites stay put, but the ploughing turns up different finds. Season 1 if left out |
+| `--show-finds` | Test run. An arrow over everything still buried, in the meadow and on the map, coloured by metal. `F3` hides and shows them |
+
+Test runs never load your save and never write to it.
+
+## Saving
+
+The game picks up where you left off. It saves after each find, each finished cleaning and each refill, and when you quit. There is one save, `save.json` in a `.vestigo` folder in your home folder. It is plain text, and nothing in it is ever deleted:
+
+- `--new` renames it to `save-backup-` and the time.
+- If it is damaged, the game renames it to `save-damaged-` and the time, logs why, and starts new land.
+
+To go back to an older save, close the game and rename that file to `save.json`.
+
+Soil brushed off a find that isn't finished yet is not saved.
 
 ## Controls
 
@@ -97,6 +111,7 @@ Drop a `.glb` into `assets/models/`, named after its mesh key, such as `roman_co
 | `game.artefact` | Artefact definitions and catalogue, `BurialField` (what the seed and season bury, and where), find log, `AssetRegistry`, condition and patina |
 | `game.bench` | The restoration bench: its camera, brushing, and how much soil is left |
 | `game.audio` | Sound synthesis and playback |
+| `game.save` | The save file: its contents (`SaveGame`), safe writing and backups (`SaveSlot`), restoring and saving a visit (`SaveState`) |
 | `game.ui` | HUD, find cards, field journal, estate map (`MapState` opens it, `EstateMap` draws it), bench panels |
 
 Shaders are in `src/main/resources/Shaders`. To add a new kind of find, add one entry to `ArtefactCatalog`.

@@ -22,6 +22,8 @@ dependencies {
     implementation "org.jmonkeyengine:jme3-effects:$jmeVersion"
     implementation "org.jmonkeyengine:jme3-desktop:$jmeVersion"
     implementation "org.jmonkeyengine:jme3-lwjgl3:$jmeVersion"
+    // Reads and writes the save file; the glTF importer below brings the same library along
+    implementation 'com.google.code.gson:gson:2.9.1'
     // glTF/.glb import, used by AssetRegistry when real models are dropped into assets/models
     runtimeOnly "org.jmonkeyengine:jme3-plugins:$jmeVersion"
 }

@@ -29,7 +29,9 @@ public final class Excavations {
     private final Mesh clod;
     private final Node node = new Node("Excavations");
     private final Random rnd = new Random();
-    private final List<Pit> openPits = new ArrayList<>();
+    /** Every finished hole in the order it was dug, refilled or not. */
+    private final List<Pit> dug = new ArrayList<>();
+    private Runnable refillListener = () -> { };
     private final DirtSpray spray;
 
     Excavations(AssetManager am, Heightfield ground, DigMap digs) {
@@ -55,15 +57,17 @@ public final class Excavations {
         private final float x;
         private final float z;
         private final float radius;
-        private final int seed = rnd.nextInt(1000);
+        private final int seed;
         private final float spoilAngle;
         private Geometry crater;
+        private boolean refilled;
 
-        private Pit(float x, float z, float radius, float spoilAngle) {
+        private Pit(float x, float z, float radius, float spoilAngle, int seed) {
             this.x = x;
             this.z = z;
             this.radius = radius;
             this.spoilAngle = spoilAngle;
+            this.seed = seed;
         }
 
         public void deepen(float progress) {
@@ -71,7 +75,7 @@ public final class Excavations {
             digs.open(x, z, r);
             shape(bowl(r, 0.10f + 0.18f * progress, progress));
             if (progress >= 1) {
-                openPits.add(this);
+                dug.add(this);
             }
         }
 
@@ -84,7 +88,8 @@ public final class Excavations {
         public void close() {
             digs.patch(x, z, radius);
             crater.removeFromParent();
-            openPits.remove(this);
+            refilled = true;
+            refillListener.run();
         }
 
         private void shape(Mesh mesh) {
@@ -95,6 +100,31 @@ public final class Excavations {
             crater.setMaterial(earth);
             crater.setShadowMode(RenderQueue.ShadowMode.Receive);
             node.attachChild(crater);
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float z() {
+            return z;
+        }
+
+        public float radius() {
+            return radius;
+        }
+
+        public float spoilAngle() {
+            return spoilAngle;
+        }
+
+        /** Picks this hole's own lumps and crumbs. */
+        public int shape() {
+            return seed;
+        }
+
+        public boolean isRefilled() {
+            return refilled;
         }
 
         public Vector3f mouth() {
@@ -164,13 +194,33 @@ public final class Excavations {
 
     /** @param away horizontal direction the spoil is thrown, usually away from the digger */
     public Pit open(float x, float z, float radius, Vector3f away) {
-        return new Pit(x, z, radius, FastMath.atan2(away.z, away.x) + (rnd.nextFloat() - 0.5f) * 0.9f);
+        return new Pit(x, z, radius, FastMath.atan2(away.z, away.x) + (rnd.nextFloat() - 0.5f) * 0.9f, rnd.nextInt(1000));
+    }
+
+    /** Puts back a hole from an earlier visit exactly as it was left. */
+    public void restore(float x, float z, float radius, float spoilAngle, int shape, boolean refilled) {
+        Pit pit = new Pit(x, z, radius, spoilAngle, shape);
+        if (refilled) {
+            pit.refilled = true;
+            digs.patch(x, z, radius);
+            dug.add(pit);
+        } else {
+            pit.deepen(1);
+        }
+    }
+
+    public List<Pit> dug() {
+        return List.copyOf(dug);
+    }
+
+    public void onRefill(Runnable listener) {
+        refillListener = listener;
     }
 
     /** The finished, still open hole at this spot on the ground, or null. */
     public Pit openPitAt(float x, float z) {
-        for (Pit pit : openPits) {
-            if (FastMath.sqr(pit.x - x) + FastMath.sqr(pit.z - z) < FastMath.sqr(pit.radius + 0.22f)) {
+        for (Pit pit : dug) {
+            if (!pit.refilled && FastMath.sqr(pit.x - x) + FastMath.sqr(pit.z - z) < FastMath.sqr(pit.radius + 0.22f)) {
                 return pit;
             }
         }

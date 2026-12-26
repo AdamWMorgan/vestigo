@@ -1,0 +1,166 @@
+package game.save;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * The one save file, {@code .vestigo/save.json} in the player's home folder. Old saves are only ever
+ * moved aside, never deleted, and nothing is written over a file that could not be moved.
+ */
+public final class SaveSlot {
+    private static final Logger LOG = Logger.getLogger(SaveSlot.class.getName());
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss");
+
+    private final Path file;
+    private SaveGame saved;
+    private String notice;
+    private boolean writable = true;
+
+    private SaveSlot(Path file) {
+        this.file = file;
+    }
+
+    /** @param fresh put any existing save aside as a backup and start again */
+    public static SaveSlot open(boolean fresh) {
+        SaveSlot slot = new SaveSlot(Path.of(System.getProperty("user.home"), ".vestigo", "save.json"));
+        slot.load(fresh);
+        return slot;
+    }
+
+    private void load(boolean fresh) {
+        if (!Files.exists(file)) {
+            LOG.info(() -> "No save at " + file + ", starting new land");
+        } else if (fresh) {
+            setAside("save-backup-");
+        } else {
+            try {
+                saved = read(Files.readString(file));
+                LOG.info(() -> "Resuming " + file);
+            } catch (IOException | RuntimeException e) { // damage can surprise the parser in many ways
+                LOG.warning(() -> "The save could not be read, starting new land. Reason: " + e);
+                notice = "Your save couldn't be read, but nothing is lost: it is kept safe. This is new land";
+                setAside("save-damaged-");
+            }
+        }
+    }
+
+    private void setAside(String prefix) {
+        Path aside = file.resolveSibling(prefix + LocalDateTime.now().format(STAMP) + ".json");
+        try {
+            Files.move(file, aside); // refuses to replace anything already there
+            LOG.info(() -> "The old save is kept as " + aside);
+        } catch (IOException e) {
+            writable = false;
+            notice = "Your old save couldn't be moved aside, so this visit won't be saved";
+            LOG.log(Level.WARNING, "Could not move the old save to " + aside + ", so nothing will be saved this time", e);
+        }
+    }
+
+    private static SaveGame read(String text) {
+        JsonElement root = JsonParser.parseString(text);
+        if (!root.isJsonObject()) {
+            throw new JsonParseException("the file is empty or not a save");
+        }
+        JsonObject json = root.getAsJsonObject();
+        if (!json.has("version")) {
+            throw new JsonParseException("it has no version");
+        }
+        int version = json.get("version").getAsInt();
+        if (version != SaveGame.VERSION) {
+            throw new JsonParseException("it is version " + version + ", and this game reads version " + SaveGame.VERSION);
+        }
+        whole(json, SaveGame.class, "the save");
+        whole(json.get("player"), SaveGame.Player.class, "the player");
+        json.getAsJsonArray("finds").forEach(f -> whole(f, SaveGame.Find.class, "a find"));
+        json.getAsJsonArray("holes").forEach(h -> whole(h, SaveGame.Hole.class, "a hole"));
+
+        SaveGame game = GSON.fromJson(json, SaveGame.class);
+        sound(game.player.x, game.player.z, game.player.yaw, game.player.pitch);
+        game.finds.forEach(f -> sound(f.x, f.z));
+        for (SaveGame.Hole h : game.holes) {
+            sound(h.x, h.z, h.radius, h.spoilAngle);
+            if (h.radius <= 0 || h.radius > 1) {
+                throw new JsonParseException("a hole has an impossible size: " + h.radius);
+            }
+        }
+        return game;
+    }
+
+    /** Gson quietly fills gaps with zeroes, which would put the player and the finds in the wrong place. */
+    private static void whole(JsonElement json, Class<?> type, String what) {
+        for (Field field : type.getDeclaredFields()) {
+            if (!Modifier.isStatic(field.getModifiers())
+                    && (!json.isJsonObject() || !json.getAsJsonObject().has(field.getName())
+                    || json.getAsJsonObject().get(field.getName()).isJsonNull())) {
+                throw new JsonParseException(what + " has no " + field.getName());
+            }
+        }
+    }
+
+    private static void sound(float... numbers) {
+        for (float n : numbers) {
+            if (!Float.isFinite(n)) {
+                throw new JsonParseException("it holds a number that makes no sense: " + n);
+            }
+        }
+    }
+
+    /** The season to pick up again, or null for new land. */
+    public SaveGame saved() {
+        return saved;
+    }
+
+    /** Something the player should be told about their save, or null. */
+    String notice() {
+        return notice;
+    }
+
+    /** Writes a new file beside the old one, then swaps it in, so there is a whole save on disk at every moment. */
+    boolean write(SaveGame game) {
+        if (!writable) {
+            return true; // already explained
+        }
+        Path fresh = file.resolveSibling("save.json.tmp");
+        try {
+            Files.createDirectories(file.getParent());
+            ByteBuffer bytes = ByteBuffer.wrap(GSON.toJson(game).getBytes(StandardCharsets.UTF_8));
+            try (FileChannel out = FileChannel.open(fresh, StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                while (bytes.hasRemaining()) {
+                    out.write(bytes);
+                }
+                out.force(true);
+            }
+            try {
+                Files.move(fresh, file, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(fresh, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.log(Level.WARNING, "Could not save to " + file, e);
+            return false;
+        }
+    }
+}

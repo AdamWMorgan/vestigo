@@ -9,6 +9,8 @@ import game.bench.BenchState;
 import game.player.DetectorState;
 import game.player.ExcavationState;
 import game.player.PlayerState;
+import game.save.SaveSlot;
+import game.save.SaveState;
 import game.ui.HudState;
 import game.ui.JournalState;
 import game.ui.MapState;
@@ -22,14 +24,17 @@ final class LoadingState extends BaseAppState {
     private final long season;
     private final boolean headBob;
     private final boolean showFinds;
+    private final SaveSlot slot;
     private PaintedPanel card;
     private int frames;
 
-    LoadingState(long seed, long season, boolean headBob, boolean showFinds) {
+    /** @param slot where to restore from and save to, or null for a test run that does neither */
+    LoadingState(long seed, long season, boolean headBob, boolean showFinds, SaveSlot slot) {
         this.seed = seed;
         this.season = season;
         this.headBob = headBob;
         this.showFinds = showFinds;
+        this.slot = slot;
     }
 
     @Override
@@ -60,6 +65,9 @@ final class LoadingState extends BaseAppState {
             states.attach(new MapState());
             if (showFinds) {
                 states.attach(new FindArrows());
+            }
+            if (slot != null) {
+                states.attach(new SaveState(slot));
             }
         } else if (frames > 8) {
             card.setOpacity(card.getOpacity() - Math.min(tpf, 0.05f) * 0.9f);

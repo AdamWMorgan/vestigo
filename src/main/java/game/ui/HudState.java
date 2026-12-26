@@ -104,12 +104,17 @@ public final class HudState extends BaseAppState {
 
     /** Shows a short line of advice for a few seconds. */
     public void hint(String text) {
+        hint(text, 4.5f);
+    }
+
+    public void hint(String text, float seconds) {
         hintText = text;
-        hintTime = 4.5f;
+        hintTime = seconds;
     }
 
     private void present(FindLog.Entry entry) {
         cardEntry = entry;
+        taughtJournal |= session.finds().kinds() > 0; // an old hand, perhaps from an earlier visit
         hintTime = 0;
         cardAge = 0;
         paintCard();

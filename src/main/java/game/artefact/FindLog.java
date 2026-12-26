@@ -106,6 +106,12 @@ public final class FindLog {
         listeners.forEach(l -> l.accept(entry));
     }
 
+    /** Puts back an entry from an earlier visit, without announcing it. */
+    public void restore(Entry entry, boolean cleaned) {
+        entry.cleaned = cleaned;
+        entries.add(entry);
+    }
+
     /** The soil is off: name, era, condition, value and story are known from here on. */
     public void clean(Entry entry) {
         entry.cleaned = true;

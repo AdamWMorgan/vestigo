@@ -6,6 +6,7 @@ import com.jme3.audio.AudioListenerState;
 import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
 import com.jme3.system.AppSettings;
+import game.save.SaveSlot;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 
@@ -17,11 +18,13 @@ import java.util.logging.Logger;
 /**
  * Vestigo: a cosy metal-detecting afternoon beside a Roman earthwork.
  *
- * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen},
- * {@code --seed=1234} for the same land every time, {@code --season=2} for another year's finds in it,
- * {@code --no-headbob} to start with a steady view, {@code --show-finds} to mark every find while testing.
+ * <p>Options (pass with {@code gradlew run --args="..."}): {@code --fullscreen}, {@code --no-headbob} to
+ * start with a steady view, {@code --new} to leave the saved land behind and start again. For test runs,
+ * which never touch the save: {@code --seed=1234} for the same land every time, {@code --season=2} for
+ * another year's finds in it, {@code --show-finds} to mark every find.
  */
 public class Main extends SimpleApplication {
+    private static final Logger LOG = Logger.getLogger(Main.class.getName());
     private static final Logger ENGINE_LOG = Logger.getLogger("com.jme3");
     private static final Logger ASSET_CONFIG_LOG = Logger.getLogger("com.jme3.asset.AssetConfig");
 
@@ -29,13 +32,16 @@ public class Main extends SimpleApplication {
     private final long season;
     private final boolean headBob;
     private final boolean showFinds;
+    private final SaveSlot slot;
 
-    public Main(long seed, long season, boolean headBob, boolean showFinds) {
+    /** @param slot where to restore from and save to, or null for a test run that does neither */
+    public Main(long seed, long season, boolean headBob, boolean showFinds, SaveSlot slot) {
         super(new AudioListenerState());
         this.seed = seed;
         this.season = season;
         this.headBob = headBob;
         this.showFinds = showFinds;
+        this.slot = slot;
     }
 
     public static void main(String[] args) {
@@ -45,8 +51,20 @@ public class Main extends SimpleApplication {
         ASSET_CONFIG_LOG.setLevel(Level.SEVERE); // would mention the OGG loader we have no use for
 
         List<String> options = Arrays.asList(args);
-        Main app = new Main(number(args, "--seed", System.nanoTime()), number(args, "--season", 1),
-                !options.contains("--no-headbob"), options.contains("--show-finds"));
+        long seed = number(args, "--seed", System.nanoTime());
+        long season = number(args, "--season", 1);
+        boolean showFinds = options.contains("--show-finds");
+        SaveSlot slot = null;
+        if (showFinds || options.stream().anyMatch(o -> o.startsWith("--seed") || o.startsWith("--season"))) {
+            LOG.info("Test run: nothing will be loaded or saved");
+        } else {
+            slot = SaveSlot.open(options.contains("--new"));
+            if (slot.saved() != null) {
+                seed = slot.saved().seed();
+                season = slot.saved().season();
+            }
+        }
+        Main app = new Main(seed, season, !options.contains("--no-headbob"), showFinds, slot);
         app.setSettings(windowSettings(options.contains("--fullscreen")));
         app.setShowSettings(false);
         app.start();
@@ -101,7 +119,7 @@ public class Main extends SimpleApplication {
         renderManager.setPreferredLightMode(TechniqueDef.LightMode.SinglePass);
         renderManager.setSinglePassLightBatchSize(4);
         viewPort.setBackgroundColor(ColorRGBA.Black);
-        stateManager.attach(new LoadingState(seed, season, headBob, showFinds));
+        stateManager.attach(new LoadingState(seed, season, headBob, showFinds, slot));
     }
 
     @Override

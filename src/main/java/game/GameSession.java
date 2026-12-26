@@ -35,6 +35,14 @@ public final class GameSession extends BaseAppState {
         LOG.info(() -> "World ready (replay with --seed=" + seed + " --season=" + season + ")");
     }
 
+    public long seed() {
+        return seed;
+    }
+
+    public long season() {
+        return season;
+    }
+
     public BurialField burials() {
         return burials;
     }
